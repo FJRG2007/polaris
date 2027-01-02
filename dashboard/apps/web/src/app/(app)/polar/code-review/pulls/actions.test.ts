@@ -36,6 +36,7 @@ vi.mock("@/lib/github-service", () => ({
     githubAppHandle: async () => null,
     githubAppInstallationToken: async () => null
 }));
+vi.mock("@/lib/github-access", () => ({ githubCredentialsForUser: async () => [] }));
 // The real schemas: a request the page could not send must not pass here either.
 vi.mock("@/lib/code-review/pull-requests", async (actual) => ({
     ...(await actual<typeof import("@/lib/code-review/pull-requests")>()),

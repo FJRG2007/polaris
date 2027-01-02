@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Polar in an editor: the block Zed, a JetBrains IDE or any other Agent
- * Client Protocol client takes, generated for this instance's address
+ * Polar in an editor: the block VS Code, Zed, a JetBrains IDE or any other
+ * Agent Client Protocol client takes, generated for this instance's address
  * (`lib/polar/acp-setup.ts`), with a key made here and written into it.
  *
  * The block follows what the server will serve (`editorSetupAccessAction`):
@@ -13,11 +13,20 @@
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { JsonView } from "@/components/json-view";
+import { VsCodeExtensionTile } from "./polar-vscode-tile";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { createApiKeyAction } from "@/app/(app)/account/api-keys/actions";
-import { Button, cn, SegmentedControl, settingType, Skeleton, useToast } from "@polaris/ui";
-import { ACP_EDITORS, acpSnippet, type AcpEditor } from "@/lib/polar/acp-setup";
+import { Button, cn, CopyButton, SegmentedControl, settingType, Skeleton, useToast } from "@polaris/ui";
+import {
+    ACP_EDITORS,
+    acpSnippet,
+    VSCODE_ACP_EXTENSION,
+    VSCODE_WAYS,
+    vsCodeModelsSnippet,
+    type AcpEditor,
+    type VsCodeWay
+} from "@/lib/polar/acp-setup";
 import { editorSetupAccessAction } from "@/app/(app)/polar/settings/routing-actions";
 
 type Access = { use: boolean; keys: boolean } | "failed" | null;
@@ -26,7 +35,8 @@ export function EditorsCard() {
     const t = useTranslations("polar");
     const toast = useToast();
     const base = useAppUrl().replace(/\/+$/, "");
-    const [editor, setEditor] = useState<AcpEditor>("zed");
+    const [editor, setEditor] = useState<AcpEditor>("vscode");
+    const [way, setWay] = useState<VsCodeWay>("models");
     const [secret, setSecret] = useState<string | null>(null);
     const [creating, setCreating] = useState(false);
     const [access, setAccess] = useState<Access>(null);
@@ -50,12 +60,16 @@ export function EditorsCard() {
         }
     };
 
+    // VS Code's chat asks for the key itself, so the block there carries none.
+    const asksKey = editor === "vscode" && way === "models";
+
     return (
         <section className="flex min-w-0 flex-col gap-2">
             <div className="min-w-0">
                 <h3 className="text-sm font-medium text-foreground">{t("routing.editors.title")}</h3>
                 <p className={settingType.hint}>{t("routing.editors.intro")}</p>
             </div>
+            {access !== null && access !== "failed" && access.use ? <VsCodeExtensionTile /> : null}
             {access === null ? (
                 <Skeleton className="h-48 w-full rounded-md" data-testid="editors-skeleton" />
             ) : access === "failed" ? (
@@ -78,11 +92,60 @@ export function EditorsCard() {
                         aria-label={t("routing.editors.pick")}
                         options={ACP_EDITORS.map((value) => ({ value, label: t(`routing.editors.${value}.name`) }))}
                     />
-                    <p className={settingType.hint}>{t(`routing.editors.${editor}.where`)}</p>
-                    <JsonView value={acpSnippet(editor, base, secret ?? undefined)} label={t(`routing.editors.${editor}.name`)} />
+                    {editor === "vscode" ? (
+                        <>
+                            <SegmentedControl
+                                value={way}
+                                onValueChange={setWay}
+                                size="sm"
+                                aria-label={t("routing.editors.vscode.way")}
+                                options={VSCODE_WAYS.map((value) => ({
+                                    value,
+                                    label: t(`routing.editors.vscode.ways.${value}`)
+                                }))}
+                            />
+                            <p className={settingType.hint}>
+                                {way === "models"
+                                    ? t("routing.editors.vscode.whereModels")
+                                    : t.rich("routing.editors.vscode.whereAgent", {
+                                          link: (chunks) => (
+                                              <a
+                                                  key="link"
+                                                  href={VSCODE_ACP_EXTENSION}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="text-primary hover:underline"
+                                              >
+                                                  {chunks}
+                                              </a>
+                                          )
+                                      })}
+                            </p>
+                        </>
+                    ) : (
+                        <p className={settingType.hint}>{t(`routing.editors.${editor}.where`)}</p>
+                    )}
+                    <JsonView
+                        value={
+                            asksKey
+                                ? vsCodeModelsSnippet(base)
+                                : acpSnippet(editor, base, secret ?? undefined)
+                        }
+                        label={t(`routing.editors.${editor}.name`)}
+                    />
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {!access.keys ? (
                             <p className={cn(settingType.hint, "min-w-0")}>{t("routing.editors.noKeys")}</p>
+                        ) : secret && asksKey ? (
+                            <>
+                                <code className={cn(settingType.small, "min-w-0 break-all font-mono text-foreground")}>
+                                    {secret}
+                                </code>
+                                <CopyButton value={secret} />
+                                <p className={cn(settingType.hint, "min-w-0 basis-full")}>
+                                    {t("routing.editors.keyOnce")}
+                                </p>
+                            </>
                         ) : secret ? (
                             <p className={cn(settingType.hint, "min-w-0")}>{t("routing.editors.keyMade")}</p>
                         ) : (
@@ -102,7 +165,9 @@ export function EditorsCard() {
                             </>
                         )}
                     </div>
-                    <p className={settingType.hint}>{t("routing.editors.node")}</p>
+                    {asksKey ? null : (
+                        <p className={settingType.hint}>{t("routing.editors.node")}</p>
+                    )}
                 </div>
             )}
         </section>

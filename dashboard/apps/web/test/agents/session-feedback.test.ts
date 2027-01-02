@@ -296,6 +296,14 @@ describe("reactToPullFacts", () => {
         expect(d.delivered()).toBe(1);
     });
 
+    it("adds the person's own instructions for that job", async () => {
+        const notes = { commit: "", pull: "", checks: "Run the linter too.", review: "", conflicts: "" };
+        const d = deps({ notes: async () => notes });
+        await feedback.reactToPullFacts(input({ checks: "failing", checksFailed: 1, unresolvedComments: 1 }), d.value);
+        expect(d.queued[0]!.text.endsWith("\n\nRun the linter too.")).toBe(true);
+        expect(d.queued[1]!.text).not.toContain("linter");
+    });
+
     it("leaves a session mid-turn to get it when the turn ends", async () => {
         const d = deps({ session: async () => ({ state: "working", autoFeedback: true, ownerId: "owner" }) });
         await feedback.reactToPullFacts(input({ checks: "failing", checksFailed: 1 }), d.value);

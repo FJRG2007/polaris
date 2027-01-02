@@ -20,6 +20,7 @@
  * Server-only.
  */
 
+import { keyHeaders } from "@/lib/integrations/key-header";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { listedAsChat } from "@/lib/agents/model-kind";
@@ -106,14 +107,19 @@ export function parseEndpointModels(
 /** The providers reached by an endpoint of their own, at most `MAX_PROVIDERS`. */
 export function endpointProviders(
     only?: readonly string[]
-): Array<{ slug: string; baseUrl: string }> {
+): Array<{ slug: string; baseUrl: string; local: boolean }> {
     const wanted = only ? new Set(only) : null;
-    const found: Array<{ slug: string; baseUrl: string }> = [];
+    const found: Array<{ slug: string; baseUrl: string; local: boolean }> = [];
     for (const row of catalogProviders()) {
         if (!row.outsideIndex || !row.baseUrl || (wanted && !wanted.has(row.slug))) continue;
         // A removed provider is asked nothing: no run can use what it answers.
         if (!isRunnable(row.status)) continue;
-        found.push({ slug: row.slug, baseUrl: row.baseUrl.replace(/\/+$/, "") });
+        found.push({
+            slug: row.slug,
+            baseUrl: row.baseUrl.replace(/\/+$/, ""),
+            // An administrator added it, so it may be on the local network.
+            local: row.source === "custom"
+        });
         if (found.length >= MAX_PROVIDERS) break;
     }
     return found;
@@ -121,18 +127,18 @@ export function endpointProviders(
 
 /** One endpoint's model list, or null when it could not be read. */
 async function readEndpoint(
-    provider: { slug: string; baseUrl: string },
+    provider: { slug: string; baseUrl: string; local?: boolean },
     apiKey?: string,
     most = MAX_MODELS,
     byteCap = MAX_BYTES
 ) {
     try {
         const headers: Record<string, string> = { accept: "application/json" };
-        if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+        if (apiKey) Object.assign(headers, keyHeaders(provider.slug, apiKey));
         const response = await configuredRequest(
             `${provider.baseUrl}/models`,
             { method: "GET", headers, timeoutMs: TIMEOUT_MS },
-            { allowPrivate: false }
+            { allowPrivate: provider.local === true }
         );
         if (!response.ok) {
             await response.body?.cancel().catch(() => undefined);

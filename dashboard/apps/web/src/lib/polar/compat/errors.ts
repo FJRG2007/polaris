@@ -16,8 +16,14 @@
  * Pure.
  */
 
+import { retryAfterMs } from "@/lib/polar/router/retry-after";
+import { ruleStopOf } from "@/lib/polar/rules/errors";
 import { isContextOverflow } from "@/lib/polar/native/model-wire";
-import { classifyProviderFailure, PLAN_LIMIT_MESSAGE, usageLimitOf } from "@/lib/polar/provider-failure";
+import {
+    classifyProviderFailure,
+    PLAN_LIMIT_MESSAGE,
+    usageLimitOf
+} from "@/lib/polar/provider-failure";
 
 /** The Anthropic error types and the status each is sent with. */
 export const ERROR_STATUS = {
@@ -49,7 +55,11 @@ export interface CompatError {
     headers?: Record<string, string>;
 }
 
-export function compatError(type: CompatErrorType, message: string, retryAfter?: number): CompatError {
+export function compatError(
+    type: CompatErrorType,
+    message: string,
+    retryAfter?: number
+): CompatError {
     return retryAfter === undefined ? { type, message } : { type, message, retryAfter };
 }
 
@@ -74,7 +84,9 @@ export function anthropicErrorBody(error: CompatError) {
 
 /** The OpenAI envelope. OpenAI has no 529; an overloaded upstream is a 503. */
 export function openaiErrorBody(error: CompatError) {
-    return { error: { message: error.message, type: error.type, param: null, code: error.code ?? null } };
+    return {
+        error: { message: error.message, type: error.type, param: null, code: error.code ?? null }
+    };
 }
 
 export function errorStatus(error: CompatError, wire: "anthropic" | "openai"): number {
@@ -87,10 +99,13 @@ export function errorStatus(error: CompatError, wire: "anthropic" | "openai"): n
 export function errorResponse(error: CompatError, wire: "anthropic" | "openai"): Response {
     const headers: Record<string, string> = { ...error.headers };
     if (error.retryAfter !== undefined) headers["retry-after"] = String(error.retryAfter);
-    return Response.json(wire === "anthropic" ? anthropicErrorBody(error) : openaiErrorBody(error), {
-        status: errorStatus(error, wire),
-        headers
-    });
+    return Response.json(
+        wire === "anthropic" ? anthropicErrorBody(error) : openaiErrorBody(error),
+        {
+            status: errorStatus(error, wire),
+            headers
+        }
+    );
 }
 
 /**
@@ -101,6 +116,8 @@ export function errorResponse(error: CompatError, wire: "anthropic" | "openai"):
  */
 export function providerError(error: unknown, who?: FailedModel): CompatError {
     const plain = providerErrorOf(error);
+    // A rule refused it, not a model.
+    if (ruleStopOf(error)) return plain;
     // Which model refused, so a Polar Code transcript never reads as another
     // model's failure. The provider's own words stay out: this API answers
     // clients outside Polaris, and the body can name the account.
@@ -114,6 +131,12 @@ export interface FailedModel {
 }
 
 function providerErrorOf(error: unknown): CompatError {
+    // A rule's stop says its own sentence, which is written for the caller.
+    const stop = ruleStopOf(error);
+    if (stop) {
+        const type = stop.code === "rules_unavailable" ? "api_error" : "permission_error";
+        return { ...compatError(type, stop.message), code: stop.code };
+    }
     const limit = usageLimitOf(error);
     if (limit) {
         const what = limit.plan ? PLAN_LIMIT_MESSAGE : "The model provider's limit is reached";
@@ -136,6 +159,9 @@ function providerErrorOf(error: unknown): CompatError {
         };
     }
     const failure = classifyProviderFailure(error);
+    // The provider's own wait goes to the caller, who would otherwise guess.
+    const asked = retryAfterMs(error);
+    const wait = asked === null ? undefined : Math.max(1, Math.ceil(asked / 1000));
     switch (failure.kind) {
         case "key":
             return compatError(
@@ -149,16 +175,30 @@ function providerErrorOf(error: unknown): CompatError {
                 "The model provider's account has no credit left for this model."
             );
         case "rate":
-            return compatError("rate_limit_error", "The model provider is rate limiting this key. Try again shortly.");
+            return compatError(
+                "rate_limit_error",
+                "The model provider is rate limiting this key. Try again shortly.",
+                wait
+            );
         case "busy":
-            return compatError("overloaded_error", "The model is overloaded right now. Try again shortly.");
+            return compatError(
+                "overloaded_error",
+                "The model is overloaded right now. Try again shortly.",
+                wait
+            );
         case "model":
-            return compatError("not_found_error", "The model provider does not serve this model to this key.");
+            return compatError(
+                "not_found_error",
+                "The model provider does not serve this model to this key."
+            );
         case "down":
             return compatError("api_error", "The model provider failed to answer.");
         default:
             if (failure.status === 400 || failure.status === 422) {
-                return compatError("invalid_request_error", "The model provider rejected the request.");
+                return compatError(
+                    "invalid_request_error",
+                    "The model provider rejected the request."
+                );
             }
             if (failure.status === 413) {
                 return compatError("request_too_large", "The request is too large for this model.");
@@ -172,9 +212,25 @@ function providerErrorOf(error: unknown): CompatError {
 
 /** Why resolving the model refused, in words the caller can act on. */
 export function refusalError(
-    refusal: "no_key" | "unknown_model" | "unsupported_kind" | "unknown_profile" | "no_tool_model" | "no_vision_model"
+    refusal:
+        | "no_key"
+        | "unknown_model"
+        | "unsupported_kind"
+        | "unknown_profile"
+        | "no_tool_model"
+        | "no_vision_model"
+        | "model_not_allowed"
+        | "spend_limit"
+        | "group_limit"
 ): CompatError {
     switch (refusal) {
+        case "model_not_allowed":
+            return compatError("permission_error", "Your organization does not allow this model for this account.");
+        case "spend_limit":
+            return compatError(
+                "rate_limit_error",
+                "The spending limit set by your organization is reached. Ask for more from Polar in Polaris."
+            );
         case "unknown_profile":
             return {
                 ...compatError(
@@ -202,13 +258,25 @@ export function refusalError(
                 code: "no_vision_model",
                 status: 422
             };
+        // Not a rate limit: a run must stop here rather than retry elsewhere.
+        case "group_limit":
+            return {
+                ...compatError(
+                    "invalid_request_error",
+                    "This model group reached its monthly limit. Raise it in Polar's model groups, or pick another model."
+                ),
+                code: "group_limit"
+            };
         case "no_key":
             return compatError(
                 "permission_error",
                 "No model key is set up in Polaris for this model. Add one in Polar's settings, or ask an administrator to share one."
             );
         case "unknown_model":
-            return compatError("not_found_error", "This model is not one Polaris can route to for this account.");
+            return compatError(
+                "not_found_error",
+                "This model is not one Polaris can route to for this account."
+            );
         default:
             return compatError("invalid_request_error", "This model does not answer messages.");
     }

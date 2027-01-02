@@ -59,6 +59,21 @@ async function drain(events: AsyncGenerator<unknown>): Promise<unknown[]> {
 }
 
 describe("runServerSubscriptionTurn account", () => {
+    it("rests the account whose token Claude refused, and not for any other failure", async () => {
+        const refusal = { type: "assistant", error: "authentication_failed", message: { content: [] } };
+        let next: unknown = refusal;
+        const runtime = fakeRuntime(async function* () {
+            yield next;
+        });
+        const deps = { ...runtime.deps, spending: vi.fn(async () => "row-1"), refused: vi.fn(async () => undefined) };
+        await drain(runServerSubscriptionTurn(input("0190a5f2-2222-7000-8000-0000000000b1"), deps));
+        expect(deps.refused).toHaveBeenCalledWith("row-1");
+        deps.refused.mockClear();
+        next = { type: "result", subtype: "success", is_error: true, result: "Log in to the registry failed" };
+        await drain(runServerSubscriptionTurn(input("0190a5f2-2222-7000-8000-0000000000b2"), deps));
+        expect(deps.refused).not.toHaveBeenCalled();
+    });
+
     it("spends the token of the account the turn names, and the first by priority when it names none", async () => {
         const runtime = fakeRuntime(async function* () {
             yield SUCCESS;

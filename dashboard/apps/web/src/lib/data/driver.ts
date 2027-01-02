@@ -24,6 +24,7 @@
 
 import type { DataTls } from "./tls";
 import type { DataTunnel } from "./tunnel";
+import type { RedisValue } from "./drivers/redis";
 import type { DbEngine } from "@polaris/core";
 import type { RowDelete, RowInsert, RowWriteResult, TableDraft } from "./row-edit";
 
@@ -79,6 +80,9 @@ export interface DataAddress {
      * share its server.
      */
     readonly confined?: boolean;
+    /** Opened by somebody its owner shared it with: the driver is held to what
+     *  `borrowed.ts` lends, whoever's login it signs in with. */
+    readonly borrowed?: boolean;
     /**
      * Whose connection this is, when it was resolved for one account's saved or
      * offered connection (`addressOf`). Set, calls on it share a held session
@@ -204,6 +208,8 @@ export interface DataDriver {
     relations(namespace: string | null): Promise<DataRelation[]>;
     columns(namespace: string | null, relation: string): Promise<DataColumn[]>;
     rows(namespace: string | null, relation: string, query: RowQuery): Promise<DataPage>;
+    /** What one key holds. Only a key-value store has one. */
+    value?(namespace: string | null, key: string): Promise<RedisValue>;
     /** Whatever somebody typed. Refused in its entirety when the connection is
      *  read-only and any of it writes. */
     run(statement: string): Promise<QueryResult[]>;

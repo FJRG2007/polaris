@@ -26,7 +26,7 @@ import { copilotDomain } from "@/lib/agents/login-instances";
 export const COPILOT_CLIENT_ID = "Ov23li8tweQw6odWQebz";
 // github-copilot.ts lines 23-24.
 export const COPILOT_API_VERSION = "2026-08-01";
-const USER_API_VERSION = "2025-04-01";
+export const USER_API_VERSION = "2025-04-01";
 // github-copilot.ts `oauthURLs`, `userURL`, `baseURL` (GitHub.com).
 export const COPILOT_DEVICE_URL = "https://github.com/login/device/code";
 export const COPILOT_TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -35,8 +35,13 @@ export const COPILOT_BASE_URL = "https://api.githubcopilot.com";
 
 /** Where a login on a domain signs in and reads its account; GitHub.com's
  *  when there is none. */
-export function copilotUrls(domain: string | null): { device: string; token: string; user: string } {
-    if (!domain) return { device: COPILOT_DEVICE_URL, token: COPILOT_TOKEN_URL, user: COPILOT_USER_URL };
+export function copilotUrls(domain: string | null): {
+    device: string;
+    token: string;
+    user: string;
+} {
+    if (!domain)
+        return { device: COPILOT_DEVICE_URL, token: COPILOT_TOKEN_URL, user: COPILOT_USER_URL };
     return {
         device: `https://${domain}/login/device/code`,
         token: `https://${domain}/login/oauth/access_token`,
@@ -109,7 +114,8 @@ export async function requestCopilotDevice(
         headers: JSON_HEADERS,
         json: { client_id: COPILOT_CLIENT_ID, scope: "read:user" }
     });
-    if (!ok(response.status)) throw new DirectSigninError(`copilot device code: HTTP ${response.status}`);
+    if (!ok(response.status))
+        throw new DirectSigninError(`copilot device code: HTTP ${response.status}`);
     const parsed = deviceSchema.safeParse(response.json);
     if (!parsed.success) throw new DirectSigninError("copilot device code: unexpected answer");
     return {
@@ -133,9 +139,14 @@ export async function pollCopilotDevice(
     const response = await request(urls.token, {
         method: "POST",
         headers: JSON_HEADERS,
-        json: { client_id: COPILOT_CLIENT_ID, device_code: device.deviceCode, grant_type: DEVICE_GRANT }
+        json: {
+            client_id: COPILOT_CLIENT_ID,
+            device_code: device.deviceCode,
+            grant_type: DEVICE_GRANT
+        }
     });
-    if (!ok(response.status)) throw new DirectSigninError(`copilot device token: HTTP ${response.status}`);
+    if (!ok(response.status))
+        throw new DirectSigninError(`copilot device token: HTTP ${response.status}`);
     const parsed = tokenSchema.safeParse(response.json);
     if (!parsed.success) throw new DirectSigninError("copilot device token: unexpected answer");
     const { access_token: token, error } = parsed.data;
@@ -150,7 +161,11 @@ export async function pollCopilotDevice(
 /** The account behind a fresh token. Only an explicit "no chat" refuses the
  *  login; a failed or malformed lookup must not turn a GitHub hiccup into a
  *  denial (github-copilot.ts, the comment over `orElseSucceed`). */
-async function copilotAccount(request: LoginRequest, token: string, domain: string | null): Promise<CopilotPoll> {
+async function copilotAccount(
+    request: LoginRequest,
+    token: string,
+    domain: string | null
+): Promise<CopilotPoll> {
     const user = await request(copilotUrls(domain).user, {
         method: "GET",
         headers: {
@@ -172,19 +187,56 @@ async function copilotAccount(request: LoginRequest, token: string, domain: stri
 /** Where a chat is sent: the account's own address when GitHub named one,
  *  else its Enterprise domain's Copilot API, else GitHub.com's (OpenCode's
  *  `copilotBaseURL`). A stored domain is read through the typed rules again. */
-export function copilotBaseUrl(apiEndpoint: string | null | undefined, enterpriseUrl?: string | null): string {
+export function copilotBaseUrl(
+    apiEndpoint: string | null | undefined,
+    enterpriseUrl?: string | null
+): string {
     if (apiEndpoint) return apiEndpoint;
     const domain = enterpriseUrl ? copilotDomain(enterpriseUrl) : null;
     return domain ? `https://copilot-api.${domain}` : COPILOT_BASE_URL;
 }
 
 /** The headers every Copilot chat carries (github-copilot.ts `applyHeaders`).
- *  A chat turn is the person's own, so the initiator is `user`. */
+ *  `copilotTurnHeaders` says per request who started it. */
 export function copilotChatHeaders(): Record<string, string> {
     return {
         "Openai-Intent": "conversation-edits",
         "X-GitHub-Api-Version": COPILOT_API_VERSION,
         "x-initiator": "user"
+    };
+}
+
+const isPart = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+/**
+ * What one request's own body says about it, as Copilot asks to be told
+ * (OpenCode's `github-copilot.ts`): a step that follows a tool result is the
+ * agent's, not the person's, so it is not counted as another prompt of theirs,
+ * and a request carrying a picture is refused without the vision header.
+ */
+export function copilotTurnHeaders(raw: string): Record<string, string> {
+    let body: unknown;
+    try {
+        body = JSON.parse(raw);
+    } catch {
+        return {};
+    }
+    if (!isPart(body)) return {};
+    const chat = Array.isArray(body.messages);
+    const items = chat ? body.messages : body.input;
+    if (!Array.isArray(items) || items.length === 0) return {};
+    const last: unknown = items[items.length - 1];
+    const vision = items.some((item) => {
+        if (!isPart(item)) return false;
+        return [item.content, item.output].some(
+            (parts) =>
+                Array.isArray(parts) &&
+                parts.some((part) => isPart(part) && (part.type === "image_url" || part.type === "input_image"))
+        );
+    });
+    return {
+        "x-initiator": isPart(last) && last.role === "user" ? "user" : "agent",
+        ...(vision ? { "Copilot-Vision-Request": "true" } : {})
     };
 }
 

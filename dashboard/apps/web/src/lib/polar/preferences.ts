@@ -7,6 +7,7 @@
  * longer reads is Automatic. Server-only.
  */
 
+import { noticesOf, type PolarNotices } from "@/lib/polar/notice-choice";
 import { Prisma, prisma } from "@polaris/db";
 import { transcriptionChoiceSchema } from "@/lib/polar/transcription";
 import { sessionEngineSchema } from "@/lib/polar/native/engine-choice";
@@ -23,6 +24,10 @@ import {
 
 export interface PolarPreferences extends PolarDisplay {
     memory: boolean;
+    /** The workbench's short tour has been shown. */
+    tourSeen: boolean;
+    /** When Polar tells them; a kind never chosen is absent. */
+    notices: PolarNotices;
     /** `provider/model`, or null for the fastest model a key is held for. */
     transcriptionModel: string | null;
     /** Null is Automatic. */
@@ -45,6 +50,8 @@ export interface PolarPreferences extends PolarDisplay {
 
 const SELECTED = {
     memory: true,
+    tourSeen: true,
+    notices: true,
     suggestions: true,
     helperModel: true,
     improveModel: true,
@@ -79,6 +86,8 @@ export async function polarPreferences(userId: string): Promise<PolarPreferences
 function preferencesOf(
     row: {
         memory?: unknown;
+        tourSeen?: unknown;
+        notices?: unknown;
         suggestions?: unknown;
         transcriptionModel?: unknown;
         helperModel?: unknown;
@@ -94,6 +103,8 @@ function preferencesOf(
 ): PolarPreferences {
     return {
         memory: typeof row?.memory === "boolean" ? row.memory : true,
+        tourSeen: row?.tourSeen === true,
+        notices: noticesOf(row?.notices),
         transcriptionModel: transcriptionOf(row),
         helperModel: helperModelOf(row?.helperModel),
         improveModel: helperModelOf(row?.improveModel),
@@ -120,6 +131,7 @@ export async function setPolarPreferences(
     );
     const data = {
         ...switches,
+        ...(patch.notices !== undefined ? { notices: patch.notices } : {}),
         ...(patch.transcriptionModel !== undefined
             ? { transcriptionModel: patch.transcriptionModel }
             : {}),

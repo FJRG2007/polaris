@@ -168,7 +168,33 @@ describe("switchRefusal", () => {
         expect(handoff.switchRefusal({ ...running, state: "queued" }, codex)).toBe("session.switch.errors.notRunning");
         expect(handoff.switchRefusal({ ...running, place: "host" }, codex)).toBe("session.switch.errors.place");
         expect(handoff.switchRefusal({ ...running, place: "computer" }, codex)).toBe("session.switch.errors.place");
-        expect(handoff.switchRefusal({ ...running, repoId: null }, codex)).toBe("session.switch.errors.noRepo");
+        expect(handoff.switchRefusal({ ...running, repoId: null }, codex)).toBeNull();
+        expect(handoff.switchRefusal({ ...running, repoId: null, state: "stopped" }, codex)).toBe(
+            "session.switch.errors.noRepo"
+        );
         expect(handoff.switchRefusal(running, { ...codex, cli: "claude" })).toBe("session.switch.errors.same");
+    });
+});
+
+describe("a second switch", () => {
+    it("does not quote the note of the first one", () => {
+        const turns = handoff.handoffTurns([
+            message("user", "Add the login page"),
+            message("agent", "Added."),
+            message("user", "<polaris-handoff>\nearlier record\n</polaris-handoff>"),
+            message("agent", "I am up to date.")
+        ]);
+        expect(turns).toEqual([{ userRequest: "Add the login page", agentResponse: "I am up to date." }]);
+    });
+
+    it("names the files the tools wrote, and not the ones they read", () => {
+        const files = handoff.changedFiles([
+            message("agent", "src/read.ts", "tool", "Read"),
+            message("agent", "src/a.ts", "tool", "Edit"),
+            message("agent", "*** Begin Patch\n*** Update File: src/b.ts\n*** End Patch", "tool", "apply_patch"),
+            message("agent", "src/c.ts", "tool", "write_file")
+        ]);
+        expect(files).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
+        expect(handoff.buildHandoffNote(input([], { files }))).toContain("- src/b.ts");
     });
 });

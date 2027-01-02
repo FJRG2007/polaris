@@ -4,7 +4,6 @@
  * summed for the person who owns it and nobody else.
  */
 
-import { NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const MINE = "11111111-1111-4111-8111-111111111111";
@@ -79,7 +78,9 @@ beforeEach(() => {
 describe("chat display settings", () => {
     it("are all on but reopening the last chat for a person with no row yet", async () => {
         expect(await (await preferences.GET()).json()).toEqual({
+            tourSeen: false,
             memory: true,
+            notices: {},
             showTokens: true,
             showCost: true,
             showContextBar: true,
@@ -119,7 +120,9 @@ describe("chat display settings", () => {
             codeSteps: null,
             codeSuggestions: false,
             workflowSize: "small",
-            maxConcurrentAgents: 6
+            tourSeen: true,
+            maxConcurrentAgents: 6,
+            notices: { finished: "never" }
         };
         expect(await (await preferences.GET()).json()).toEqual(state.preference);
     });

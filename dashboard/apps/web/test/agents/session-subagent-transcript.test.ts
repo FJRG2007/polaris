@@ -45,7 +45,8 @@ describe("subagentTranscriptPath", () => {
         for (const path of [
             PATH,
             "/root/.claude/projects/-work-repo/5f2c/subagents/agent-a1b2.jsonl",
-            "/home/agent/.claude-acct1/projects/p/subagents/agent-x.jsonl"
+            "/home/agent/.claude-acct1/projects/p/subagents/agent-x.jsonl",
+            "~/.claude/projects/p/5f2c/subagents/workflows/wf_1/agent-a1.jsonl"
         ])
             expect(files.subagentTranscriptPath(path)).toBe(path);
     });

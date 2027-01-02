@@ -22,6 +22,7 @@ export interface JsonSchema {
     properties?: Record<string, JsonSchema>;
     required?: string[];
     items?: JsonSchema;
+    anyOf?: readonly JsonSchema[];
     enum?: readonly unknown[];
     additionalProperties?: boolean | JsonSchema;
     minLength?: number;
@@ -126,6 +127,9 @@ export function toJsonSchema(schema: z.ZodTypeAny): JsonSchema {
             const inner = toJsonSchema(node.innerType as z.ZodTypeAny);
             return described({ ...inner, default: (node.defaultValue as () => unknown)() });
         }
+        // Each choice names itself in its own tag, so a list of them is exact.
+        case "ZodDiscriminatedUnion":
+            return described({ anyOf: (node.options as z.ZodTypeAny[]).map(toJsonSchema) });
         case "ZodUnion":
             return described(primitiveUnionSchema(node.options as z.ZodTypeAny[]));
         // A refinement narrows a value without changing its shape, so the shape is

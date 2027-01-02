@@ -1,0 +1,263 @@
+name: Polar screen tour
+
+# Every Polar screen, seen for real: a production build, a real PostgreSQL, the
+# host daemon and the session machine from this commit, and a scripted model
+# (dashboard/apps/web/test/e2e/polar-tour). It asserts what the screens do and
+# holds each one to the same checks, and uploads a picture of every stop - dark,
+# light, phone and Spanish - as one artifact with an index.html.
+#
+# A workflow of its own, so nothing unrelated waits on it. Runs on pull requests
+# that touch Polar, and by hand. Free runner only.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "dashboard/apps/web/src/lib/polar/**"
+      - "dashboard/apps/web/src/components/polar/**"
+      - "dashboard/apps/web/src/app/(app)/polar/**"
+      - "dashboard/apps/web/src/app/api/polar/**"
+      - "dashboard/apps/web/messages/*/polar.json"
+      - "dashboard/apps/web/test/e2e/polar-tour/**"
+      - "dashboard/apps/web/test/e2e/polar-code/stub/**"
+      - "dashboard/apps/web/test/e2e/polar-code/ci/**"
+      - "dashboard/apps/web/test/e2e/polar-code/support/**"
+      - ".github/workflows/polar-tour.yml"
+      - ".github/actions/web-build/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer commit of a pull request cancels the run of the one before. On main a
+# running check is never canceled - its result is what that commit is read by -
+# but pushes that land while it runs wait as one: GitHub keeps a single pending
+# run per group, the newest, which checks everything the skipped ones brought.
+concurrency:
+  group: polar-tour-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  NPM_CONFIG_FUND: "false"
+  NPM_CONFIG_AUDIT: "false"
+  # The same downloads and install-script race dashboard-ci.yml explains. The
+  # browser here is Playwright's, installed below.
+  PUPPETEER_SKIP_DOWNLOAD: "true"
+  ONNXRUNTIME_NODE_INSTALL: "skip"
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+  NPM_CONFIG_FETCH_RETRIES: "5"
+  NPM_CONFIG_FETCH_RETRY_MINTIMEOUT: "20000"
+  NPM_CONFIG_FETCH_RETRY_MAXTIMEOUT: "120000"
+  NPM_CONFIG_FETCH_TIMEOUT: "60000"
+  POLARIS_DB_PROVIDER: postgresql
+  POLARIS_DATABASE_URL: postgresql://polaris:polaris@localhost:5432/polaris
+  POLARIS_AUTO_UPDATE: "false"
+  # The tag session-commands.ts starts a session on (`SESSION_MACHINE_IMAGE`),
+  # built here from this commit instead of pulled.
+  SESSION_IMAGE: ghcr.io/fjrg2007/polaris-dashboard:latest-service-agent-session
+
+jobs:
+  tour:
+    if: ${{ !github.event.pull_request.draft }}
+    name: every Polar screen
+    runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: dashboard
+    services:
+      postgres:
+        # The image docker/docker-compose.yml runs in production.
+        image: postgres:16-alpine3.24
+        env:
+          POSTGRES_USER: polaris
+          POSTGRES_PASSWORD: polaris
+          POSTGRES_DB: polaris
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U polaris"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      # The app build needs the disk and memory dashboard-ci.yml's build job makes room for.
+      - name: Free disk space
+        working-directory: .
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell
+          df -h /
+
+      - name: Add swap
+        working-directory: .
+        run: |
+          sudo fallocate -l 12G /polaris-swap
+          sudo chmod 600 /polaris-swap
+          sudo mkswap /polaris-swap
+          sudo swapon /polaris-swap
+
+      - uses: actions/checkout@v7
+
+      # Started first: it builds while the dashboard installs and builds.
+      - name: Build the session machine image
+        working-directory: .
+        run: |
+          nohup docker build -t "$SESSION_IMAGE" -f dashboard/services/agent-session/Dockerfile dashboard \
+            > "$RUNNER_TEMP/session-image.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/session-image.pid"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+      - name: Build the CLI plr runs from
+        run: test -f packages/cli/dist/polaris.mjs || npm run build -w packages/cli
+
+      # The seed goes through the app's own services, so this reads most of them.
+      - name: Type-check the tour
+        env:
+          NODE_OPTIONS: --max-old-space-size=12288
+        run: npx tsc --noEmit -p apps/web/test/e2e/polar-tour/tsconfig.json
+
+      - uses: actions/cache@v6
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}
+      - name: Install the browser
+        run: |
+          if [ "${{ steps.browser-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      # The host daemon a full install runs, from this commit. rust-toolchain.toml
+      # at the root picks the toolchain.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: polar-code-e2e-hostd
+      - name: Build hostd
+        working-directory: .
+        run: cargo build --release -p polaris-hostd
+
+      - uses: ./.github/actions/web-build
+
+      # The dashboard and the browser on the runner reach the scripted model on
+      # the loopback; a session container reaches it, and the dashboard, through
+      # the Docker bridge's gateway (see polar-code-e2e.yml).
+      - name: Make this run's secrets and addresses
+        working-directory: .
+        run: |
+          gateway=$(ip -4 -o addr show docker0 | awk '{print $4}' | cut -d/ -f1)
+          [ -n "$gateway" ] || { echo "docker0 has no address"; ip addr; exit 1; }
+          auth=$(openssl rand -hex 32)
+          master=$(openssl rand -base64 32)
+          password="E2e-$(openssl rand -hex 16)"
+          echo "::add-mask::$auth"
+          echo "::add-mask::$master"
+          echo "::add-mask::$password"
+          mkdir -p "$RUNNER_TEMP/polaris-data" "$RUNNER_TEMP/polar-tour-artifacts" "$RUNNER_TEMP/hostd"
+          {
+            echo "POLARIS_AUTH_SECRET=$auth"
+            echo "POLARIS_MASTER_KEY=$master"
+            echo "E2E_PASSWORD=$password"
+            echo "POLARIS_DATA_DIR=$RUNNER_TEMP/polaris-data"
+            echo "E2E_GATEWAY=$gateway"
+            echo "POLARIS_APP_URL=http://$gateway:3000"
+            echo "E2E_BASE_URL=http://127.0.0.1"
+            echo "E2E_STUB_URL=http://127.0.0.1:4010"
+            echo "E2E_STUB_LOCAL_URL=http://127.0.0.1:4010"
+            echo "E2E_STUB_LOG=$RUNNER_TEMP/polar-tour-artifacts/stub-requests.jsonl"
+            echo "E2E_SEED_FILE=$RUNNER_TEMP/polar-tour-seed.json"
+            echo "E2E_ARTIFACTS_DIR=$RUNNER_TEMP/polar-tour-artifacts"
+            echo "POLARIS_HOSTD_SOCKET=$RUNNER_TEMP/hostd/hostd.sock"
+            echo "POLARIS_HOSTD_TOKEN_FILE=$RUNNER_TEMP/hostd/hostd.token"
+          } >> "$GITHUB_ENV"
+
+      - name: Start hostd
+        working-directory: .
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/start-hostd.sh
+
+      - name: Start the scripted model
+        run: |
+          E2E_STUB_PORT=4010 nohup node apps/web/test/e2e/polar-code/stub/model-stub.mjs \
+            > "$E2E_ARTIFACTS_DIR/stub.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            curl -fsS -o /dev/null "$E2E_STUB_LOCAL_URL/v1/models" && exit 0
+            sleep 1
+          done
+          cat "$E2E_ARTIFACTS_DIR/stub.log"; exit 1
+
+      - name: Migrate the database
+        run: npm run db:migrate
+
+      - name: Seed the accounts and the scripted model's keys
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-tour/vitest.config.ts seed.setup
+
+      - name: Wait for the session machine image
+        working-directory: .
+        run: |
+          pid=$(cat "$RUNNER_TEMP/session-image.pid")
+          while kill -0 "$pid" 2>/dev/null; do sleep 5; done
+          tail -20 "$RUNNER_TEMP/session-image.log"
+          docker image inspect "$SESSION_IMAGE" > /dev/null
+
+      - name: Point the session at the scripted model
+        working-directory: .
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/session-overlay.sh
+
+      - name: Start the dashboard
+        working-directory: dashboard/apps/web
+        env:
+          NODE_ENV: production
+          # The AI SDK reads these when a key names no address of its own.
+          ANTHROPIC_BASE_URL: http://127.0.0.1:4010/v1
+          OPENAI_BASE_URL: http://127.0.0.1:4010/v1
+        run: |
+          # No screen of the tour may reach a real provider.
+          echo "0.0.0.0 api.anthropic.com api.openai.com" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -I OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports 3000
+          nohup npx next start -H 0.0.0.0 -p 3000 > "$E2E_ARTIFACTS_DIR/server.log" 2>&1 &
+          for attempt in $(seq 1 90); do
+            if curl -fsS -o /dev/null "$E2E_BASE_URL/oauth/login"; then
+              echo "The dashboard answered after ${attempt} tries."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The dashboard did not answer in three minutes:"
+          tail -50 "$E2E_ARTIFACTS_DIR/server.log"
+          exit 1
+
+      - name: Take the tour
+        timeout-minutes: 45
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-tour/vitest.config.ts polar-tour.e2e
+
+      - name: Keep what the session machines said
+        if: failure()
+        run: |
+          out="$RUNNER_TEMP/polar-tour-artifacts/machines"
+          mkdir -p "$out"
+          docker ps -a --format '{{.Names}} {{.Status}} {{.Image}}' > "$out/ps.txt" 2>&1 || true
+          for name in $(docker ps -a --filter label=polaris.agent-session --format '{{.Names}}'); do
+            docker logs "$name" > "$out/$name.log" 2>&1 || true
+          done
+
+      - name: Keep the screens, the trace and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polar-tour-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/polar-tour-artifacts
+          if-no-files-found: ignore
+          retention-days: 14

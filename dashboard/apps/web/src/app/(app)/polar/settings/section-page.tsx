@@ -6,19 +6,21 @@
  * stream in behind skeletons shaped like them.
  */
 
+import { ComputerSection } from "@/components/polar/computer/computer-section";
 import Link from "next/link";
 import { Suspense } from "react";
 import * as core from "@polaris/core";
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { polarShelfOrg, type PolarOrg } from "@/lib/polar/shelf";
 import { mcpTools } from "@/lib/mcp/catalog";
+import { PlanUsageCards } from "@/components/polar/plan-usage/plan-usage-card";
 import { PolarUsageSettings } from "./polar-usage";
 import { AccountProvidersPanel } from "./providers/account-panel";
 import { AccountMarket } from "./marketplace/account-market";
 import { MarketSkeleton } from "@/components/polar/model-market-skeleton";
-import { polarAccessFor } from "@/lib/polar/access";
+import { polarAccessFor, type PolarAccess } from "@/lib/polar/access";
 import { PolarConnectors } from "./polar-connectors";
 import { getTranslations } from "@/lib/i18n/request";
 import { listGrants } from "@/lib/polar/tool-grants";
@@ -29,6 +31,9 @@ import { Card, CardBody, settingType, Skeleton } from "@polaris/ui";
 import { PolarBrowserSites } from "./polar-browser-sites";
 import { PolarPermissionSettings } from "./polar-permission-settings";
 import { PolarSkills } from "./polar-skills";
+import { scopeChoices } from "@/lib/polar/rules/access";
+import { AccessScreen } from "@/components/polar/access/access-screen";
+import { RulesScreen } from "@/components/polar/rules/rules-screen";
 import { EnigmaSettings } from "./enigma-settings";
 import { enigmaPrefsOf } from "@/lib/polar/enigma-prefs";
 import { ownEnigma } from "@/lib/agents/agent-defaults-service";
@@ -58,11 +63,19 @@ import { agentOptionsFor } from "@/lib/agents/agent-readiness";
 import { agentDefaultsFor } from "@/lib/polar/agents/defaults";
 import { agentEnginesFor } from "@/lib/polar/agents/composer-agents";
 import { polarModelOptions } from "@/lib/polar/models";
+import { withModelGroups } from "@/lib/polar/groups/store";
+import { PolarModelGroups } from "./polar-model-groups";
 import { connectorPolicy, listConnectorViews } from "@/lib/polar/connectors/store";
 import { DisplaySettings } from "@/components/polar/polar-display";
 import { OpeningSettings } from "@/components/polar/polar-open-settings";
 import { PolarHelperSettings } from "@/components/polar/polar-helper-settings";
 import { SessionEngineSettings } from "@/components/polar/session-engine";
+import { branchPrefixOf } from "@/lib/polar/branch-prefix";
+import { jobNotesOf } from "@/lib/polar/job-notes";
+import { BranchPrefixSetting } from "@/components/polar/branch-prefix";
+import { JobNotesSetting } from "@/components/polar/job-notes";
+import { launchOptionsOf } from "@/lib/agents/launch-options-store";
+import { LaunchOptionsSettings } from "@/components/polar/launch-options-settings";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { PolarWritingSettings } from "@/components/polar/polar-writing-settings";
 import { DataSettings, MemorySettings, PolarToolSettings } from "@/components/polar/polar-settings";
@@ -77,12 +90,15 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
     const t = await getTranslations("polar");
     const names: Record<PolarSettingsSection, string> = {
         memory: t("settings.memory.title"),
+        knowledge: t("knowledge.title"),
         tools: t("settings.tools.title"),
         connectors: t("settings.nav.connectors"),
         skills: t("settings.nav.skills"),
         agents: t("settings.nav.agents"),
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
+        rules: t("rules.title"),
+        access: t("access.title"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),
@@ -94,11 +110,19 @@ export async function sectionMetadata(id: PolarSettingsSection): Promise<Metadat
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
+        "model-groups": t("modelGroups.title"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")
     };
     return { title: `${names[id]} - ${t("settings.title")}` };
+}
+
+/** The models a setting may name, the person's model groups among them. */
+async function pickableModels(userId: string, access: PolarAccess) {
+    const t = await getTranslations("polar");
+    const options = await polarModelOptions(userId, access).catch(() => []);
+    return withModelGroups(userId, options, t("modelGroups.title"));
 }
 
 /** The list, once the grants and the tool titles are read. */
@@ -141,7 +165,7 @@ async function QualitySection({ userId, readOnly }: { userId: string; readOnly: 
     const access = await polarAccessFor(userId);
     const [initial, providers] = await Promise.all([
         qualitySettings(userId),
-        polarModelOptions(userId, access).catch(() => [])
+        pickableModels(userId, access)
     ]);
     const models = providers
         .flatMap((provider) =>
@@ -271,7 +295,7 @@ async function AgentsSection({
         listAgents(userId, org),
         listSkills(userId, org),
         access.connectors ? listConnectorViews(userId) : Promise.resolve([]),
-        polarModelOptions(userId, access).catch(() => []),
+        pickableModels(userId, access),
         agentOptionsFor(userId)
             .then(agentEnginesFor)
             .catch(() => []),
@@ -304,6 +328,26 @@ async function AgentsSection({
     );
 }
 
+async function BranchPrefixSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    return <BranchPrefixSetting initial={await branchPrefixOf(userId)} readOnly={readOnly} />;
+}
+
+async function JobNotesSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    return <JobNotesSetting initial={await jobNotesOf(userId)} readOnly={readOnly} />;
+}
+
+/** The person's own arguments and variables, for the tools they can run. */
+async function LaunchOptionsSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    const [offered, saved] = await Promise.all([
+        agentOptionsFor(userId),
+        launchOptionsOf(userId)
+    ]);
+    const tools = [...new Set(offered.map((option) => option.cli))].filter(
+        (id) => core.agentCliById(id) !== null
+    );
+    return <LaunchOptionsSettings tools={tools} initial={saved} readOnly={readOnly} />;
+}
+
 /** The session engine setting, with the coding tools this person can run. */
 async function SessionEngineSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
     const [options, stored] = await Promise.all([
@@ -327,6 +371,10 @@ export function ListSkeleton() {
             </CardBody>
         </Card>
     );
+}
+
+async function RulesSection({ user }: { user: SessionUser }) {
+    return <RulesScreen scopes={await scopeChoices(user)} readOnly={Boolean(user.viewingAs)} />;
 }
 
 export async function SettingsSectionPage({
@@ -374,6 +422,9 @@ export async function SettingsSectionPage({
                     </h2>
                     <PolarPermissionSettings readOnly={Boolean(user.viewingAs)} />
                     <div className="mt-4 min-w-0">
+                        <ComputerSection />
+                    </div>
+                    <div className="mt-4 min-w-0">
                         <h2 className="text-sm font-medium text-foreground">
                             {account("polarTools.title")}
                         </h2>
@@ -390,6 +441,18 @@ export async function SettingsSectionPage({
                 </section>
             );
         }
+        case "access":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <AccessSection user={user} />
+                </Suspense>
+            );
+        case "rules":
+            return (
+                <Suspense fallback={<ListSkeleton />}>
+                    <RulesSection user={user} />
+                </Suspense>
+            );
         case "browser": {
             const t = await getTranslations("polar");
             return (
@@ -469,6 +532,13 @@ export async function SettingsSectionPage({
                         <SessionEngineSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
+                        <BranchPrefixSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                        <JobNotesSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                    </Suspense>
+                    <Suspense fallback={<ListSkeleton />}>
+                        <LaunchOptionsSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                    </Suspense>
+                    <Suspense fallback={<ListSkeleton />}>
                         <AgentsSection
                             userId={user.id}
                             readOnly={Boolean(user.viewingAs)}
@@ -496,6 +566,8 @@ export async function SettingsSectionPage({
             );
         case "providers":
             return <ProvidersSection user={user} />;
+        case "model-groups":
+            return <PolarModelGroups readOnly={Boolean(user.viewingAs)} />;
         case "marketplace":
             return (
                 <Suspense fallback={<MarketSkeleton />}>
@@ -539,7 +611,7 @@ export async function SettingsSectionPage({
 async function ProvidersSection({ user }: { user: SessionUser }) {
     const t = await getTranslations("account");
     return (
-        <section className="flex flex-col gap-2">
+        <section className="flex flex-col gap-6">
             <div className="min-w-0">
                 <h2 className="text-sm font-medium text-foreground">{t("aiKeys.page.title")}</h2>
                 <p className={settingType.hint}>{t("aiKeys.page.intro")}</p>
@@ -547,6 +619,7 @@ async function ProvidersSection({ user }: { user: SessionUser }) {
             <Suspense fallback={<ListSkeleton />}>
                 <AccountProvidersPanel userId={user.id} narrow />
             </Suspense>
+            <PlanUsageCards linkToUsage onlyWithAccounts />
             <p className={settingType.hint}>
                 {t.rich("aiKeys.page.marketLink", {
                     link: (chunks) => (
@@ -570,4 +643,12 @@ async function CustomToolsSection({ userId, readOnly }: { userId: string; readOn
         customTools.listPlugins(userId)
     ]);
     return <PolarCustomTools tools={tools} plugins={plugins} readOnly={readOnly} />;
+}
+
+/** Who may use what, for the whole deployment and each organization the person
+ *  manages. Somebody with neither has no such page. */
+async function AccessSection({ user }: { user: SessionUser }) {
+    const choices = (await scopeChoices(user)).filter((choice) => choice.level !== "user");
+    if (choices.length === 0) notFound();
+    return <AccessScreen choices={choices} />;
 }

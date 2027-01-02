@@ -72,11 +72,31 @@ export interface AcpBinding {
      * Empty where the vendor documents no mode ids.
      */
     readonly modes: Partial<Record<core.SessionPermissionMode, readonly string[]>>;
+    /** The flag that names a model on the launch line, for an agent whose
+     *  conversation offers no model of its own to pick. */
+    readonly modelFlag?: string;
+    /** Whether a launch takes the session's model from its environment. */
+    readonly modelFromEnv?: boolean;
+    /**
+     * Whether its sessions begin in Chat. For an agent whose only other way in
+     * is its full-screen terminal, where the first prompt is typed before the
+     * tool is ready to read and is lost (OpenCode).
+     */
+    readonly startsInChat?: boolean;
 }
 
+/**
+ * The adapter runs Claude Code itself, so it is handed the script that adds
+ * what the terminal's launch adds (`CLAUDE_CHAT_SCRIPT`): the rules, the
+ * hooks, Polaris's tools. A session held to a repository's rules does not
+ * start in Chat without it.
+ */
 const CLAUDE_LAUNCH = [
     'c="$(command -v claude 2>/dev/null)"',
-    'if [ -n "$c" ]; then CLAUDE_CODE_EXECUTABLE="$c"; export CLAUDE_CODE_EXECUTABLE; fi',
+    'w="$POLARIS_STATE_DIR/acp/claude-chat.sh"',
+    'if [ -n "$c" ] && [ -x "$w" ]; then POLARIS_CLAUDE_BIN="$c"; CLAUDE_CODE_EXECUTABLE="$w"; export POLARIS_CLAUDE_BIN CLAUDE_CODE_EXECUTABLE; '
+        + 'elif grep -q "guard=1" "$POLARIS_STATE_DIR/hook.sh" 2>/dev/null; then echo "polaris: this session has rules Chat cannot apply here" >&2; exit 78; '
+        + 'elif [ -n "$c" ]; then CLAUDE_CODE_EXECUTABLE="$c"; export CLAUDE_CODE_EXECUTABLE; fi',
     `exec npx -y ${CLAUDE_ACP_ADAPTER}`
 ].join("; ");
 
@@ -85,6 +105,7 @@ const BINDINGS: readonly AcpBinding[] = [
         cli: "claude",
         argv: ["sh", "-c", CLAUDE_LAUNCH],
         minVersion: null,
+        modelFromEnv: true,
         // The adapter's modes are Claude Code's own permission modes, the ones
         // `permissionModeArgs` passes to the terminal.
         modes: {
@@ -97,8 +118,8 @@ const BINDINGS: readonly AcpBinding[] = [
             auto: ["auto", "default"]
         }
     },
-    { cli: "gemini", argv: ["gemini", "--acp"], minVersion: null, modes: {} },
-    { cli: "qwen", argv: ["qwen", "--acp"], minVersion: "0.16.0", modes: {} },
+    { cli: "gemini", argv: ["gemini", "--acp"], minVersion: null, modes: {}, modelFlag: "--model" },
+    { cli: "qwen", argv: ["qwen", "--acp"], minVersion: "0.16.0", modes: {}, modelFlag: "--model" },
     { cli: "kimi", argv: ["kimi", "acp"], minVersion: null, modes: {} },
     {
         cli: "cursor",
@@ -110,7 +131,7 @@ const BINDINGS: readonly AcpBinding[] = [
     },
     { cli: "droid", argv: ["droid", "exec", "--output-format", "acp"], minVersion: null, modes: {} },
     { cli: "grok", argv: ["grok", "agent", "stdio"], minVersion: null, modes: {} },
-    { cli: "opencode", argv: ["opencode", "acp"], minVersion: null, modes: {} },
+    { cli: "opencode", argv: ["opencode", "acp"], minVersion: null, modes: {}, startsInChat: true },
     { cli: "omp", argv: ["omp", "acp"], minVersion: "15.0.0", modes: {} },
     {
         cli: "kimchi",
@@ -140,6 +161,13 @@ export function acpBinding(cli: string): AcpBinding | null {
     return BINDINGS.find((binding) => binding.cli === cli) ?? null;
 }
 
+/** The Polaris mode an agent's own mode id stands for, or null. Pure. */
+export function modeOfAcp(binding: AcpBinding, id: string): core.SessionPermissionMode | null {
+    for (const [mode, ids] of Object.entries(binding.modes))
+        if (ids?.[0] === id) return mode as core.SessionPermissionMode;
+    return null;
+}
+
 /** The agents whose Chat is their own app-server protocol rather than ACP:
  *  Codex (`codex app-server`, driven by `codex/session-driver.ts`). */
 const APP_SERVER_AGENTS: readonly string[] = ["codex"];
@@ -155,6 +183,11 @@ export function chatAvailable(cli: string, place: core.AgentSessionPlace): boole
     return place !== "computer" && (acpBinding(cli) !== null || usesAppServer(cli));
 }
 
+/** Whether a session of this agent, placed here, begins in Chat. */
+export function startsInChat(cli: string, place: core.AgentSessionPlace): boolean {
+    return acpBinding(cli)?.startsInChat === true && chatAvailable(cli, place);
+}
+
 /** Whether a session talks to its agent over ACP right now. */
 export function usesAcp(session: { cli: string; place: core.AgentSessionPlace; surface: SessionSurface }): boolean {
     return session.surface === "chat" && chatAvailable(session.cli, session.place);
@@ -162,6 +195,16 @@ export function usesAcp(session: { cli: string; place: core.AgentSessionPlace; s
 
 /** Polaris's own agent (`NATIVE_ENGINE` in polar/native/engine-choice.ts). */
 const NATIVE_CLI = "polaris-native";
+
+/** Whether a running session's model can be changed under it, for its next
+ *  message: the agents with a `/model` of their own, and any agent in Chat. */
+export function changesModelLive(session: {
+    cli: string;
+    place: core.AgentSessionPlace;
+    surface: SessionSurface;
+}): boolean {
+    return session.cli === "claude" || session.cli === NATIVE_CLI || usesAcp(session);
+}
 
 /** Whether Polaris's own agent runs this session in the runner, where a
  *  message is handed into its running turn as a file (`steerPromptCommand`). */

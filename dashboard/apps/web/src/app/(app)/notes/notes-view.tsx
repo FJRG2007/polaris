@@ -29,7 +29,8 @@ import { RelativeTime } from "@/components/relative-time";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Backlink } from "@/lib/notes/link-service";
 import type { NoteSummary, NoteView } from "@/lib/notes/note-service";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
+import { NoteAssist } from "@/components/polar/note-assist";
+import { RichTextEditor, type RichTextHandle } from "@/components/rich-text/rich-text-editor";
 import { NoteHeader } from "./note-header";
 import { QuickSwitcher, type SwitcherNote } from "./quick-switcher";
 import { Badge, Button, ConfirmDeleteDialog, EmptyState, matchShortcut, ShortcutHint, Skeleton } from "@polaris/ui";
@@ -169,6 +170,7 @@ export function NotesView({
     // Not on Polaris yet: a share, a template or an export of it is Polaris's to make.
     const needsServer = Boolean(note) && unplaced(note?.id ?? null);
     const [title, setTitle] = useState(note?.title ?? "");
+    const editorHandle = useRef<RichTextHandle | null>(null);
     const [body, setBody] = useState(note?.body ?? "");
     // Which note `title` belongs to, so the tree never draws one note's title
     // on another for the frame in between.
@@ -834,6 +836,7 @@ export function NotesView({
                             </p>
                         )}
 
+                        {shared === "view" ? null : <NoteAssist key={note.id} editor={editorHandle} title={title} />}
                         <RichTextEditor
                             key={note.id}
                             value={body}
@@ -845,6 +848,7 @@ export function NotesView({
                             foldableHeadings
                             noteLinks
                             blockHandles
+                            handle={editorHandle}
                             focusAt={focusBody}
                             focusWhere="start"
                         />

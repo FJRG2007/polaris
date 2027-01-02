@@ -76,7 +76,7 @@
             "starting": "Iniciando",
             "working": "Trabajando",
             "waiting": "Te necesita",
-            "idle": "Esperándote",
+            "idle": "Lista",
             "stopped": "Detenida",
             "failed": "Fallida"
         },
@@ -109,6 +109,8 @@
         "description": "Pon un agente de código en tus repositorios. Revisa pull requests, responde issues, arregla checks que fallan y abre pull requests cuando se lo pides."
     },
     "text": {
+        "modelChanged": "Modelo cambiado a {model}.",
+        "rootAsks": "Este servidor inicia sesión como root y ahí Claude Code no puede saltarse los permisos, así que pregunta antes de actuar. Responde aquí.",
         "switchedAgent": "Cambiado de {from} a {to}.",
         "runFailed": "La última ejecución falló. Abre las ejecuciones para ver por qué.",
         "setupFailed": "Polaris no pudo preparar este repositorio. Guarda sus ajustes para reintentarlo.",
@@ -123,6 +125,7 @@
         "acpTurnFailed": "El agente se detuvo antes de responder.",
         "acpRefused": "El agente se negó a continuar.",
         "computerOffline": "{name} no está conectado. Abre Polaris en ese equipo o inicia la sesión en otro sitio.",
+        "computerClosed": "Polaris se cerró en el ordenador de esta sesión. Envía un mensaje para seguir.",
         "computerGone": "Ese equipo ya no está vinculado a tu cuenta.",
         "runGateGone": "Esa tarea ya no espera una decisión.",
         "runAnswered": "Esa pregunta ya tiene respuesta.",
@@ -158,6 +161,7 @@
         "limitStopped": "Un límite de uso detuvo esta ejecución.",
         "pausedStopped": "Las ejecuciones automáticas están pausadas.",
         "cancelled": "Cancelada desde Polaris.",
+        "superseded": "Sustituida por la revisión de un commit más reciente.",
         "stoppedReporting": "La ejecución dejó de informar y se cerró. Sus registros, si los hay, están en el trabajo con el que se ejecutó.",
         "workflowWrite": "No se pudo escribir el archivo de workflow",
         "workflowUnregistered": "GitHub aún no ha registrado el archivo de workflow. Se acaba de escribir, así que vuelve a intentarlo en un momento.",
@@ -253,7 +257,7 @@
             "noModelKey": "No hay clave para el modelo elegido. Añade una en Proveedores de IA o elige otro.",
             "files": {
                 "missing": "Falta uno de los archivos. Adjúntalo otra vez.",
-                "tooLarge": "Los archivos pasan de 10 MB. Envía menos."
+                "tooLarge": "Los archivos pasan de 100 MB. Envía menos."
             },
             "signInLocal": "Nada de aquí inicia sesión en {agent}, así que arrancaría y se quedaría en su propia pantalla de inicio de sesión. Añade {ways} en Proveedores de IA.",
             "or": "o",
@@ -268,7 +272,9 @@
             "notResumable": "Esta sesión aún no tiene una conversación que reabrir.",
             "stillRunning": "El agente sigue en marcha, así que no hay nada que reanudar.",
             "permissionGone": "Esa petición ya no espera respuesta.",
-            "permissionAnswered": "Esa petición ya tiene respuesta."
+            "permissionAnswered": "Esa petición ya tiene respuesta.",
+            "extraRepos": "Los repositorios extra necesitan uno principal, en Polaris o un servidor.",
+            "extraRepoSignIn": "Conecta tu cuenta de GitHub para clonar {name}."
         },
         "taskNote": "Entregada a un agente. Está trabajando en `{branch}` en {repo}: [la sesión]({href}).",
         "taskNoteWorkspace": "Pasada a un agente: [la sesión]({href}).",
@@ -366,6 +372,7 @@
                 "rejected": "GitHub rechazó la subida; suele ser que la rama avanzó o está protegida.",
                 "policy": "El repositorio no deja a los agentes subir esta rama.",
                 "auth": "Polaris no pudo acceder al repositorio en GitHub. Revisa la conexión en ajustes de Agentes.",
+                "computerAuth": "Git no pudo subir desde tu ordenador. Comprueba que tenga iniciada la sesión de GitHub.",
                 "unreachable": "Polaris no alcanzó la máquina de la sesión.",
                 "other": "La subida no salió bien."
             },
@@ -377,6 +384,8 @@
             "changes": "Cambios"
         },
         "changes": {
+            "searchRef": "Buscar ramas",
+            "noRef": "Ninguna rama coincide",
             "summary": "{count, plural, one {# archivo cambiado} other {# archivos cambiados}}",
             "refresh": "Actualizar",
             "empty": "Aún no hay cambios",
@@ -417,7 +426,23 @@
             "revertStale": "El archivo cambió desde que se mostró. Míralo de nuevo y reintenta.",
             "revertLarge": "Este cambio es muy grande para revertirlo solo. Revierte el archivo entero.",
             "revertFailed": "No se pudo revertir. Inténtalo de nuevo.",
-            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos."
+            "revertOver": "La sesión terminó, así que ya no se pueden cambiar sus archivos.",
+            "loadAnyway": "Cargar igual",
+            "compareWith": "Comparar con",
+            "compareStart": "El inicio de la rama",
+            "compareHead": "Solo cambios sin commit",
+            "compareMissing": "Esta copia no tiene esa rama para comparar.",
+            "options": {
+                "allFiles": "Todos",
+                "wrap": "Ajustar",
+                "ignoreSpace": "Ocultar espacios",
+                "fullFile": "Completo"
+            },
+            "onlySpace": "En este archivo solo cambiaron espacios.",
+            "toggleDiff": "Mostrar u ocultar los cambios de {path}",
+            "before": "Antes",
+            "after": "Después",
+            "noImage": "No hay imagen que mostrar en esta versión."
         },
         "ship": {
             "open": "Abrir una pull request",
@@ -430,6 +455,16 @@
             "opened": "Pull request #{number} abierta",
             "existing": "Esta rama ya tenía la pull request #{number}, así que se enlaza esa.",
             "view": "Pull request #{number}",
+            "write": {
+                "button": "Redactar con Polar",
+                "writing": "Redactando...",
+                "busy": "Demasiados en un minuto. Espera un poco.",
+                "limit": "Has llegado al límite de uso de Polar.",
+                "no_model": "No hay ningún modelo para redactarlo.",
+                "off": "Tu cuenta no tiene acceso a Polar.",
+                "nothing": "La rama no tiene cambios que describir.",
+                "failed": "No se pudo redactar. Inténtalo de nuevo en un momento."
+            },
             "states": {
                 "open": "Abierta",
                 "closed": "Cerrada",
@@ -449,7 +484,10 @@
             },
             "draftTitle": "Cambios de una sesión de agente",
             "draftAsked": "Lo que se le pidió al agente:",
-            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}"
+            "draftFrom": "Abierta desde la sesión de agente en Polaris: {url}",
+            "draftUnfinished": "El agente paró antes de terminar.",
+            "base": "Fusionar en",
+            "asDraft": "Abrir como borrador"
         },
         "history": {
             "loadOlder": "Cargar mensajes anteriores",
@@ -477,6 +515,11 @@
             "hint": "\"Siempre\" dura hasta que acabe la sesión. Sin respuesta, el agente vuelve a preguntar en su terminal."
         },
         "review": {
+            "to": "Sesión que recibe los comentarios",
+            "searchTo": "Buscar una sesión",
+            "noTo": "Ninguna sesión se llama así",
+            "thisSession": "Esta sesión",
+            "promptIntroOther": "Comentarios de revisión sobre los cambios de la rama {branch}. Atiende cada uno:",
             "start": "Comentar líneas",
             "stop": "Terminar",
             "add": "Comentar la línea {line}",
@@ -518,6 +561,11 @@
             "changesRequested": "@{author} pidió cambios:"
         },
         "merge": {
+            "later": "Fusionar cuando pase",
+            "laterTitle": "Fusionar la pull request #{number} al estar lista",
+            "laterDescription": "GitHub la fusiona solo cuando estén los checks y las revisiones obligatorias.",
+            "saving": "Guardando...",
+            "waiting": "Fusión en espera",
             "open": "Fusionar",
             "title": "Fusionar la pull request #{number}",
             "description": "Todos los checks pasaron. La rama se fusiona con su base en GitHub.",
@@ -569,6 +617,36 @@
             "noRepo": "Un espacio de trabajo no tiene rama desde la que bifurcar."
         },
         "pr": {
+            "handReview": {
+                "files": "Archivos editados",
+                "moreFiles": "Solo se ven {count} archivos. El resto está en GitHub.",
+                "noPatch": "No hay diff que mostrar.",
+                "comment": "Comentar la línea {line}",
+                "add": "Comentar",
+                "cancel": "Cancelar",
+                "remove": "Quitar",
+                "body": "Tu revisión",
+                "pending": "{count, plural, one {# comentario de línea} other {# comentarios de línea}}",
+                "approve": "Aprobar",
+                "request": "Pedir cambios",
+                "commentOnly": "Comentar",
+                "needsWords": "Escribe algo antes.",
+                "sent": "Revisión enviada.",
+                "choices": "Revisores, asignados, etiquetas",
+                "reviewers": "Revisores",
+                "assignees": "Asignados",
+                "labels": "Etiquetas",
+                "search": "Buscar",
+                "problems": {
+                    "noPull": "No hay pull request.",
+                    "noAuth": "GitHub no está conectado.",
+                    "notYours": "Vincula tu cuenta de GitHub en Cuenta > Conexiones para aprobar o pedir cambios.",
+                    "notAllowed": "GitHub no lo permite a tu cuenta.",
+                    "refused": "GitHub lo rechazó.",
+                    "moved": "El pull request cambió desde que lo leíste. Quita tus comentarios de línea y vuelve a abrir los archivos.",
+                    "failed": "No ha funcionado. Reintenta."
+                }
+            },
             "refresh": "Leer de nuevo",
             "openOnGithub": "Abrir en GitHub",
             "branches": "{source} en {target}",
@@ -608,8 +686,28 @@
             "bot": "bot",
             "commits": "{count} commits",
             "reply": "Responder",
+            "sendToAgent": "Enviar al agente",
+            "sentToAgent": "Enviado al agente",
             "replyPlaceholder": "Tu respuesta",
             "commentPlaceholder": "Comenta en la pull request",
+            "said": {
+                "react": "Reaccionar",
+                "edit": "Editar",
+                "save": "Guardar",
+                "delete": "Borrar",
+                "deleteWhat": "Desaparece de GitHub para todos.",
+                "gone": "Ese comentario ya no está en la pull request.",
+                "reactions": {
+                    "THUMBS_UP": "Me gusta",
+                    "THUMBS_DOWN": "No me gusta",
+                    "LAUGH": "Risa",
+                    "HOORAY": "Fiesta",
+                    "CONFUSED": "Confuso",
+                    "HEART": "Corazón",
+                    "ROCKET": "Cohete",
+                    "EYES": "Ojos"
+                }
+            },
             "comment": "Comentar",
             "send": "Enviar",
             "sending": "Enviando...",
@@ -651,6 +749,76 @@
                     "missing": "GitHub no tiene esa pull request, o Polaris no puede verla.",
                     "notOpen": "Esa pull request está fusionada o cerrada. Solo se puede vincular una abierta.",
                     "taken": "Otra sesión en curso tiene esta pull request. Tráela aquí para vincularla a esta."
+                }
+            },
+            "edit": {
+                "open": "Editar",
+                "title": "Editar la pull request"
+            },
+            "log": {
+                "show": "Ver log",
+                "hide": "Ocultar log",
+                "notAllowed": "Tu conexión no tiene permiso para leer este registro.",
+                "nothing": "GitHub no tiene registro de este check.",
+                "failed": "No se pudo leer el registro. Inténtalo de nuevo en un momento."
+            },
+            "change": {
+                "noAutoMerge": "No fusionar sola",
+                "noAutoMergeWhat": "La pull request n.º {number} sigue abierta hasta que alguien la fusione.",
+                "ready": "Lista para revisar",
+                "readyWhat": "La pull request n.º {number} deja de ser borrador y se pide revisión.",
+                "draft": "Volver a borrador",
+                "draftWhat": "La pull request n.º {number} pasa a borrador y no se podrá fusionar hasta que esté lista.",
+                "close": "Cerrar",
+                "closeWhat": "La pull request n.º {number} se cierra sin fusionar. Su rama se conserva.",
+                "reopen": "Reabrir",
+                "reopenWhat": "La pull request n.º {number} se vuelve a abrir.",
+                "rerun": "Repetir las fallidas",
+                "rerunWhat": "Se repiten los trabajos fallidos del último commit de la pull request n.º {number}.",
+                "errors": {
+                    "notAllowed": "Tu conexión no tiene permiso para hacerlo.",
+                    "nothing": "No hay ejecuciones fallidas que repetir en este commit.",
+                    "failed": "Ese cambio no se ha aplicado."
+                }
+            },
+            "unlink": {
+                "open": "Desligar",
+                "what": "La pull request #{number} sigue igual en GitHub. Esta sesión deja de seguirla."
+            },
+            "resolve": "Resolver",
+            "unresolve": "Reabrir hilo",
+            "resolveErrors": {
+                "unknownThread": "Ese hilo ya no está en esta pull request. Vuelve a leerla.",
+                "notAllowed": "GitHub no te deja resolver hilos en este repositorio.",
+                "limited": "Se alcanzó el límite de GitHub. Inténtalo en unos minutos.",
+                "failed": "GitHub no cambió el hilo. Inténtalo de nuevo."
+            },
+            "stack": {
+                "open": "Fusionar hasta #{number}",
+                "title": "Fusionar la pila hasta #{number}",
+                "reading": "Leyendo la pila...",
+                "description": "Se fusionan en {trunk} en este orden, con tu cuenta de GitHub. Se detiene ante cualquier sorpresa.",
+                "rewrites": "Squash o rebase reescriben commits: la siguiente puede entrar en conflicto y parar.",
+                "submit": "Fusionar {count}",
+                "done": "Fusionadas: {list}.",
+                "noOwnSignIn": "Conecta tu cuenta de GitHub para fusionar una pila.",
+                "refusals": {
+                    "missing": "#{number} no está abierta.",
+                    "closed": "#{number} no está abierta.",
+                    "draft": "#{number} es un borrador.",
+                    "fork": "#{number} viene de un fork.",
+                    "gap": "Ninguna PR abierta une la principal con {branch}, bajo #{number}.",
+                    "closedLink": "La PR de {branch}, bajo #{number}, se cerró.",
+                    "twoParents": "Dos PR salen de {branch}: el orden no está claro.",
+                    "cycle": "Las ramas base de #{number} se apuntan entre sí.",
+                    "branched": "#{number} tiene dos PR apiladas encima.",
+                    "tooLong": "La pila bajo #{number} es demasiado larga."
+                },
+                "stopped": {
+                    "moved": "Parado en #{number}: ya no es lo que confirmaste.",
+                    "unreachable": "Parado en #{number}: GitHub no respondió.",
+                    "retarget": "Parado en #{number}: no se pudo cambiar su base.",
+                    "merge": "Parado en #{number}: no se fusionó."
                 }
             }
         },
@@ -750,6 +918,12 @@
         "previewCommand": {
             "none": "Este repositorio no tiene comando de vista previa.",
             "failed": "El comando de vista previa no arrancó. Revísalo en los ajustes del repositorio."
+        },
+        "rename": {
+            "pushed": "Esa rama ya está en GitHub.",
+            "moved": "La copia está en otra rama.",
+            "noModel": "Ningún modelo pudo nombrarla.",
+            "unreachable": "No se pudo renombrar la rama."
         }
     },
     "rules": {
@@ -1162,6 +1336,7 @@
             "applyLabels": "Poner etiquetas",
             "suggestReviewers": "Sugerir revisores",
             "scanners": "Escáneres",
+            "verifyFindings": "Verificar hallazgos",
             "webSearch": "Buscar en la web"
         },
         "tone": "Tono",

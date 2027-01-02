@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetThreads } from "@/lib/polar/thread-cache";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { accountSourceKey, codeSourcesFor } from "@/lib/polar/agents/code-sources";
 
@@ -53,6 +54,11 @@ function answer(value: unknown): Response {
 }
 
 // /config opens the settings through the router.
+vi.mock("@/components/agents/sessions/actions", () => ({
+    sessionTurnsAction: async () => ({ ok: false, error: "invalid" }),
+    stepSessionTurnAction: async () => ({ ok: false, error: "invalid" }),
+    forkSessionAction: async () => ({ ok: false, error: "invalid" })
+}));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/polar",
     useRouter: () => ({ push: () => undefined })
@@ -127,6 +133,7 @@ function Harness() {
 }
 
 beforeEach(() => {
+    forgetThreads();
     started.length = 0;
     thread = null;
     // jsdom lays nothing out, so it has no scrolling to do.
@@ -431,6 +438,7 @@ describe("the Code thread", () => {
                 { at: "2", type: "event", role: "tool.start", text: "Tool", detail: "Edit" },
                 { at: "3", type: "message", role: "agent", text: "**Done**", detail: "" }
             ],
+            view: { id: row.id, repoFullName: row.repo, place: "local", state: "idle", cli: "claude" },
             error: null
         };
         vi.mocked(fetch).mockImplementation(async (url) => {

@@ -19,7 +19,7 @@
 import { withoutPseudoToolCalls } from "@/lib/polar/pseudo-tools";
 import { z } from "zod";
 import { useChat } from "@ai-sdk/react";
-import { Columns3, Plus, Square, X } from "lucide-react";
+import { Columns3, Plus, SlidersHorizontal, Square, TableProperties, X } from "lucide-react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
     useEffect,
@@ -29,17 +29,21 @@ import {
     type PointerEvent as ReactPointerEvent
 } from "react";
 import {
+    Badge,
     Button,
+    Checkbox,
     cn,
     Dialog,
     DialogContent,
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogTitle
+    DialogTitle,
+    Textarea
 } from "@polaris/ui";
 import { Shimmer } from "@/components/polar/elements/shimmer";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useOverflowItem } from "@/components/polar/composer-overflow";
 import { PolarFailureNotice } from "@/components/polar/polar-failure";
 import { MessageAction, MessageResponse } from "@/components/polar/elements/message";
 import {
@@ -47,10 +51,12 @@ import {
     type ModelSelectorProvider
 } from "@/components/polar/elements/model-selector";
 import { sendableMessages } from "@/lib/polar/compaction";
+import * as extras from "@/components/polar/compare-extras";
 import * as polarRuns from "@/components/polar/polar-runs";
 import * as polarFailure from "@/lib/polar/provider-failure";
 import { learnPath, pathThrough, type VersionTree } from "@/lib/polar/versions";
 import { isAutomatic, modelChoiceSchema, type ModelChoice } from "@/lib/polar/shared";
+import { sendFetch } from "@/lib/polar/send-fetch";
 
 /** Fewest and most models one question goes to. */
 export const COMPARE_MIN = 2;
@@ -70,11 +76,17 @@ const comparisonSchema = z.object({
                 threadId: z.string().uuid(),
                 choice: modelChoiceSchema,
                 /** Its question was posted: opened again, it reads the thread. */
-                sent: z.boolean()
+                sent: z.boolean(),
+                /** Instructions of its own, sent with each of its turns. */
+                prompt: z.string().max(4000).optional()
             })
         )
         .min(1)
-        .max(COMPARE_MAX)
+        .max(COMPARE_MAX),
+    /** Names and prices stay hidden until an answer is picked. */
+    blind: z.boolean().optional(),
+    /** The thread of the answer picked. */
+    voted: z.string().uuid().optional()
 });
 export type PolarComparison = z.infer<typeof comparisonSchema>;
 export type ComparisonColumn = PolarComparison["columns"][number];
@@ -238,16 +250,39 @@ export function AskSeveral({
     choice: ModelChoice | null;
     question: string;
     hasFiles: boolean;
-    onStart: (choices: ModelChoice[]) => void;
+    onStart: (choices: ModelChoice[], options: { blind: boolean; prompts: string[] }) => void;
 }) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
+    const [blind, setBlind] = useState(false);
+    const [prompts, setPrompts] = useState<string[]>([]);
+    const [writing, setWriting] = useState<number | null>(null);
     const [choices, setChoices] = useState<ModelChoice[]>([]);
     const [checking, setChecking] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
     const [picking, setPicking] = useState<number | null>(null);
     const modelCount = providers.reduce((sum, entry) => sum + entry.models.length, 0);
-    if (modelCount < COMPARE_MIN) return null;
+    const offered = modelCount >= COMPARE_MIN;
+    const openDialog = () => {
+        setChoices(seedChoices(choice, providers));
+        setBlind(false);
+        setPrompts([]);
+        setWriting(null);
+        setNotice(null);
+        setOpen(true);
+    };
+    const onPhone = useOverflowItem(
+        offered
+            ? {
+                  id: "compare",
+                  label: t("compare.open"),
+                  Icon: Columns3,
+                  disabled: !choice,
+                  onSelect: openDialog
+              }
+            : null
+    );
+    if (!offered) return null;
 
     const reason = !question.trim()
         ? t("compare.needText")
@@ -271,7 +306,7 @@ export function AskSeveral({
             return;
         }
         setOpen(false);
-        onStart(choices);
+        onStart(choices, { blind, prompts: choices.map((_, at) => prompts[at]?.trim() ?? "") });
     };
 
     return (
@@ -279,11 +314,8 @@ export function AskSeveral({
             <MessageAction
                 label={t("compare.open")}
                 disabled={!choice}
-                onClick={() => {
-                    setChoices(seedChoices(choice, providers));
-                    setNotice(null);
-                    setOpen(true);
-                }}
+                className={onPhone}
+                onClick={openDialog}
             >
                 <Columns3 />
             </MessageAction>
@@ -297,7 +329,7 @@ export function AskSeveral({
                         {choices.map((one, index) => (
                             <li
                                 key={index}
-                                className="flex min-w-0 items-center gap-2 rounded-md bg-muted px-2 py-1"
+                                className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-muted px-2 py-1"
                             >
                                 <span className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">
                                     {index + 1}
@@ -317,17 +349,47 @@ export function AskSeveral({
                                         onOpenChange={(next) => setPicking(next ? index : null)}
                                     />
                                 </span>
+                                <MessageAction
+                                    label={t("compareMore.instructions")}
+                                    aria-expanded={writing === index}
+                                    onClick={() => setWriting(writing === index ? null : index)}
+                                >
+                                    <SlidersHorizontal
+                                        className={cn(prompts[index]?.trim() && "text-primary")}
+                                    />
+                                </MessageAction>
                                 {choices.length > COMPARE_MIN ? (
                                     <MessageAction
                                         label={t("compare.remove")}
-                                        onClick={() =>
+                                        onClick={() => {
                                             setChoices((current) =>
                                                 current.filter((_, at) => at !== index)
-                                            )
-                                        }
+                                            );
+                                            setPrompts((current) =>
+                                                current.filter((_, at) => at !== index)
+                                            );
+                                            setWriting(null);
+                                        }}
                                     >
                                         <X />
                                     </MessageAction>
+                                ) : null}
+                                {writing === index ? (
+                                    <Textarea
+                                        rows={3}
+                                        maxLength={4000}
+                                        className="w-full"
+                                        value={prompts[index] ?? ""}
+                                        aria-label={t("compareMore.instructions")}
+                                        placeholder={t("compareMore.instructionsHint")}
+                                        onChange={(event) =>
+                                            setPrompts((current) => {
+                                                const next = [...current];
+                                                next[index] = event.target.value;
+                                                return next;
+                                            })
+                                        }
+                                    />
                                 ) : null}
                             </li>
                         ))}
@@ -343,6 +405,14 @@ export function AskSeveral({
                             {t("compare.add")}
                         </Button>
                     ) : null}
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox
+                            checked={blind}
+                            onChange={(event) => setBlind(event.target.checked)}
+                        />
+                        {t("compareMore.blind")}
+                    </label>
+                    <extras.VoteTally providers={providers} />
                     {reason || notice ? (
                         <p role="status" className="text-sm text-muted-foreground">
                             {notice ?? reason}
@@ -401,6 +471,36 @@ export function PolarCompare({
     const count = comparison.columns.length;
     const [widths, setWidths] = useState(() => equalWidths(count));
     const [active, setActive] = useState(0);
+    const [followUp, setFollowUp] = useState<{ round: number; text: string } | null>(null);
+    const [busyColumns, setBusyColumns] = useState<ReadonlySet<string>>(new Set());
+    const [specs, setSpecs] = useState(false);
+    const hidden = Boolean(comparison.blind) && !comparison.voted;
+    const nameAt = (index: number) =>
+        hidden
+            ? t("compareMore.anonymous", { letter: "ABCD"[index] ?? "A" })
+            : modelName(comparison.columns[index]!.choice, providers, t);
+    const setBusy = (threadId: string, busy: boolean) =>
+        setBusyColumns((current) => {
+            if (current.has(threadId) === busy) return current;
+            const next = new Set(current);
+            if (busy) next.add(threadId);
+            else next.delete(threadId);
+            return next;
+        });
+    const vote = (winner: string) => {
+        onChange((current) => (current ? { ...current, voted: winner } : current));
+        void fetch("/api/polar/compare-votes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                winner,
+                columns: comparison.columns.map((column) => ({
+                    threadId: column.threadId,
+                    model: `${column.choice.provider}/${column.choice.model}`
+                }))
+            })
+        }).catch(() => undefined);
+    };
     const row = useRef<HTMLDivElement>(null);
     const drag = useRef<{ edge: number; x: number; from: number[] } | null>(null);
     useEffect(() => {
@@ -441,6 +541,11 @@ export function PolarCompare({
                 >
                     {comparison.question}
                 </p>
+                {hidden ? null : (
+                    <MessageAction label={t("compareMore.specs")} onClick={() => setSpecs(true)}>
+                        <TableProperties />
+                    </MessageAction>
+                )}
                 <MessageAction label={t("compare.close")} onClick={onClose}>
                     <X />
                 </MessageAction>
@@ -466,7 +571,7 @@ export function PolarCompare({
                                 : "text-muted-foreground hover:bg-card-hover"
                         )}
                     >
-                        {modelName(column.choice, providers, t)}
+                        {nameAt(index)}
                     </button>
                 ))}
             </div>
@@ -513,7 +618,12 @@ export function PolarCompare({
                             <ComparisonColumnView
                                 column={column}
                                 question={comparison.question}
-                                name={modelName(column.choice, providers, t)}
+                                name={nameAt(index)}
+                                followUp={followUp}
+                                hidden={hidden}
+                                picked={comparison.voted === column.threadId}
+                                onVote={comparison.voted ? null : () => vote(column.threadId)}
+                                onBusy={(busy) => setBusy(column.threadId, busy)}
                                 providers={providers}
                                 isAdmin={isAdmin}
                                 settings={settings}
@@ -525,6 +635,18 @@ export function PolarCompare({
                     </div>
                 ))}
             </div>
+            <extras.FollowUp
+                busy={busyColumns.size > 0}
+                onSend={(text) =>
+                    setFollowUp((current) => ({ round: (current?.round ?? 0) + 1, text }))
+                }
+            />
+            <extras.CompareSpecs
+                open={specs}
+                onOpenChange={setSpecs}
+                providers={providers}
+                models={comparison.columns.map((column) => column.choice)}
+            />
         </div>
     );
 }
@@ -560,6 +682,13 @@ interface ColumnProps {
     onSent: () => void;
     onContinue: () => void;
     onSettled: (answered: boolean) => void;
+    /** What was last asked of every column; a new round is a new question. */
+    followUp: { round: number; text: string } | null;
+    hidden: boolean;
+    picked: boolean;
+    /** Null once an answer was picked. */
+    onVote: (() => void) | null;
+    onBusy: (busy: boolean) => void;
 }
 
 /**
@@ -611,6 +740,11 @@ function ColumnChat({
     onSent,
     onContinue,
     onSettled,
+    followUp,
+    hidden,
+    picked,
+    onVote,
+    onBusy,
     opening,
     resume
 }: ColumnProps & { opening: UIMessage[]; resume: boolean }) {
@@ -621,6 +755,7 @@ function ColumnChat({
         () =>
             new DefaultChatTransport({
                 api: "/api/polar/chat",
+                fetch: sendFetch,
                 prepareSendMessagesRequest: ({ messages }) => ({
                     body: {
                         threadId: column.threadId,
@@ -628,6 +763,7 @@ function ColumnChat({
                         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
                         messages: sendableMessages(messages),
                         choice: column.choice,
+                        columnPrompt: column.prompt || null,
                         remember: true,
                         context: null,
                         projectId: null,
@@ -641,7 +777,7 @@ function ColumnChat({
                     }
                 })
             }),
-        [column.threadId, column.choice]
+        [column.threadId, column.choice, column.prompt]
     );
     const chat = useChat({ id: column.threadId, messages: opening, transport, resume });
     const busy = chat.status === "submitted" || chat.status === "streaming";
@@ -667,6 +803,27 @@ function ColumnChat({
         accepted.current = true;
         onSent();
     }, [chat.status, chat.messages]);
+
+    // Only rounds asked while this column is on screen.
+    const round = useRef(followUp?.round ?? 0);
+    useEffect(() => {
+        if (!followUp || followUp.round === round.current) return;
+        round.current = followUp.round;
+        void chat.sendMessage({ text: followUp.text });
+    }, [followUp]);
+
+    const started = useRef<number | null>(null);
+    const [took, setTook] = useState<number | null>(null);
+    useEffect(() => {
+        onBusy(busy);
+        if (busy) {
+            // A resumed answer started before this was here: its time is unknown.
+            started.current ??= resume && took === null && chat.status === "streaming" ? null : Date.now();
+            return;
+        }
+        if (started.current !== null) setTook(Date.now() - started.current);
+        started.current = null;
+    }, [busy]);
 
     const wasBusy = useRef(busy);
     useEffect(() => {
@@ -707,13 +864,22 @@ function ColumnChat({
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
                 <div className="flex min-w-0 flex-col gap-3" aria-live="polite" aria-busy={busy}>
-                    {answers.map((message) => {
+                    {chat.messages.map((message, at) => {
                         const text = textOf(message);
-                        return text ? (
-                            <MessageResponse key={message.id}>{text}</MessageResponse>
+                        if (!text) return null;
+                        if (message.role === "assistant")
+                            return <MessageResponse key={message.id}>{text}</MessageResponse>;
+                        // The first question is already above the columns.
+                        return at > 0 ? (
+                            <p
+                                key={message.id}
+                                className="self-end whitespace-pre-wrap break-words rounded-lg bg-muted px-3 py-2 text-sm"
+                            >
+                                {text}
+                            </p>
                         ) : null;
                     })}
-                    {busy && !answered ? (
+                    {busy && (last?.role !== "assistant" || textOf(last) === "") ? (
                         <Shimmer className="text-sm">{t("compare.answering")}</Shimmer>
                     ) : null}
                     {!busy && (failure || looseError) ? (
@@ -721,7 +887,7 @@ function ColumnChat({
                             failure={failure}
                             isAdmin={isAdmin}
                             providers={providers}
-                            failedModel={column.choice.model}
+                            failedModel={hidden ? name : column.choice.model}
                             onRetry={() => void chat.regenerate()}
                         />
                     ) : null}
@@ -732,7 +898,25 @@ function ColumnChat({
                     ) : null}
                 </div>
             </div>
-            <div className="flex shrink-0 justify-end border-t border-border px-3 py-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
+                <extras.ColumnFigures
+                    milliseconds={busy ? null : took}
+                    metadata={last?.role === "assistant" ? last.metadata : null}
+                    hideCost={hidden}
+                />
+                {onVote ? (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy || !answered}
+                        onClick={onVote}
+                    >
+                        {t("compareMore.best")}
+                    </Button>
+                ) : picked ? (
+                    <Badge variant="success">{t("compareMore.picked")}</Badge>
+                ) : null}
                 <Button type="button" variant="secondary" disabled={busy} onClick={onContinue}>
                     {t("compare.continue")}
                 </Button>

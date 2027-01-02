@@ -68,7 +68,7 @@ Terminal UI (also plr on its own, at a terminal)
                          variables; deploy and restart
 
 Agent sessions
-  plr session run "PROMPT" [--repo OWNER/NAME] [--agent ID] [--model P/M] [--continue|--resume ID] [--output-format text|json|stream-json] [--format json] [--stop]
+  plr session run "PROMPT" [--repo OWNER/NAME] [--agent ID] [--model P/M] [--continue|--resume ID] [--finish branch|pull|merge] [--output-format text|json|stream-json] [--format json] [--stop]
                          Put a coding agent on a task and follow it to the end
                          of its turn
 

@@ -9,6 +9,8 @@
 
 import { z } from "zod";
 import { prisma } from "@polaris/db";
+import { repoFullNameSchema } from "@polaris/core";
+import { githubRepoOf } from "@/lib/agents/repo-ref";
 
 export interface RepoOption {
     id: string;
@@ -18,13 +20,20 @@ export interface RepoOption {
 /** The first page a dialog reads before anybody searches. */
 export const FIRST_REPO_PAGE = 50;
 
+/** What a picker answers with: an agent row's id, or a repository on GitHub
+ *  that has none yet (`repo-ref.ts`). */
+export const repoRefSchema = z.union([
+    z.string().uuid(),
+    z.string().refine((ref) => repoFullNameSchema.safeParse(githubRepoOf(ref)).success)
+]);
+
 export const repoOptionsInput = z
     .object({
         query: z.string().trim().max(200).default(""),
         cursor: z.string().max(1024).nullable().default(null),
         limit: z.number().int().min(1).max(FIRST_REPO_PAGE).default(FIRST_REPO_PAGE),
         /** Read these back by id - how a picker names, or misses, a chosen repository. */
-        ids: z.array(z.string().uuid()).min(1).max(50).optional()
+        ids: z.array(repoRefSchema).min(1).max(50).optional()
     })
     .strict();
 

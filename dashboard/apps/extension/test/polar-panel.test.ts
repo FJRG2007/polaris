@@ -71,9 +71,10 @@ describe("the frame", () => {
 
     it("adds nothing a web page may ask the worker for", () => {
         // The page is read by the panel itself; no message reads a tab. The two
-        // launcher messages are the on-page search, not the panel.
+        // launcher messages are the on-page search and the polarBrowser ones the
+        // bar in a tab Polar is using, not the panel.
         expect(
-            [...FROM_PAGE].filter((kind) => kind !== "polarBrowserStop" && !kind.startsWith("launcher"))
+            [...FROM_PAGE].filter((kind) => !kind.startsWith("polarBrowser") && !kind.startsWith("launcher"))
         ).toHaveLength(15);
     });
 });
@@ -234,5 +235,19 @@ describe("which Polar a press reaches", () => {
         expect(polar.embedUrl(SERVER, EXT, "tab-run1-4")).toContain("chat=tab-run1-4");
         expect(polar.readPanelScope("weird")).toBe("all");
         expect(polar.readChatScope(undefined)).toBe("shared");
+    });
+});
+
+describe("what a page hands over beyond its text", () => {
+    it("adds the video's transcript, within the room the embed takes", () => {
+        const page = { url: "https://v.test/", text: "a".repeat(polar.TEXT_MOST) };
+        const text = polar.withTranscript(page, "hello").text!;
+        expect(text.length).toBeLessThanOrEqual(polar.TEXT_MOST);
+        expect(text).toContain("Video transcript:\nhello");
+        expect(polar.withTranscript(page, "")).toBe(page);
+    });
+
+    it("drops what a picked element's boxes hold", () => {
+        expect(polar.withoutValues('<input value="me@x.test" name="a">')).toBe('<input name="a">');
     });
 });

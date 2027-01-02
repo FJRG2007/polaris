@@ -176,6 +176,17 @@ describe("snapshot frames", () => {
         expect(runnerHasFeature({ features: ["workspace-read"] }, "workspace-snapshot")).toBe(false);
     });
 
+    it("asks for a session's work only of a runner that announced it, on a branch git takes", () => {
+        const ask = (branch: string) =>
+            encodeServerFrame({ type: "work.save", requestId: SESSION, sessionId: SESSION, request: { branch, defaultBranch: "main", message: "Work" } });
+        expect(parseServerFrame(ask("polaris/fix-the-build")).ok).toBe(true);
+        for (const branch of ["--force", "a b", "a:main", ""]) expect(() => ask(branch)).toThrow();
+        expect(SERVER_FRAME_FEATURE["work.save"]).toBe("save-work");
+        expect(RELAYED_SERVER_TYPES).toContain("work.save");
+        const answer = JSON.stringify({ v: 1, type: "work.answer", requestId: SESSION, sessionId: SESSION, answer: { kind: "pushed", commits: 2 } });
+        expect(parseRunnerFrame(answer).ok).toBe(true);
+    });
+
     it("reads a runner's listing and refuses one past the limit", () => {
         const turn = { id: COMMIT, at: 1_700_000_000_000, label: "Fix the build" };
         const frame = (turns: unknown[]) =>
@@ -183,5 +194,25 @@ describe("snapshot frames", () => {
         expect(parseRunnerFrame(frame([turn])).ok).toBe(true);
         expect(parseRunnerFrame(frame(Array.from({ length: 41 }, () => turn))).ok).toBe(false);
         expect(parseRunnerFrame(frame([{ ...turn, label: "x".repeat(161) }])).ok).toBe(false);
+    });
+});
+
+describe("computer control frames", () => {
+    it("sends a screen step only to a runner that announced it", () => {
+        const raw = encodeServerFrame({ type: "computer.run", requestId: SESSION, taskId: "t1", op: { kind: "look", image: true } });
+        expect(parseServerFrame(raw).ok).toBe(true);
+        expect(SERVER_FRAME_FEATURE["computer.run"]).toBe("computer-control");
+        expect(RELAYED_SERVER_TYPES).toContain("computer.run");
+        expect(runnerHasFeature({ features: ["workspace-read"] }, "computer-control")).toBe(false);
+    });
+
+    it("refuses a step that is not one, and reads an answer and a refusal", () => {
+        expect(() =>
+            encodeServerFrame({ type: "computer.run", requestId: SESSION, taskId: "t1", op: { kind: "act", step: { action: "click", element: "body" }, image: false } })
+        ).toThrow();
+        const frame = (answer: unknown) => JSON.stringify({ v: 1, type: "computer.answer", requestId: SESSION, answer });
+        expect(parseRunnerFrame(frame({ ok: true, text: "Window: x" })).ok).toBe(true);
+        expect(parseRunnerFrame(frame({ ok: false, code: "protected", app: "Keys" })).ok).toBe(true);
+        expect(parseRunnerFrame(frame({ ok: false, code: "anything" })).ok).toBe(false);
     });
 });

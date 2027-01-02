@@ -182,9 +182,9 @@ describe("the time card", () => {
         draw(time);
         const rows = screen.getAllByRole("listitem");
         expect(rows).toHaveLength(3);
-        expect(rows[0]!.textContent).toMatch(/Madrid.*3:00\sPM/);
-        expect(rows[1]!.textContent).toMatch(/New York6 h behind9:00\sAM/);
-        expect(rows[2]!.textContent).toMatch(/Mumbai4 h 30 min ahead7:30\sPM/);
+        expect(rows[0]!.textContent).toMatch(/Madrid.*15:00/);
+        expect(rows[1]!.textContent).toMatch(/New York6 h behind09:00/);
+        expect(rows[2]!.textContent).toMatch(/Mumbai4 h 30 min ahead19:30/);
     });
 
     it("keeps the time now moving", () => {
@@ -192,11 +192,11 @@ describe("the time card", () => {
         vi.setSystemTime(Date.UTC(2026, 10, 3, 9, 0));
         draw({ view: { kind: "time", places: [{ label: "London", zone: "Europe/London" }] } });
         expect(screen.getByText("Now")).toBeTruthy();
-        expect(screen.getByText(/^9:00\sAM$/)).toBeTruthy();
+        expect(screen.getByText("09:00")).toBeTruthy();
         act(() => {
             vi.advanceTimersByTime(60_000);
         });
-        expect(screen.getByText(/^9:01\sAM$/)).toBeTruthy();
+        expect(screen.getByText("09:01")).toBeTruthy();
     });
 });
 

@@ -37,26 +37,45 @@ function ask(method, params) {
 
 async function runTurn(turnId, text) {
     const base = { threadId: THREAD, turnId };
-    send({ method: "turn/started", params: { threadId: THREAD, turn: { id: turnId, items: [], status: "inProgress" } } });
+    send({
+        method: "turn/started",
+        params: { threadId: THREAD, turn: { id: turnId, items: [], status: "inProgress" } }
+    });
     const user = { type: "userMessage", id: `${turnId}-u`, content: [{ type: "text", text }] };
     send({ method: "item/started", params: { ...base, item: user } });
     send({ method: "item/completed", params: { ...base, item: user } });
     if (text === "break") {
-        send({ method: "error", params: { ...base, willRetry: false, error: { message: "usage limit" } } });
+        send({
+            method: "error",
+            params: { ...base, willRetry: false, error: { message: "usage limit" } }
+        });
         send({
             method: "turn/completed",
-            params: { threadId: THREAD, turn: { id: turnId, items: [], status: "failed", error: { message: "usage limit" } } }
+            params: {
+                threadId: THREAD,
+                turn: { id: turnId, items: [], status: "failed", error: { message: "usage limit" } }
+            }
         });
         return;
     }
     if (text === "hold") {
         await new Promise((resolve) => (holding = resolve));
-        send({ method: "turn/completed", params: { threadId: THREAD, turn: { id: turnId, items: [], status: "interrupted" } } });
+        send({
+            method: "turn/completed",
+            params: { threadId: THREAD, turn: { id: turnId, items: [], status: "interrupted" } }
+        });
         return;
     }
     if (text === "run tests") {
-        const input = await ask("item/tool/requestUserInput", { ...base, itemId: "q1", questions: [], autoResolutionMs: null });
-        process.stderr.write(`${JSON.stringify({ answered: "item/tool/requestUserInput", reply: input })}\n`);
+        const input = await ask("item/tool/requestUserInput", {
+            ...base,
+            itemId: "q1",
+            questions: [],
+            autoResolutionMs: null
+        });
+        process.stderr.write(
+            `${JSON.stringify({ answered: "item/tool/requestUserInput", reply: input })}\n`
+        );
         const command = {
             type: "commandExecution",
             id: "cmd-1",
@@ -75,7 +94,10 @@ async function runTurn(turnId, text) {
         });
         const decision = reply.result?.decision;
         const accepted = decision === "accept" || decision === "acceptForSession";
-        send({ method: "serverRequest/resolved", params: { threadId: THREAD, requestId: "srv-2" } });
+        send({
+            method: "serverRequest/resolved",
+            params: { threadId: THREAD, requestId: "srv-2" }
+        });
         send({
             method: "item/completed",
             params: {
@@ -90,12 +112,33 @@ async function runTurn(turnId, text) {
         });
     }
     const message = { type: "agentMessage", id: `${turnId}-a`, text: "" };
+    const think = (summaryIndex, delta) =>
+        send({
+            method: "item/reasoning/summaryTextDelta",
+            params: { ...base, itemId: "r1", summaryIndex, delta }
+        });
+    think(0, "**Reading");
+    think(0, " it**");
+    think(1, "**Checking**");
     send({ method: "item/started", params: { ...base, item: message } });
-    send({ method: "item/agentMessage/delta", params: { ...base, itemId: message.id, delta: "All " } });
-    send({ method: "item/agentMessage/delta", params: { ...base, itemId: message.id, delta: "done." } });
+    send({
+        method: "item/agentMessage/delta",
+        params: { ...base, itemId: message.id, delta: "All " }
+    });
+    send({
+        method: "item/agentMessage/delta",
+        params: { ...base, itemId: message.id, delta: "done." }
+    });
     // One frame with the header, which a reader must take as well.
-    send({ jsonrpc: "2.0", method: "item/completed", params: { ...base, item: { ...message, text: "All done." } } });
-    send({ method: "turn/completed", params: { threadId: THREAD, turn: { id: turnId, items: [], status: "completed" } } });
+    send({
+        jsonrpc: "2.0",
+        method: "item/completed",
+        params: { ...base, item: { ...message, text: "All done." } }
+    });
+    send({
+        method: "turn/completed",
+        params: { threadId: THREAD, turn: { id: turnId, items: [], status: "completed" } }
+    });
 }
 
 let resumes = 0;
@@ -118,26 +161,50 @@ lines.on("line", (line) => {
         case "initialize":
             if (initialized) return fail(-32600, "Already initialized");
             initialized = true;
-            return reply({ userAgent: "codex_cli_rs/0.0.0 (fake)", platformFamily: "unix", platformOs: "linux" });
+            return reply({
+                userAgent: "codex_cli_rs/0.0.0 (fake)",
+                platformFamily: "unix",
+                platformOs: "linux"
+            });
         case "initialized":
             return;
         case "thread/start":
             if (!initialized) return fail(-32600, "Not initialized");
-            reply({ thread: { id: THREAD, sessionId: THREAD, preview: "", ephemeral: false, modelProvider: "openai", createdAt: 1730910000 } });
+            reply({
+                thread: {
+                    id: THREAD,
+                    sessionId: THREAD,
+                    preview: "",
+                    ephemeral: false,
+                    modelProvider: "openai",
+                    createdAt: 1730910000
+                }
+            });
             return send({ method: "thread/started", params: { thread: { id: THREAD } } });
         case "thread/resume":
             // FAKE_RESUME_FAILS: this many resumes fail for a passing reason.
-            if (resumes++ < Number(process.env.FAKE_RESUME_FAILS ?? 0)) return fail(-32603, "failed to read thread: busy");
+            if (resumes++ < Number(process.env.FAKE_RESUME_FAILS ?? 0))
+                return fail(-32603, "failed to read thread: busy");
             if (frame.params?.threadId !== THREAD) return fail(-32600, "thread not found");
             return reply({ thread: { id: THREAD, name: "Bug bash notes", ephemeral: false } });
+        case "model/list":
+            return reply({
+                data: [
+                    { id: "gpt-small", model: "gpt-small", isDefault: false },
+                    { id: "gpt-main", model: "gpt-main", isDefault: true }
+                ]
+            });
         case "turn/start": {
             const turnId = `turn_${++turns}`;
             const text = frame.params?.input?.[0]?.text ?? "";
             // FAKE_TURN_DELAY_MS: how long the turn takes to be given its id.
-            setTimeout(() => {
-                reply({ turn: { id: turnId, status: "inProgress", items: [], error: null } });
-                void runTurn(turnId, text);
-            }, Number(process.env.FAKE_TURN_DELAY_MS ?? 0));
+            setTimeout(
+                () => {
+                    reply({ turn: { id: turnId, status: "inProgress", items: [], error: null } });
+                    void runTurn(turnId, text);
+                },
+                Number(process.env.FAKE_TURN_DELAY_MS ?? 0)
+            );
             return;
         }
         case "turn/interrupt":

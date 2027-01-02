@@ -92,6 +92,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "s",
     "season-icon",
     "sa",
+    "sites",
     "sounds",
     "status",
     "status-pages",

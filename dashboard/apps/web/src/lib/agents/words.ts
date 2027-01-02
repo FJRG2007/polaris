@@ -21,7 +21,9 @@ import {
     AGENT_SHELL_POLICY_LABELS,
     AGENT_SHELL_POLICY_NOTES,
     AGENT_TRIGGER_LABELS,
-    AGENT_TRIGGER_NOTES
+    AGENT_TRIGGER_NOTES,
+    shownSessionState,
+    type AgentSessionState
 } from "@polaris/core";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
@@ -69,6 +71,8 @@ export function agentWord(
  */
 const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "Canceled before it started.": "text.queueCancelled",
+    "This server signs in as root, and Claude Code does not skip its permission checks as root, so it asks before it acts. Answer it here.":
+        "text.rootAsks",
     // Why a review failed, as `publicRunReason` words it.
     "The model provider refused the request because of a rate limit.": "text.reviewRateLimited",
     "The model provider refused the key or sign-in the review uses.": "text.reviewKeyRefused",
@@ -127,6 +131,7 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "The run could not be started": "text.runNotStarted",
     "Automatic runs are paused.": "text.pausedStopped",
     "Canceled from Polaris.": "text.cancelled",
+    "Replaced by the review of a newer commit.": "text.superseded",
     // The spelling runs finished before the catalogs moved to US English were stored with.
     "Cancelled from Polaris.": "text.cancelled",
     "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as.":
@@ -155,6 +160,8 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "The container running this session was deleted.": "text.containerDeleted",
     "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.":
         "text.startLost",
+    "Polaris was closed on the computer running this session. Send a message to carry on.":
+        "text.computerClosed",
     "The server restarted, so Polaris reopened this session on its checkout.":
         "text.serverReopened",
     "Preparing your machine": "boot.workspace",
@@ -186,6 +193,7 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
 
 const SHAPED: readonly (readonly [RegExp, NamespaceKey<"agents">, readonly string[]])[] = [
     [/^Switched from (.+) to (.+)\.$/, "text.switchedAgent", ["from", "to"]],
+    [/^Model changed to (.+)\.$/, "text.modelChanged", ["model"]],
     [/^Installing Enigma (\d+(?:\.\d+){1,3})$/, "boot.enigmaVersion", ["version"]],
     [
         /^Polaris has no GitHub App installation for (.+), so it cannot write the workflow file\.$/,
@@ -377,7 +385,11 @@ export function sessionStateWord(
     state: string,
     hasReported: boolean
 ): string {
-    return agentWord(t, "sessionState", state === "idle" && !hasReported ? "starting" : state);
+    return agentWord(
+        t,
+        "sessionState",
+        shownSessionState(state as AgentSessionState, hasReported)
+    );
 }
 
 /** How each event reads on a session's activity strip - its own page and Polar's

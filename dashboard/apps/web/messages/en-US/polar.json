@@ -262,8 +262,6 @@
         "page": "Attach what this page shows",
         "file": "Attach a file from Drive",
         "tools": "See what Polar can do here",
-        "call": "Talk to Polar out loud",
-        "later": "Coming in a later update",
         "toolsPrompt": "What can you do for me on this page? List the tools you have, briefly.",
         "groups": {
             "polar": "Polar",
@@ -349,11 +347,14 @@
             "use": "Use suggestion: {text}"
         },
         "agentBudget": "Polar will use at most {count} agents",
-        "agentBudgetNone": "Polar will use no agents"
+        "agentBudgetNone": "Polar will use no agents",
+        "pastedText": "Pasted text {n}"
     },
     "picker": {
         "tryUnavailable": "This provider has no key you can test here.",
         "automatic": "Automatic",
+        "showVariants": "Show variants",
+        "hideVariants": "Hide variants",
         "automaticHint": "Picks a fast or a reasoning model for each message",
         "answeredBy": "Answered by {model}",
         "autoPicked": "Automatic chose {model}",
@@ -363,8 +364,6 @@
         "payer": "Pays with",
         "own": "Your key, personal",
         "instance": "Shared by this Polaris",
-        "signin": "Agent sign-in",
-        "signinReason": "Sign-ins only run inside Code sessions; Polar uses API keys.",
         "manage": "Manage AI providers",
         "noReasoning": "This model has one fixed level",
         "search": "Find a model",
@@ -376,6 +375,7 @@
         "order": "Order providers",
         "orderDone": "Done",
         "orderFailed": "Couldn't save the order. Try again.",
+        "starFailed": "Couldn't save the favorite. Try again.",
         "moveUp": "Move {name} up",
         "moveDown": "Move {name} down",
         "zenFree": "Free, no account (OpenCode Zen)",
@@ -383,6 +383,32 @@
         "bedrockListUnreadable": "This key cannot list its models, so this list may include some your account cannot call. Allow bedrock:ListFoundationModels and bedrock:ListInferenceProfiles for it.",
         "onlyProvider": "Only {name}",
         "showAll": "Show all",
+        "providers": "Providers",
+        "allProviders": "All providers",
+        "favorites": "Favorites",
+        "noFavorites": "No favorites yet. Star a model to keep it here.",
+        "star": "Add {model} to favorites",
+        "unstar": "Remove {model} from favorites",
+        "allOf": "All {count, number} models",
+        "sortBy": "Sort by",
+        "sorts": {
+            "suggested": "Suggested",
+            "newest": "Newest",
+            "cheapest": "Cheapest",
+            "context": "Largest context"
+        },
+        "filters": {
+            "reasoning": "Reasoning",
+            "images": "Reads images",
+            "free": "Free"
+        },
+        "facts": {
+            "included": "Included",
+            "reasoning": "Thinks before answering",
+            "images": "Reads images",
+            "context": "Reads up to {count} tokens at once",
+            "price": "Price per million tokens: read / written"
+        },
         "browse": "Browse models"
     },
     "intelligence": {
@@ -481,7 +507,9 @@
         "trustCapped": "Your administrator's limit turns these off: Polar asks for them as the mode says.",
         "loadFailed": "Couldn't load your permissions.",
         "retry": "Try again",
-        "trustedRead": "Trusted for reading"
+        "trustedRead": "Trusted for reading",
+        "signInTitle": "Sign in with your vault",
+        "signInHint": "Modes where Polar may sign in. Your browser still asks you first."
     },
     "page": {
         "title": "Polar"
@@ -519,7 +547,7 @@
         "tooMany": "Up to {most} files per message.",
         "errors": {
             "unsupported_type": "{name}: that kind of file can't be attached.",
-            "too_large": "{name} is bigger than 10 MB.",
+            "too_large": "{name} is bigger than {most} MB.",
             "rate_limited": "Too many uploads. Wait a minute.",
             "storage_failed": "{name} couldn't be saved. Try again.",
             "upload_failed": "{name} didn't upload. Try again.",
@@ -530,6 +558,99 @@
         "uploaded": "{name} uploaded",
         "uploading": "Uploading {name}",
         "notSentYet": "Not sent yet"
+    },
+    "here": {
+        "open": "Ask Polar",
+        "send": "Send",
+        "placeholder": "Ask about {name}",
+        "asks": {
+            "game": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How is {name} doing, and who is playing?"
+                },
+                "problems": {
+                    "label": "Look for problems",
+                    "draft": "Check {name} for errors or lag, and tell me what to do"
+                },
+                "backup": {
+                    "label": "Back it up now",
+                    "draft": "Make a backup of {name} now"
+                },
+                "restart": {
+                    "label": "Restart it in 10 minutes",
+                    "draft": "Restart {name} in 10 minutes and warn the players"
+                },
+                "announce": {
+                    "label": "Tell the players something",
+                    "draft": "Announce to the players on {name}: "
+                }
+            },
+            "app": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How is {name} doing?"
+                },
+                "problems": {
+                    "label": "Look for problems",
+                    "draft": "Check {name} for errors, and tell me what to do"
+                },
+                "explain": {
+                    "label": "Explain what it can do",
+                    "draft": "What can I do with {name}?"
+                }
+            },
+            "automation": {
+                "explain": {
+                    "label": "Explain what it does",
+                    "draft": "Explain what the automation {name} does, step by step"
+                },
+                "improve": {
+                    "label": "Improve it",
+                    "draft": "Improve the automation {name}"
+                },
+                "fix": {
+                    "label": "Fix what went wrong",
+                    "draft": "Find and fix what is wrong with the automation {name}"
+                },
+                "change": {
+                    "label": "Change it",
+                    "draft": "Change the automation {name} so that "
+                }
+            },
+            "project": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How are the services of {name} doing?"
+                },
+                "problems": {
+                    "label": "Look for problems",
+                    "draft": "Read the logs of {name} and explain any error"
+                },
+                "deploy": {
+                    "label": "Deploy it again",
+                    "draft": "Deploy {name} again and tell me when it is up"
+                },
+                "domain": {
+                    "label": "Add a domain",
+                    "draft": "Add this domain to {name}: "
+                }
+            },
+            "server": {
+                "status": {
+                    "label": "How is it doing?",
+                    "draft": "How is the server {name} doing?"
+                },
+                "space": {
+                    "label": "See what fills the disk",
+                    "draft": "What is using the disk on {name}, and what can go?"
+                },
+                "updates": {
+                    "label": "Check for updates",
+                    "draft": "Does {name} have updates pending?"
+                }
+            }
+        }
     },
     "suggestions": {
         "page": "What's on this page?",
@@ -639,12 +760,56 @@
             "failed": "Live voice didn't connect. Try again, or use voice by transcription.",
             "noKey": "Live voice needs a key of your own that can talk live, such as OpenAI, Google or ElevenLabs.",
             "notSaved": "Part of this call couldn't be saved to the chat.",
-            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking."
+            "timeLimit": "The call ended after an hour, the longest one can run. Start it again to keep talking.",
+            "keyRefused": "The provider refused your key. Check it, then try again.",
+            "noCredit": "Your provider account is out of credit or over its limit.",
+            "ruleBlocked": "An AI rule for your account turns live voice off. Use voice by transcription.",
+            "spendLimit": "A spending limit set by your organization is reached."
         },
         "transcribed": {
-            "label": "Voice by transcription: slower. Connect a provider with live voice for a real conversation.",
-            "connect": "Connect a provider",
+            "label": "Voice by transcription: slower.",
+            "connect": "Connect a provider with live voice",
             "useLive": "Switch to live voice"
+        },
+        "stage": {
+            "minimize": "Shrink the call",
+            "expand": "Open the call",
+            "camera": "Turn camera on",
+            "stopCamera": "Turn camera off",
+            "screen": "Share screen",
+            "stopScreen": "Stop sharing screen",
+            "stopSharing": "Stop sharing",
+            "flip": "Switch camera",
+            "snapshot": "Add this image to a message",
+            "sharingCamera": "Polar can see your camera",
+            "sharingScreen": "Polar can see your screen",
+            "shareDenied": "Access was blocked. Allow it in your browser and try again.",
+            "shareFailed": "That couldn't be shared. Try again.",
+            "cannotSee": "{model} can't see images",
+            "chatCannotSee": "This chat's model can't see images",
+            "captionsOn": "Turn captions on",
+            "captionsOff": "Turn captions off",
+            "holdToTalk": "Hold to talk",
+            "release": "Release to send",
+            "holdHint": "Hold the button to talk",
+            "reconnecting": "Reconnecting",
+            "using": "Using {tool}",
+            "away": "This call belongs to another chat. Go back to it to use Polar's tools."
+        },
+        "settings": {
+            "title": "Call settings",
+            "model": "Model",
+            "voice": "Voice",
+            "preview": "Hear {voice}",
+            "previewFailed": "That voice couldn't be played. Try again.",
+            "speed": "Speed",
+            "language": "Language",
+            "languageAuto": "Same as the app",
+            "talking": "Talking",
+            "handsFree": "Hands-free",
+            "push": "Hold to talk",
+            "captions": "Show captions",
+            "unsaved": "Your choice applies to this call but wasn't saved."
         }
     },
     "memory": {
@@ -849,7 +1014,10 @@
             "notConnected": "Your browser is not connected to Polar.",
             "forget": "Forget",
             "forgetLabel": "Stop letting Polar use {site}",
-            "forgetFailed": "Could not reach your browser. Try again."
+            "forgetFailed": "Could not reach your browser. Try again.",
+            "signsIn": "Signs in",
+            "never": "Never",
+            "organization": "Blocked by your organization: {sites}"
         },
         "showPages": "Show settings pages",
         "connectorCatalog": {
@@ -1522,6 +1690,56 @@
                 "context": "Added for the model: {text}",
                 "failed": "Did not count: {text}"
             }
+        },
+        "sendKey": {
+            "label": "Send with Ctrl+Enter",
+            "hint": "Enter adds a new line instead. Cmd+Enter on a Mac. {surface, select, app {This app only.} other {This browser only.}}"
+        },
+        "launch": {
+            "title": "Launch options",
+            "intro": "Your own arguments and environment variables for each coding tool. They apply the next time a session starts.",
+            "tool": "Coding tool",
+            "args": "Arguments",
+            "name": "Name",
+            "value": "Value",
+            "secret": "Secret",
+            "kept": "Saved. Type to replace.",
+            "add": "Add variable",
+            "remove": "Remove {name}",
+            "save": "Save",
+            "saved": "Launch options saved.",
+            "failed": "The launch options could not be saved.",
+            "problems": {
+                "shape": "{argument} has a character that is not allowed. Use letters, numbers and . _ : / @ = , + % -",
+                "owned": "{argument} is set by Polaris for each session."
+            }
+        },
+        "jobNotes": {
+            "title": "Your instructions for each job",
+            "intro": "Added when Polar writes them or asks an agent to fix them.",
+            "save": "Save",
+            "failed": "They could not be saved.",
+            "jobs": {
+                "commit": "Commit messages",
+                "pull": "Pull requests",
+                "checks": "Failing checks",
+                "review": "Review comments",
+                "conflicts": "Merge conflicts"
+            },
+            "examples": {
+                "commit": "Put the ticket number first.",
+                "pull": "Say how to test it, in three steps.",
+                "checks": "Run the tests before pushing.",
+                "review": "Answer each comment in its thread.",
+                "conflicts": "Keep both changes when in doubt."
+            }
+        },
+        "branch": {
+            "title": "Branch prefix",
+            "intro": "What new tasks put in front of their branch name",
+            "save": "Save",
+            "failed": "The prefix was not saved",
+            "wrong": "Use letters, numbers, - or _"
         }
     },
     "temporary": {
@@ -1775,7 +1993,9 @@
         },
         "searchingFor": "Searching the web for {query}",
         "searchedFor": "Searched the web for {query}",
-        "read": "Read {site}"
+        "read": "Read {site}",
+        "signingInStep": "Signing in",
+        "signedInStep": "Sign-in step"
     },
     "repo": {
         "overview": "Looking at {repo}",
@@ -1878,7 +2098,13 @@
             "translation": "Translation",
             "weather": "Weather",
             "time": "Time",
-            "conversion": "Conversion"
+            "conversion": "Conversion",
+            "canvas": "Drawing",
+            "places": "Places",
+            "recipe": "Recipe",
+            "match": "Matches",
+            "quote": "Price",
+            "timeline": "Timeline"
         },
         "translation": {
             "detected": "Detected language",
@@ -1947,9 +2173,25 @@
         "conversion": {
             "source": "Source: {source}",
             "asOf": "as of {date}"
+        },
+        "full": "Full screen",
+        "downloadPage": "Download page",
+        "places": {
+            "map": "Open on the map",
+            "site": "Open its website"
+        },
+        "recipe": {
+            "servings": "{count, plural, one {# serving} other {# servings}}",
+            "fewer": "Fewer servings",
+            "more": "More servings",
+            "minutes": "{count} min",
+            "ingredients": "Ingredients",
+            "stop": "Stop the timer",
+            "ready": "Time is up"
         }
     },
     "code": {
+        "openPicture": "Open {name}",
         "signInRefused": "{account} was refused by its provider. Every turn fails until you link it again.",
         "signInRefusedUnnamed": "This session's sign-in was refused by its provider. Every turn fails until you link it again.",
         "linkAgain": "Link again",
@@ -2052,18 +2294,37 @@
             "reject": "Reject",
             "keepAll": "Keep all",
             "rejectAll": "Reject all",
-            "apply": "Apply kept changes"
+            "apply": "Apply kept changes",
+            "fromChild": "From the session it started: {title}",
+            "openChild": "Open it"
         },
         "stopped": {
             "steps": "Polar stopped at its step limit for one turn.",
             "loop": "Polar stopped because it kept repeating the same step.",
             "continue": "Continue"
         },
+        "ref": {
+            "issue": "Issue #{number}",
+            "pull": "Pull request #{number}",
+            "state": {
+                "open": "Open",
+                "closed": "Closed",
+                "merged": "Merged"
+            }
+        },
         "rewind": {
             "action": "Rewind files",
-            "title": "Rewind files to before this message?",
-            "description": "Files Polar edited since this message go back to how they were. Changes made by commands stay.",
-            "confirm": "Rewind"
+            "title": "Rewind to before this message?",
+            "choose": "Choose what goes back. Changes made by commands may stay.",
+            "remembers": "Only the files go back. The agent still remembers the conversation after this message.",
+            "choice": {
+                "conversation": "Rewind the conversation, keep the files",
+                "both": "Rewind the conversation and the files",
+                "code": "Put the files back, keep the conversation"
+            },
+            "restored": "The files are back to how they were.",
+            "noSnapshot": "No copy of the files was kept for this message.",
+            "failed": "The files couldn't be put back. Try again."
         },
         "signIn": "{agent} is not signed in on this account yet.",
         "openSettings": "Sign it in",
@@ -2191,7 +2452,10 @@
             "missing": "This file is no longer there.",
             "pull": "Pull request",
             "artifacts": "Artifacts",
-            "browser": "Browser"
+            "browser": "Browser",
+            "git": "Source control",
+            "find": "Search in files",
+            "ports": "Ports"
         },
         "preview": {
             "none": "No web server is running in this session yet.",
@@ -2223,7 +2487,8 @@
             "picking": "Click an element in the page. Esc stops.",
             "start": "Start the dev server",
             "starting": "Starting. The preview opens once it listens.",
-            "startFailed": "Couldn't start the dev server. Try again."
+            "startFailed": "Couldn't start the dev server. Try again.",
+            "startSlow": "It isn't answering yet. Ask the agent to check it, or start it again."
         },
         "noSource": "That model isn't available any more. Pick another one.",
         "sources": {
@@ -2285,6 +2550,10 @@
             "transcriptGone": "Its session machine is gone, so the transcript cannot be read.",
             "transcriptCut": "Only the start of a long transcript is shown.",
             "transcriptEmpty": "Nothing in its transcript yet."
+        },
+        "masked": {
+            "show": "Show hidden values",
+            "hide": "Hide values again"
         },
         "todos": {
             "title": "Plan",
@@ -2377,7 +2646,92 @@
             "forward": "Forward",
             "reload": "Reload",
             "address": "Address",
-            "addressHint": "Type an address and press Enter"
+            "addressHint": "Type an address and press Enter",
+            "screenshot": "Save an image of the page",
+            "keepView": "What is on screen",
+            "keepPage": "The whole page",
+            "keepPdf": "PDF",
+            "scheme": "Page colors",
+            "schemes": {
+                "auto": "As the page decides",
+                "light": "Light",
+                "dark": "Dark"
+            },
+            "actualSize": "Show at actual size",
+            "history": "Addresses visited",
+            "historyEmpty": "Nothing visited yet.",
+            "historyClear": "Clear this list",
+            "type": "Type into the page",
+            "typeText": "Text to type in the page",
+            "typeSend": "Type it",
+            "stopAgent": "Stop agent",
+            "tabs": "Browser tabs",
+            "newTab": "New tab",
+            "openTab": "Open a tab",
+            "closeTab": "Close tab",
+            "dialog": "Message from the page",
+            "dialogAnswer": "Your answer",
+            "acceptDialog": "OK",
+            "dismissDialog": "Cancel",
+            "leaveQuestion": "Leave this page? Changes may be lost.",
+            "signInQuestion": "{site} asks for a user name and password.",
+            "signInUser": "User name",
+            "signInPassword": "Password",
+            "signIn": "Sign in",
+            "certificateQuestion": "The certificate of {site} is not trusted. Somebody could be reading what you send.",
+            "certificateBack": "Stay out",
+            "certificateGo": "Open anyway",
+            "leave": "Leave",
+            "stay": "Stay",
+            "downloads": "Downloads",
+            "save": "Save",
+            "downloadFailed": "Canceled",
+            "downloading": "Downloading",
+            "find": "Find in page",
+            "matches": "{count, plural, one {# match} other {# matches}}",
+            "findPrevious": "Previous match",
+            "findNext": "Next match",
+            "findClose": "Close search",
+            "pick": "Pick an element",
+            "draw": "Draw on the page",
+            "devtools": "Console and network",
+            "phoneAgent": "Browse as a phone",
+            "searchEngine": "Search engine",
+            "copyHtml": "Copy HTML",
+            "removePick": "Remove",
+            "intent": "What you want",
+            "note": "Note (optional)",
+            "addPicks": "Add to message ({count})",
+            "clearPicks": "Clear",
+            "openChat": "Open this session's chat first.",
+            "undo": "Undo",
+            "discard": "Discard",
+            "addDrawing": "Add to message",
+            "drawing": "Drawing on the page",
+            "wantsFile": "The page is asking for a file.",
+            "chooseFile": "Choose file",
+            "uploadTooLarge": "Up to 10 files and 8 MB at a time.",
+            "console": "Console",
+            "network": "Network",
+            "logEmpty": "Nothing yet.",
+            "logFailed": "It couldn't be read. Trying again.",
+            "intents": {
+                "change": "Change",
+                "question": "Question"
+            },
+            "inks": {
+                "red": "Red",
+                "yellow": "Yellow",
+                "blue": "Blue"
+            },
+            "engines": {
+                "duckduckgo": "DuckDuckGo",
+                "google": "Google",
+                "bing": "Bing",
+                "off": "Addresses only"
+            },
+            "choices": "Choices on the page",
+            "choicesClose": "Close the list"
         },
         "shells": {
             "tabs": "Terminal tabs",
@@ -2385,7 +2739,10 @@
             "shell": "Shell {number}",
             "open": "Open a shell beside the agent",
             "close": "Close shell {number}",
-            "full": "Up to {count} shells at once. Close one to open another."
+            "full": "Up to {count} shells at once. Close one to open another.",
+            "restored": "{count, plural, one {Your shell is where you left it.} other {Your # shells are where you left them.}}",
+            "dismiss": "Dismiss",
+            "rename": "Name shell {number}"
         },
         "prompts": {
             "explainRepo": "Explain how this project is organized",
@@ -2521,6 +2878,100 @@
             "entries": "{count, plural, one {# item} other {# items}}",
             "sources": "{count, plural, one {# source} other {# sources}}",
             "none": "No matches"
+        },
+        "finish": {
+            "label": "When it's done",
+            "title": "Finishing on its own",
+            "wait": {
+                "name": "Wait for me",
+                "hint": "Stops when it has a question or is done."
+            },
+            "branch": {
+                "name": "Save to its branch",
+                "hint": "Works until it's done, then pushes the branch.",
+                "toward": "Pushes its branch when it's done."
+            },
+            "pull": {
+                "name": "Open a pull request",
+                "hint": "Works until it's done, opens the pull request and fixes failing checks.",
+                "toward": "Opens a pull request when it's done."
+            },
+            "merge": {
+                "name": "Merge it",
+                "hint": "Opens the pull request and merges it with your account once its checks pass.",
+                "toward": "Merges its pull request when it's done and the checks pass."
+            },
+            "opened": "Done. Pull request #{number} is open.",
+            "merging": "Done. Pull request #{number} merges once its checks pass.",
+            "merged": "Done. Pull request #{number} is merged.",
+            "closed": "Pull request #{number} was closed without merging.",
+            "saved": "Done. The work is on its branch.",
+            "stops": "It won't stop to ask: what these permissions would ask about is skipped. Pick Full access to allow it all.",
+            "progress": "{turns, plural, one {# turn} other {# turns}}, {hours} h {minutes} min",
+            "handBack": "Stop finishing on its own",
+            "needsRepo": "Pick a repository first: that is where the work goes when it's done.",
+            "reason": {
+                "limit": "Stopped after two weeks of work without finishing.",
+                "usage": "Stopped: your token limit is used up.",
+                "impossible": "Stopped: it can't be done as asked.",
+                "idle": "Stopped: it wasn't making progress.",
+                "push": "Finished, but the branch couldn't be pushed.",
+                "noChanges": "Finished without changing any file.",
+                "github": "Finished, but GitHub didn't open the pull request.",
+                "protected": "Pull request #{number} needs somebody's approval to merge.",
+                "refused": "Your GitHub account can't merge pull request #{number}.",
+                "behind": "Pull request #{number} couldn't be brought up to date with its base.",
+                "late": "Pull request #{number} isn't merged: it wasn't ready in two weeks.",
+                "machine": "Stopped: its machine kept ending."
+            }
+        },
+        "sentBy": "From {title}",
+        "offline": {
+            "waiting": "Waiting for the network",
+            "failed": "It was not sent.",
+            "retry": "Send again",
+            "discard": "Discard",
+            "unreadable": "It could not be sent.",
+            "unsure": "It may already have been sent. Check the conversation before sending it again."
+        },
+        "cliHistory": {
+            "menu": "Conversations on this machine",
+            "title": "Conversations on this machine",
+            "search": "Search what was said",
+            "find": "Search",
+            "back": "Back",
+            "copy": "Copy resume command",
+            "copied": "Copied",
+            "continue": "Continue here",
+            "current": "Current",
+            "user": "You",
+            "agent": "Agent",
+            "more": "Read more",
+            "newer": "Newer",
+            "older": "Older",
+            "empty": "No conversations are kept on this machine yet.",
+            "noMatch": "No conversation matches.",
+            "errors": {
+                "invalid": "That request was not understood.",
+                "notYours": "That session is not yours to use.",
+                "unsupported": "This session keeps no conversations Polaris can read. Claude Code and Codex sessions on a Polaris machine or a server do.",
+                "ended": "This session has ended.",
+                "gone": "That conversation is no longer on the machine.",
+                "unreadable": "The machine could not be read. Try again.",
+                "failed": "The conversation was not continued. Try again.",
+                "already": "This session is already on that conversation.",
+                "chat": "Switch the session to Terminal first, then continue it.",
+                "working": "Wait for this turn to end, or stop it first.",
+                "held": "Something else is using that conversation. Close it there and try again in a minute.",
+                "folder": "Claude Code only reopens this from {folder}. Copy the command and run it there."
+            }
+        },
+        "showEarlier": "Show earlier messages",
+        "extraRepos": {
+            "add": "More repositories",
+            "some": "{count} more repositories",
+            "hint": "Cloned beside the first. Commit and push each from the git panel.",
+            "none": "Connect another repository to add it."
         }
     },
     "compare": {
@@ -2544,6 +2995,7 @@
     },
     "goal": {
         "state": {
+            "ready": "Ready",
             "active": "Working toward the goal",
             "idle": "Goal paused: no progress in the last turns",
             "unchecked": "Goal paused: the check didn't answer",
@@ -2557,6 +3009,7 @@
             "met": "Goal met.",
             "impossible": "Goal can't be met.",
             "limit": "Goal stopped after its turn or time limit.",
+            "usage": "Goal stopped: your token limit is used up.",
             "idle": "Goal paused: no tools used in the last turns.",
             "unchecked": "Goal paused: the check didn't answer."
         },
@@ -2568,7 +3021,17 @@
         "cleared": "Goal cleared",
         "clearFailed": "Couldn't clear the goal. Try again.",
         "none": "No goal set. Type /goal and what done looks like.",
-        "tooLong": "A goal can be up to {max} characters."
+        "tooLong": "A goal can be up to {max} characters.",
+        "paused": "Goal paused",
+        "pause": "Pause goal",
+        "resume": "Resume goal",
+        "edit": "Edit goal",
+        "cost": "About ${cost}.",
+        "waiting": {
+            "time": "Resting until {when}",
+            "checks": "Resting until the checks finish",
+            "answer": "Resting until you answer"
+        }
     },
     "admin": {
         "code": {
@@ -2652,7 +3115,8 @@
                     "envTaken": "Another provider already reads this variable.",
                     "invalid": "Check this value.",
                     "failed": "Could not save it. Try again."
-                }
+                },
+                "noKey": "No key"
             }
         }
     },
@@ -2760,6 +3224,16 @@
             "title": "Use Polar in your editor",
             "intro": "Polar runs as an agent in editors that speak the Agent Client Protocol, with your models and settings.",
             "pick": "Editor",
+            "vscode": {
+                "name": "VS Code",
+                "way": "How VS Code uses Polar",
+                "ways": {
+                    "models": "Models in its chat",
+                    "agent": "Polar's agent"
+                },
+                "whereModels": "Run Chat: Manage Language Models, pick Add Models and Custom Endpoint. In the file it opens, paste this. VS Code asks for the key.",
+                "whereAgent": "Install <link>ACP Client</link>, run Preferences: Open User Settings (JSON) and merge this block into it."
+            },
             "zed": {
                 "name": "Zed",
                 "where": "Open Zed's settings file and merge this block into it."
@@ -2770,18 +3244,27 @@
             },
             "other": {
                 "name": "Other editors",
-                "where": "For VS Code and other ACP clients: enter this command, its arguments and its environment."
+                "where": "Enter this command, its arguments and its environment in any other ACP client."
             },
             "createKey": "Create a key",
             "keyName": "Polar in an editor",
             "keyFailed": "The key could not be created.",
             "keyMade": "Your new key is in the block above. Copy it now: it is not shown again.",
+            "keyOnce": "Copy it now: it is not shown again.",
             "keyHint": "Or use one from <link>API keys</link> with the Polar permission.",
             "node": "Needs Node.js 20 or later on this computer. Polar updates itself each time the editor starts it.",
             "noAccess": "Your account is not allowed to use Polar.",
             "noKeys": "Keys with the Polar permission are not available to your account.",
             "checkFailed": "Could not check what your account can use.",
-            "retry": "Try again"
+            "retry": "Try again",
+            "extension": {
+                "title": "Polaris for VS Code",
+                "intro": "Recommended. Chat with Polar and follow your agents inside the editor, with nothing to type in a terminal.",
+                "install": "Install",
+                "connect": "Connect VS Code",
+                "version": "Version {version}",
+                "steps": "After Install downloads the file: in VS Code open Extensions, choose the ... menu, then Install from VSIX, and pick it. Then press Connect VS Code."
+            }
         },
         "usage": {
             "title": "Usage by key",
@@ -2855,7 +3338,10 @@
     "agentBar": {
         "banner": "Chatting with {name}",
         "edit": "Edit agents",
-        "end": "Back to Polar"
+        "end": "Back to Polar",
+        "group": "Group: {names}. {lead} answers unless you @ another.",
+        "members": "Add agents to this chat",
+        "joined": "In this chat"
     },
     "subagents": {
         "title": "Subagents",
@@ -2918,7 +3404,7 @@
         "title": "Polar asks you",
         "chip": "Asked a question",
         "chipMany": "Asked {count} questions",
-        "waiting": "Waiting for your answer",
+        "waiting": "Needs you",
         "skipped": "Skipped",
         "unanswered": "Not answered"
     },
@@ -2929,6 +3415,14 @@
         "required": "Required",
         "invalid": "Check this field",
         "stars": "{count} of {max} stars"
+    },
+    "speed": {
+        "title": "Speed",
+        "intro": "Fast answers sooner and costs more per token. On a Claude subscription it is billed to usage credits.",
+        "standard": "Standard",
+        "fast": "Fast",
+        "dearer": "Higher price",
+        "failed": "The agent's speed could not be changed."
     },
     "effort": {
         "default": "Default",
@@ -3002,11 +3496,41 @@
             "approved": "Approved",
             "mergeable": "Mergeable",
             "merged": "Merged",
-            "needs_input": "Needs input",
+            "needs_input": "Needs you",
             "exited": "Exited",
-            "idle": "Idle",
+            "idle": "Ready",
             "terminated": "Ended",
             "no_signal": "No signal"
+        },
+        "viewLabel": "Board columns",
+        "viewDerived": "By progress",
+        "viewMine": "My statuses",
+        "own": {
+            "none": "No status",
+            "add": "New status",
+            "edit": "Edit status",
+            "remove": "Delete status",
+            "removeTitle": "Delete {name}?",
+            "removeBody": "Its tasks go back to No status.",
+            "left": "Move left",
+            "right": "Move right",
+            "move": "Move to",
+            "options": "Options for {name}",
+            "name": "Name",
+            "color": "Color",
+            "icon": "Icon",
+            "save": "Save",
+            "saveFailed": "That change was not saved",
+            "icons": {
+                "dot": "Dot",
+                "circle": "Circle",
+                "clock": "Clock",
+                "eye": "Eye",
+                "flag": "Flag",
+                "star": "Star",
+                "check": "Check",
+                "pause": "Pause"
+            }
         }
     },
     "sourceProblems": {
@@ -3501,7 +4025,9 @@
         "attention": "{count, plural, one {# needs attention} other {# need attention}}",
         "connectors": "Connectors",
         "skills": "Skills",
-        "tools": "Your tools"
+        "tools": "Your tools",
+        "photo": "Take a photo",
+        "screenshot": "Capture screen"
     },
     "rewind": {
         "action": "Rewind here",
@@ -3518,19 +4044,18 @@
             "30d": "30 days",
             "90d": "90 days"
         },
+        "more": "More figures",
         "answers": "Answers",
         "input": "Input",
         "output": "Output",
         "cached": "Cached",
         "tokens": "Tokens",
         "cost": "Est. cost",
-        "unpriced": "{count, plural, one {# answer has} other {# answers have}} no published price and is left out of the cost.",
+        "unpriced": "{count, plural, one {# answer has no published price and is} other {# answers have no published price and are}} left out of the cost.",
         "perDay": "Tokens per day (UTC)",
         "chartLabel": "Tokens per day: {input} input, {output} output",
         "dayTip": "{day}: {answers} answers, {input} input, {output} output, {cost}",
-        "byModel": "By model",
         "model": "Model",
-        "byChat": "Busiest chats",
         "chat": "Chat",
         "openChat": "Open {title}",
         "deletedChat": "Deleted chat",
@@ -3546,7 +4071,21 @@
         "answerP95": "Full answer p95",
         "ms": "{ms} ms",
         "seconds": "{seconds} s",
-        "untimed": "{count, plural, one {# answer was} other {# answers were}} not timed: earlier, or not a chat reply."
+        "untimed": "{count, plural, one {# answer was} other {# answers were}} not timed: earlier, or not a chat reply.",
+        "change": "{change} vs previous",
+        "breakdown": "Breakdown",
+        "export": "Export CSV",
+        "noProject": "No project",
+        "noRepository": "No repository",
+        "showAll": "Show all {count}",
+        "showFewer": "Show fewer",
+        "dimensions": {
+            "model": "Model",
+            "provider": "Provider",
+            "day": "Day",
+            "place": "Project",
+            "conversation": "Chat"
+        }
     },
     "btw": {
         "title": "Side question",
@@ -3566,7 +4105,8 @@
             "unsupported_kind": "This model can't answer side questions. Pick another one.",
             "usage_limit": "You've reached Polar's usage limit for now.",
             "rate_limited": "Too many side questions at once. Wait a moment.",
-            "invalid": "That question is too long to send."
+            "invalid": "That question is too long to send.",
+            "group_limit": "This model group reached its monthly limit."
         }
     },
     "tips": {
@@ -3794,7 +4334,7 @@
         "profiles": {
             "title": "Routing profiles",
             "intro": "Each profile is a list of models and a way to order them. Automatic and the auto model id use the default one; auto:name picks another.",
-            "defaultName": "Default",
+            "defaultName": "General",
             "defaultBadge": "Default",
             "add": "New profile",
             "addTitle": "New routing profile",
@@ -3886,7 +4426,11 @@
         "refusals": {
             "unknown_profile": "That routing profile no longer exists. Pick another one or Automatic.",
             "no_tool_model": "None of the models this can go to can use tools. Add one that can to your routing.",
-            "no_vision_model": "None of the models this can go to can read images. Add one that can, or send the message without the image."
+            "no_vision_model": "None of the models this can go to can read images. Add one that can, or send the message without the image.",
+            "model_not_allowed": "Your organization does not allow this model. Pick another one.",
+            "spend_limit": "A spending limit set by your organization is reached.",
+            "feature_off": "Your organization has turned this off for your account.",
+            "group_limit": "This model group reached its monthly limit. Raise it or pick another model."
         },
         "errors": {
             "profileName": "Use a name with letters or digits that is not a strategy word like fast or cheap.",
@@ -3904,8 +4448,8 @@
     "environments": {
         "nav": "Environments",
         "title": "Environments",
-        "intro": "What a Code session's container may reach, the variables and secrets it gets, and the script that prepares it before the agent starts.",
-        "whenItApplies": "A session takes its environment when it starts. A change reaches running sessions the next time they start. Sessions on your own servers and computers run without one.",
+        "intro": "What a Code session may reach, and what prepares it.",
+        "whenItApplies": "Changes apply when a session next starts. Sessions on your own machines use none.",
         "add": "New environment",
         "empty": "No environments yet. Without one, sessions reach any host and start with nothing set up.",
         "isDefault": "Default",
@@ -4061,6 +4605,24 @@
         }
     },
     "sessionLifecycle": {
+        "purge": {
+            "kind": "session",
+            "action": "Delete for good",
+            "title": "Delete this session for good?",
+            "body": "Its conversation and files are deleted. This cannot be undone. Its cost stays in your usage.",
+            "failed": "Not deleted. A session with unpushed work is kept.",
+            "many": "A long archive takes space. Delete for good what you no longer need."
+        },
+        "idleCompact": {
+            "title": "Compact when idle",
+            "intro": "A long conversation is compacted after a few quiet minutes, while the provider still has it cached."
+        },
+        "keepGoing": {
+            "title": "Keep going while you are away",
+            "on": "After a usage limit or a server restart, it carries on by itself.",
+            "off": "After a usage limit, it waits for you.",
+            "waiting": "Waiting until {time}."
+        },
         "backToPolar": "Back to Polar",
         "cancel": "Cancel",
         "save": "Save",
@@ -4133,7 +4695,6 @@
         "send": {
             "title": "Send to session",
             "open": "Send",
-            "hint": "Send a message to another of your sessions. The agent there is told it came from this session, and it waits behind a running turn.",
             "fromSession": "The receiving agent is told which session sent it. It waits until a running turn ends.",
             "fromYou": "It reaches the agent as a message from you. It waits until a running turn ends.",
             "to": "To",
@@ -4147,7 +4708,6 @@
         },
         "webhooks": {
             "title": "Webhooks",
-            "hint": "A URL another service posts to. Each signed delivery becomes a message in this session and wakes it.",
             "name": "Name of the webhook",
             "namePlaceholder": "Name, such as CI",
             "create": "Create",
@@ -4165,13 +4725,20 @@
         },
         "continue": {
             "title": "Continue on another device",
-            "hint": "Open this same session in the desktop app, or send its link to your phone. When it has ended you can also move it to one of your computers with Continue on.",
             "desktop": "Open in desktop app",
             "share": "Share link",
             "copied": "Link copied."
         },
         "details": {
-            "open": "Session details"
+            "open": "Session details",
+            "changes": "Changes",
+            "commits": "{count, plural, =0 {Nothing committed yet} one {# commit} other {# commits}}",
+            "pullRequest": "Pull request #{number}",
+            "usage": "Usage",
+            "tokens": "{tokens} tokens",
+            "tags": "Tag this session",
+            "send": "Message another session",
+            "webhooks": "Wake it from a service"
         },
         "picker": {
             "label": "Session",
@@ -4253,7 +4820,102 @@
             "prompt": "Prompt",
             "promptPlaceholder": "What the agent should do each time",
             "promptMissing": "Write what the agent should do.",
-            "notify": "Tell me when each run finishes"
+            "notify": "Tell me when each run finishes",
+            "onEvent": "On an event",
+            "onEvents": "When: {sources}",
+            "waiting": "Waiting for the event",
+            "addRepo": "Add a repository",
+            "removeRepo": "Remove repository",
+            "archiveEmpty": "Archive runs with nothing to report",
+            "tabs": {
+                "tasks": "Tasks",
+                "runs": "All runs",
+                "runsUnread": "Runs ({count})"
+            },
+            "events": {
+                "startsWhen": "Starts when",
+                "add": "Add another event",
+                "remove": "Remove event",
+                "source": {
+                    "deploy": "A deploy finishes",
+                    "mail": "A mail arrives",
+                    "chat": "A chat message is sent",
+                    "pull": "A pull request changes",
+                    "task": "A task moves"
+                },
+                "from": "From contains",
+                "subject": "Subject contains",
+                "channel": "Conversation",
+                "channelSearch": "Search conversations",
+                "channelNone": "No conversation found",
+                "says": "Message contains",
+                "list": "List name contains",
+                "status": "Status contains",
+                "anyRepo": "Any repository",
+                "deploy": {
+                    "outcome": "Ends",
+                    "failed": "It failed",
+                    "succeeded": "It went live",
+                    "name": "Service name contains"
+                },
+                "pull": {
+                    "conflicts": "Conflicts",
+                    "workflow": "Workflow failed",
+                    "opened": "Opened",
+                    "updated": "New commits",
+                    "merged": "Merged",
+                    "review": "Review",
+                    "checks": "Checks failed",
+                    "mentioned": "Mention",
+                    "issueOpened": "Issue opened",
+                    "issueLabeled": "Issue labeled"
+                },
+                "invalid": "Finish what starts it.",
+                "hint": "Events close together start one run, at most every 5 minutes."
+            },
+            "inbox": {
+                "task": "Task",
+                "allTasks": "All tasks",
+                "allRepos": "All repositories",
+                "unreadOnly": "Unread",
+                "archived": "Archived",
+                "empty": "No runs here",
+                "emptyHint": "What each run finds shows up here.",
+                "unread": "Unread",
+                "markRead": "Mark as read",
+                "markUnread": "Mark as unread",
+                "archive": "Archive",
+                "restore": "Restore",
+                "more": "Show more"
+            },
+            "templates": {
+                "menu": "Templates",
+                "audit": {
+                    "name": "Repository audit",
+                    "prompt": "Audit this repository: security problems, outdated or vulnerable dependencies, failing or missing tests, and dead code. Report findings ordered by severity with the file of each. Change nothing."
+                },
+                "release": {
+                    "name": "Release readiness",
+                    "prompt": "Check whether the default branch is ready to release: the latest CI result, open pull requests that should go in, migrations and breaking changes since the last release. Answer ready or not, with the reasons. Change nothing."
+                },
+                "daily": {
+                    "name": "Daily review",
+                    "prompt": "Summarize what changed in this repository in the last day: commits, pull requests opened and merged, failing checks. Say what needs a person today. Change nothing."
+                },
+                "queue": {
+                    "name": "Queue check",
+                    "prompt": "Go through the open issues and pull requests: which are new, which wait on a reply, which have gone quiet, and what to do next with each. Change nothing."
+                }
+            },
+            "held": {
+                "targetWaiting": "Held: the session it sends to is waiting for your answer.",
+                "targetStopped": "Held: the session it sends to was stopped. Start it again.",
+                "previousWaiting": "Held: the last run is waiting for your answer.",
+                "previousRunning": "Held while the last run is still working.",
+                "lastProblem": "Last run: {detail}"
+            },
+            "leave": "Leave it in the session",
+            "leaveHint": "Runs without asking. Open the session to see the work."
         },
         "notices": {
             "doneTitle": "Scheduled task finished: {task}",
@@ -4301,7 +4963,8 @@
                 "invalid": "That schedule or time cannot be read.",
                 "busy": "It ran moments ago. Wait a few seconds."
             }
-        }
+        },
+        "rowMenu": "More for this row"
     },
     "gatewayKeys": {
         "limits": {
@@ -4345,7 +5008,7 @@
         },
         "tools": {
             "title": "Import, export and rotation",
-            "hint": "Bring keys in from a .env file, take a copy of them, and choose how calls spread over a provider's keys.",
+            "rotation": "Rotation",
             "import": "Import",
             "export": "Export"
         },
@@ -4470,7 +5133,7 @@
         "intro": "Use Polar from your own programs and coding tools, with your models, routing and usage.",
         "snippets": {
             "model": "Model",
-            "copy": "Copy setup",
+            "copy": "setup",
             "clients": {
                 "curl": "curl",
                 "openai": "Python",
@@ -4759,6 +5422,56 @@
                 }
             },
             "findEmpty": "Nothing is installed here yet. Find a model in the Model marketplace and install it."
+        },
+        "engine": {
+            "title": "Running on this computer",
+            "update": "Update Polaris Desktop to load and unload models here. It updates itself.",
+            "stop": "Stop engine",
+            "stopped": "Stopped. Loading a model or sending a message starts it again.",
+            "load": "Load",
+            "unload": "Unload",
+            "settings": "Load settings",
+            "settingsFor": "Load settings for {model}",
+            "engine": "Engine",
+            "contextLength": "Context (tokens)",
+            "gpuLayers": "Layers on the graphics card",
+            "keepAlive": "Keep loaded after the last answer",
+            "forever": "Until unloaded",
+            "minutes": "{count} min",
+            "automatic": "Automatic",
+            "range": "Between {min} and {max}.",
+            "cancel": "Cancel",
+            "saveAndLoad": "Save and load",
+            "failed": "This model did not load. Try a shorter context or fewer layers.",
+            "inMemory": "{size} in memory",
+            "context": "{tokens} tokens of context",
+            "speed": "{engine}: {speed} tokens/s",
+            "names": {
+                "auto": "Best for this model",
+                "ollama": "Ollama",
+                "llamacpp": "llama.cpp"
+            },
+            "why": {
+                "chosen": "Your choice.",
+                "faster": "Measured faster here.",
+                "default": "Ollama unless llama.cpp measures faster.",
+                "unreadable": "llama.cpp cannot read this model.",
+                "failed": "llama.cpp did not start, so Ollama runs it."
+            },
+            "steps": {
+                "download": "Downloading llama.cpp...",
+                "load": "Loading the model..."
+            },
+            "build": "llama.cpp {build}",
+            "noBuild": "llama.cpp is added the first time a model uses it.",
+            "takeUpdate": "Update to {build}",
+            "updates": "How llama.cpp updates",
+            "policy": {
+                "auto": "Automatic",
+                "ask": "Ask first",
+                "pin": "Keep this version"
+            },
+            "undone": "A newer version did not work here and was undone."
         }
     },
     "codeReview": {
@@ -4958,8 +5671,25 @@
                 "findings": "Findings",
                 "anyFindings": "Any findings",
                 "openFindings": "With open findings",
-                "author": "Author"
-            }
+                "author": "Author",
+                "label": "Filters",
+                "lifecycle": "Open or finished",
+                "who": "Whose",
+                "lifecycles": {
+                    "open": "Open",
+                    "merged": "Merged",
+                    "closed": "Closed"
+                },
+                "whom": {
+                    "anyone": "Anyone",
+                    "mine": "Mine",
+                    "toReview": "For me to review"
+                }
+            },
+            "more": "More actions for {title}",
+            "moreActions": "More actions",
+            "startSession": "Start a session on it",
+            "startPrompt": "Work on pull request #{number}: {url}\nCheck out its branch first, then "
         },
         "findings": {
             "title": "Findings",
@@ -5077,6 +5807,52 @@
                 "noBase": "Run a full scan first.",
                 "unchanged": "Nothing changed since the last scan.",
                 "unreachable": "GitHub did not answer. Try again."
+            }
+        },
+        "memory": {
+            "title": "What reviews remember",
+            "intro": "Confirmed guidance and dismissed findings are followed by the next reviews.",
+            "empty": "Nothing yet. A thumbs down on a finding, or a reply to one, shows up here.",
+            "suggestions": "Suggested from replies",
+            "saved": "Guidance",
+            "dismissed": "Dismissed findings",
+            "guidanceLabel": "Guidance",
+            "reasonLabel": "Why it was dismissed",
+            "where": "{path} in #{number}",
+            "replied": "{author} replied. Edit it, then confirm to use it.",
+            "confirm": "Use as guidance",
+            "ignore": "Ignore",
+            "save": "Save",
+            "remove": "Remove",
+            "restore": "Report again",
+            "retry": "Try again",
+            "previous": "Previous",
+            "next": "Next",
+            "pageOf": "{page} of {pages}",
+            "open": "Review memory",
+            "errors": {
+                "failed": "Could not do that. Try again."
+            }
+        },
+        "analytics": {
+            "period": "Period",
+            "days": "{days} days",
+            "reviews": "Reviews",
+            "firstReview": "Time to first review",
+            "accepted": "Findings fixed",
+            "acceptedOf": "{fixed} fixed, {dismissed} dismissed",
+            "open": "Still open",
+            "bySeverity": "Findings by severity",
+            "noFindings": "No findings in this period.",
+            "seconds": "{count} s",
+            "minutes": "{count} min",
+            "hours": "{count} h",
+            "severity": {
+                "critical": "Critical",
+                "major": "Major",
+                "minor": "Minor",
+                "nit": "Nit",
+                "other": "Other"
             }
         }
     },
@@ -5255,5 +6031,2419 @@
             "sent": "Saved as a task.",
             "noList": "Create a task list first, then report it here."
         }
+    },
+    "bench": {
+        "inbox": {
+            "title": "Needs you",
+            "none": "Nothing is waiting.",
+            "asks": "Asks",
+            "done": "Done",
+            "clear": "Mark finished as read",
+            "undo": "Undo",
+            "unread": "{count} to read"
+        },
+        "history": {
+            "title": "History",
+            "empty": "No commits yet.",
+            "older": "Show older commits"
+        },
+        "branch": {
+            "switch": "Branch {branch}. Switch or create",
+            "title": "Switch branch",
+            "find": "Find or name a branch",
+            "create": "Create {name}"
+        },
+        "tabs": "Open tabs",
+        "pane": "Pane",
+        "chat": "Chat",
+        "newTab": "Open new tab",
+        "newChat": "New chat",
+        "newTask": "New task",
+        "close": "Close",
+        "closeNamed": "Close {name}",
+        "closeOthers": "Close others",
+        "closeLeft": "Close to the left",
+        "closeRight": "Close to the right",
+        "closeAll": "Close all",
+        "reopen": "Reopen closed tab",
+        "rename": "Rename tab",
+        "pin": "Pin tab",
+        "unpin": "Unpin tab",
+        "color": "Tab color",
+        "paneMenu": "Pane options",
+        "splitRight": "Split to the right",
+        "splitDown": "Split down",
+        "moveRight": "Move to a pane on the right",
+        "moveDown": "Move down",
+        "equalize": "Make panes equal",
+        "merge": "Merge with the next pane",
+        "resize": "Resize panes",
+        "sideWidth": "Sidebar width",
+        "dockWidth": "Side panel width",
+        "empty": "Nothing open here.",
+        "projects": "Projects",
+        "noRepo": "No repository",
+        "openBeside": "Open beside",
+        "showMore": "Show {count} more",
+        "sort": {
+            "recent": "Most recent",
+            "attention": "Needs attention first",
+            "name": "By name",
+            "manual": "My order"
+        },
+        "state": {
+            "working": "Working",
+            "asking": "Needs you",
+            "failed": "Failed",
+            "unread": "Finished, not seen yet",
+            "done": "Ready",
+            "off": "Stopped",
+            "queued": "Waiting for a free slot",
+            "asleep": "Asleep",
+            "monitoring": "Watching something in the background",
+            "interrupted": "Stopped by you",
+            "progress": "Working: {done} of {total} steps"
+        },
+        "colors": {
+            "none": "No color",
+            "blue": "Blue",
+            "purple": "Purple",
+            "pink": "Pink",
+            "red": "Red",
+            "orange": "Orange",
+            "yellow": "Yellow",
+            "green": "Green",
+            "teal": "Turquoise",
+            "gray": "Gray"
+        },
+        "dock": {
+            "title": "Session panel",
+            "show": "Show the session panel",
+            "hide": "Hide the session panel",
+            "noSession": "Open a Code session to see its files and changes.",
+            "readOnly": "Only people who can start sessions see its files and changes.",
+            "truncated": "Showing the first {count, number} files. Search to find the rest."
+        },
+        "search": "Search",
+        "chats": "Chats",
+        "back": "Back",
+        "forward": "Forward",
+        "tools": "Session tools",
+        "working": "{count, plural, one {# working} other {# working}}",
+        "asking": "{count, plural, one {# needs you} other {# need you}}",
+        "rail": {
+            "title": "Polar pages",
+            "work": "Chats and sessions",
+            "board": "Board",
+            "scheduled": "Scheduled",
+            "review": "Code review",
+            "reviews": "Review boards",
+            "artifacts": "Artifacts",
+            "live": "Live",
+            "show": "Show on the rail",
+            "autoHide": "Hide until needed",
+            "reveal": "Show the rail",
+            "issues": "Issues"
+        },
+        "chatGone": "This chat was deleted.",
+        "chatFailed": "This chat could not be read.",
+        "editor": {
+            "format": "Format on save",
+            "formatHint": "Format on save, with this repository's own formatter",
+            "map": "File map",
+            "vim": "Vim keys",
+            "find": "Find",
+            "replace": "Replace",
+            "next": "Next",
+            "previous": "Previous",
+            "all": "All",
+            "matchCase": "Match case",
+            "regexp": "Regular expression",
+            "byWord": "Whole word",
+            "replaceAll": "Replace all",
+            "goToLine": "Go to line",
+            "go": "Go",
+            "save": "Save (Ctrl+S)",
+            "saving": "Saving...",
+            "unsaved": "Not saved",
+            "readOnly": "Read only",
+            "changes": "Show what changed",
+            "wrap": "Wrap long lines",
+            "copyPath": "Copy path",
+            "retry": "Try again",
+            "changed": "This file changed after you opened it.",
+            "deleted": "This file was deleted after you opened it.",
+            "compare": "Compare",
+            "takeTheirs": "Drop my changes",
+            "keepMine": "Save mine anyway",
+            "revert": "Undo this change",
+            "addToChat": "Add to chat",
+            "previousChange": "Previous change",
+            "nextChange": "Next change",
+            "autoSave": "Auto save",
+            "copyContext": "Copy with lines",
+            "copyContextHint": "Copy the file, line numbers and code",
+            "copyFailed": "It could not be copied.",
+            "acceptCurrent": "Accept current",
+            "acceptIncoming": "Accept incoming",
+            "acceptBoth": "Accept both"
+        },
+        "unsaved": {
+            "title": "{count, plural, one {Save this file?} other {Save # files?}}",
+            "body": "What you typed is lost if you do not save it.",
+            "cancel": "Cancel",
+            "discard": "Do not save",
+            "save": "Save"
+        },
+        "files": {
+            "undo": "Undo last",
+            "created": "Created {name}",
+            "moved": "Moved to {name}",
+            "deleted": "Deleted {name}",
+            "upload": "Upload files",
+            "uploading": "Uploading {at} of {of}...",
+            "replaceTitle": "Replace {name}?",
+            "replaceBody": "The file that is there is overwritten.",
+            "replace": "Replace",
+            "open": "Open",
+            "newFile": "Create file",
+            "newFolder": "Create folder",
+            "collapse": "Collapse all folders",
+            "rename": "Rename",
+            "duplicate": "Duplicate",
+            "delete": "Delete",
+            "copyWord": "copy",
+            "deleteTitle": "Delete {name}?",
+            "deleteFile": "If the file was never committed, it cannot be brought back.",
+            "deleteFolder": "Everything in it goes too. What was never committed cannot be brought back.",
+            "linked": "Link to another folder",
+            "hideDots": "Hide dotfiles",
+            "showDots": "Show dotfiles"
+        },
+        "git": {
+            "continue": "Continue",
+            "abort": "Abort",
+            "abortTitle": "Abort and go back?",
+            "abortBody": "The branch returns to how it was, and conflicts you resolved are lost.",
+            "paused": "Stopped at the next conflict.",
+            "write": {
+                "button": "Write message",
+                "writing": "Writing...",
+                "busy": "Too many in a minute. Try again shortly.",
+                "limit": "Your Polar usage limit is reached.",
+                "no_model": "No model is set up to write it.",
+                "off": "Polar is not available to your account."
+            },
+            "stage": "Stage",
+            "unstage": "Unstage",
+            "discard": "Discard",
+            "discardTitle": "{count, plural, one {Discard the changes in this file?} other {Discard the changes in # files?}}",
+            "discardBody": "New files are deleted. This cannot be undone.",
+            "staged": "Staged",
+            "changed": "Changes",
+            "new": "New files",
+            "conflicts": "Conflicts",
+            "resolved": "Mark as resolved",
+            "resolveFirst": "Resolve the conflicts before you commit.",
+            "needsMessage": "Write a commit message.",
+            "message": "Commit message",
+            "amend": "Change the last commit",
+            "commit": "Commit",
+            "commitAll": "Commit everything",
+            "committing": "Committing...",
+            "committed": "Committed.",
+            "fetch": "Check the remote for changes",
+            "pull": "Pull",
+            "push": "Push",
+            "noRemote": "No remote",
+            "unpublished": "Not pushed yet",
+            "level": "Up to date",
+            "apart": "{ahead} to push, {behind} to pull",
+            "clean": "Nothing to commit.",
+            "cut": "Too many changes to list them all.",
+            "askAgent": "Ask the agent to fix them",
+            "conflictPrompt": "Resolve the merge conflicts in these files, keeping what both sides meant to do, and tell me what you chose: {files}",
+            "doing": {
+                "merge": "A merge is waiting for you to finish it.",
+                "rebase": "A rebase is waiting for you to finish it.",
+                "pick": "A cherry-pick is waiting for you to finish it."
+            },
+            "conflict": {
+                "bothModified": "Changed on both sides",
+                "bothAdded": "Added on both sides",
+                "bothDeleted": "Deleted on both sides",
+                "deletedByUs": "Deleted here",
+                "deletedByThem": "Deleted there",
+                "addedByUs": "Added here",
+                "addedByThem": "Added there"
+            },
+            "baseBehind": "{branch} has {count, plural, one {# new commit} other {# new commits}}",
+            "bringIn": "Bring them in",
+            "brought": "Brought in",
+            "shallow": "Only recent history was downloaded",
+            "allHistory": "Download all history",
+            "submodules": "{count, plural, one {# submodule is not downloaded} other {# submodules are not downloaded}}",
+            "getSubmodules": "Download",
+            "fork": {
+                "sync": "Sync fork",
+                "notFork": "This repository is not a fork.",
+                "title": "Update {branch} of your fork?",
+                "description": "Brings {branch} on GitHub level with {parent}. Nothing of yours is overwritten.",
+                "done": "Your fork is up to date."
+            },
+            "rename": {
+                "open": "Rename branch",
+                "title": "Rename to {name}?",
+                "description": "Only the branch in this session's checkout changes.",
+                "apply": "Rename"
+            },
+            "repos": {
+                "label": "Repository",
+                "own": "Main",
+                "problem": {
+                    "signIn": "{repo} was not cloned: sign in to GitHub again, then restart the task.",
+                    "denied": "{repo} was not cloned: your GitHub account has no access to it.",
+                    "space": "{repo} was not cloned: the machine is out of disk space.",
+                    "network": "{repo} was not cloned: GitHub could not be reached. Restart the task.",
+                    "failed": "{repo} was not cloned. Restart the task to try again."
+                },
+                "pull": "Open pull request",
+                "pullWill": "Pushes the branch shown here and opens a pull request into the default branch.",
+                "title": "Title",
+                "body": "Description",
+                "cancel": "Cancel",
+                "confirm": "Push and open",
+                "opened": "Opened #{number}",
+                "existing": "Already open: #{number}",
+                "refused": {
+                    "noAuth": "Sign in to GitHub with access to this repository.",
+                    "noChanges": "There are no commits to propose on a branch of their own.",
+                    "github": "GitHub did not open it. Try again."
+                }
+            }
+        },
+        "problem": {
+            "badBranch": "That branch name cannot be used.",
+            "halfway": "Finish the merge or rebase first.",
+            "outside": "This folder is outside the repository.",
+            "unreferenced": "These commits are on no branch. Create one first.",
+            "elsewhere": "That branch is open in another folder.",
+            "over": "This session has stopped. Start it again to work on its files.",
+            "computer": "Files on your own computer can only be read here.",
+            "unreachable": "The session's machine did not answer. Try again.",
+            "offline": "Polaris did not answer. Try again.",
+            "nocheckout": "This session has no repository.",
+            "path": "That name cannot be used.",
+            "link": "That folder leads out of the repository.",
+            "folder": "There is a folder with that name.",
+            "exists": "There is already something with that name.",
+            "inside": "A folder cannot go inside itself.",
+            "gone": "It is no longer there.",
+            "tooLarge": "The file is too large to save from here.",
+            "changed": "The file changed after you opened it.",
+            "conflicts": "Resolve the conflicts first.",
+            "nothing": "There is nothing to commit.",
+            "detached": "No branch",
+            "behind": "The remote has newer commits. Pull first.",
+            "diverged": "Both sides have new commits. Ask the agent to merge them.",
+            "dirty": "Commit or discard your changes first.",
+            "untracked": "This branch has not been pushed yet.",
+            "protected": "This branch is protected. Open a pull request instead.",
+            "readOnly": "Pushing is off for this repository.",
+            "viewing": "You are only viewing this account.",
+            "denied": "The repository refused access.",
+            "refused": "The commit was refused.",
+            "missing": "This session is not there anymore.",
+            "failed": "That did not work. Try again.",
+            "pattern": "That search pattern is not valid.",
+            "shallow": "Download all history first"
+        },
+        "find": {
+            "text": "Search in files",
+            "where": "Files: src/, *.ts, !*.test.ts",
+            "searching": "Searching...",
+            "count": "{count, plural, one {# match} other {# matches}} in {files, plural, one {# file} other {# files}}",
+            "first": "The first {count, plural, one {# match} other {# matches}}. Type more to narrow it down.",
+            "start": "Type to search every file.",
+            "none": "Nothing matches."
+        },
+        "goTo": "Go to...",
+        "palette": {
+            "browse": "Open {address} in the browser",
+            "title": "Go to",
+            "search": "Go to a session or chat",
+            "withFiles": "Go to a file, session or chat",
+            "none": "Nothing with that name.",
+            "file": "File",
+            "session": "Session",
+            "chat": "Chat",
+            "action": "Action",
+            "waiting": "Go to the task waiting for you",
+            "openPull": "Open a pull request",
+            "addCommand": "Add a saved command",
+            "restart": "Restart the session",
+            "findInFiles": "Search in files",
+            "why": {
+                "running": "The task is still running",
+                "code": "Code is not open to your account",
+                "waiting": "Nothing is waiting",
+                "narrow": "Needs a wider screen",
+                "onePane": "There is only one pane",
+                "nothingClosed": "No tab was closed",
+                "noTab": "No tab is open",
+                "noTask": "Open a task first"
+            }
+        },
+        "listOptions": "List options",
+        "groupBy": "Group by",
+        "group": {
+            "project": "Project",
+            "status": "Status",
+            "none": "One list"
+        },
+        "sortBy": "Sort by",
+        "status": {
+            "needs": "Needs you",
+            "working": "Working",
+            "unread": "Finished, not seen",
+            "ready": "Ready",
+            "ended": "Ended"
+        },
+        "hideEnded": "Hide ended sessions",
+        "agent": "Agent",
+        "anyAgent": "Every agent",
+        "collapseAll": "Collapse all",
+        "expandAll": "Expand all",
+        "showHidden": "Show {count} hidden",
+        "hideProject": "Hide from the list",
+        "markUnread": "Mark as unread",
+        "markRead": "Mark as read",
+        "stop": "Stop",
+        "stopFailed": "Couldn't stop the session. Try again.",
+        "openPull": "Open pull request",
+        "copyBranch": "Copy branch name",
+        "branchCopied": "Branch name copied.",
+        "newTaskIn": "New task in {name}",
+        "noMatch": "No sessions with these filters.",
+        "clearFilters": "Clear filters",
+        "liveStays": "Running sessions stay in the list.",
+        "sessionsFailed": "Couldn't update the sessions. Try again.",
+        "repo": "Repository",
+        "repoHint": "Its Code sessions are listed in this project.",
+        "deleteMany": "Delete {count} sessions?",
+        "deleteManyQuestion": "Any still running are stopped, and all of them leave the list.",
+        "noProjects": "No projects yet.",
+        "projectEmpty": "Nothing here yet.",
+        "moveTabLeft": "Move left",
+        "moveTabRight": "Move right",
+        "copyPath": "Copy path",
+        "copyTabId": "Copy ID",
+        "copied": "Copied",
+        "closeFiles": "Close all files",
+        "duplicate": "Duplicate",
+        "inSession": "In this task",
+        "switcher": "Recent tabs",
+        "statusBar": {
+            "ports": "Ports",
+            "noPorts": "Nothing is listening",
+            "show": "Show in the bar",
+            "on": "Shown",
+            "off": "Hidden",
+            "item": {
+                "usage": "Plan usage",
+                "ports": "Ports",
+                "asking": "Waiting for you",
+                "working": "Working",
+                "terminal": "Floating terminal",
+                "commands": "Saved commands",
+                "resources": "CPU and memory",
+                "connections": "Machines"
+            },
+            "usedBy": "CPU {cpu}% - {memory}",
+            "machine": "This session's machine",
+            "stop": "Stop",
+            "stopTitle": "Stop port {port}",
+            "stopWhy": "The process serving it is ended. Anything it has not saved is lost.",
+            "stopFailed": "Nothing was stopped.",
+            "readAgain": "Look again",
+            "connections": "Machines",
+            "noConnections": "No computers or servers yet",
+            "online": "Online",
+            "offline": "Offline"
+        },
+        "float": {
+            "title": "Floating terminal",
+            "move": "Move with the arrow keys",
+            "resize": "Resize",
+            "hide": "Hide and keep it running",
+            "full": "Fill the window",
+            "restore": "Restore its size",
+            "close": "Close and end the shell",
+            "noShell": "This task runs where no second shell can be opened."
+        },
+        "commands": {
+            "title": "Commands",
+            "empty": "No saved commands yet.",
+            "new": "New command",
+            "save": "Save",
+            "onlyRepo": "Only for {repo}",
+            "run": "Run {command} in the terminal",
+            "ask": "Send {command} to the agent",
+            "remove": "Delete {command}",
+            "sent": "Sent to the agent"
+        },
+        "copyLink": "Copy link",
+        "linkCopied": "Link copied",
+        "drop": {
+            "failed": "The files didn't reach the session. Try again.",
+            "tooMany": "Drop up to {most} files at a time."
+        },
+        "sleep": "Sleep now",
+        "slept": "The session is asleep.",
+        "sleepFailed": "The session couldn't be put to sleep. Try again.",
+        "fork": "Fork session",
+        "forkFailed": "The session couldn't be forked. Try again.",
+        "mute": "Mute notifications",
+        "unmute": "Unmute notifications",
+        "muted": "Notifications muted",
+        "scrollBack": "Earlier tabs",
+        "scrollForward": "Later tabs",
+        "moveUp": "Move up",
+        "hideAsleep": "Hide asleep",
+        "compact": "Compact cards",
+        "agentsFirst": "Agents above projects",
+        "notebook": {
+            "tools": "Notebook",
+            "cell": "Cell {number}",
+            "runCell": "Run cell {number}",
+            "runAll": "Run all",
+            "stop": "Stop",
+            "restart": "Restart",
+            "restartTitle": "Restart this notebook?",
+            "restartWhy": "Its variables are lost. What the cells showed stays in the file.",
+            "running": "Running...",
+            "edit": "Edit",
+            "editCell": "Edit cell {number}",
+            "done": "Done",
+            "doneCell": "Finish editing cell {number}",
+            "remove": "Delete",
+            "removeCell": "Delete cell {number}",
+            "addCode": "Code",
+            "addText": "Text",
+            "noPython": "This machine has no Python. Ask the agent to install it.",
+            "tooBig": "These results are too large to save in the file. They stay here until you restart."
+        },
+        "viewer": {
+            "preview": "Preview",
+            "reload": "Reload",
+            "download": "Download",
+            "fit": "Fit",
+            "copyImage": "Copy image",
+            "copied": "Copied",
+            "failed": "Couldn't open this file here",
+            "rich": "Rich editing",
+            "richWouldChange": "The rich editor would rewrite parts of this file, so edit the source",
+            "delimiter": "Delimiter",
+            "cut": {
+                "auto": "Auto",
+                "tab": "Tab"
+            },
+            "contents": "Contents",
+            "previous": "Previous image",
+            "next": "Next image",
+            "notNotebook": "This file isn't a notebook Polaris can read.",
+            "cellsLeft": "{count, plural, one {# more cell} other {# more cells}} not shown",
+            "page": "page {page}",
+            "pageNumber": "Page number",
+            "note": "Note for the agent",
+            "noteHere": "Note this moment"
+        },
+        "blame": {
+            "show": "Who wrote each line",
+            "now": "Not committed yet"
+        },
+        "symbols": {
+            "definition": "Go to definition",
+            "references": "Find references",
+            "back": "Back",
+            "forward": "Forward",
+            "title": "Text search for {word}",
+            "none": "No matches",
+            "failed": "Couldn't search the checkout",
+            "go": "Go to symbol",
+            "typeName": "Type part of a name"
+        },
+        "tour": {
+            "title": "Around the workbench",
+            "step": "{step} of {total}",
+            "skip": "Skip",
+            "next": "Next",
+            "done": "Done",
+            "tabs": {
+                "title": "Work in tabs",
+                "body": "Chats, sessions and files open as tabs. Right-click one, or hold it, for everything it can do."
+            },
+            "panes": {
+                "title": "Split the screen",
+                "body": "Drag a tab to an edge to see two things at once."
+            },
+            "palette": {
+                "title": "Find and do",
+                "body": "Press Ctrl+P, or Cmd+P, to find sessions and files and run actions."
+            },
+            "files": {
+                "title": "The session's files",
+                "body": "Open a file to edit it, preview it or see who wrote each line."
+            }
+        },
+        "borrow": "From the task beside",
+        "sendMessage": "Send a message",
+        "hideAutomated": "Hide automated",
+        "machineFilter": "Machine",
+        "anyMachine": "Any machine",
+        "myComputers": "My computers",
+        "showAgents": "Show agents",
+        "cardShows": "What a card shows",
+        "cardPart": {
+            "agent": "Agent",
+            "branch": "Branch",
+            "pull": "Pull request",
+            "activity": "Activity"
+        },
+        "note": {
+            "menu": "Note",
+            "hint": "Something to remember",
+            "save": "Save"
+        },
+        "popOut": "Open in a new window",
+        "popped": "What was here is closed. You can close the window."
+    },
+    "planUsage": {
+        "title": "Plan usage",
+        "intro": "What is left on your own AI accounts.",
+        "note": "Your own accounts",
+        "details": "Usage details and history",
+        "manage": "Manage accounts",
+        "connect": "Connect an account",
+        "empty": "Connect an account to see what is left on it.",
+        "refresh": "Refresh",
+        "options": "Display options",
+        "showUsed": "Show what is used",
+        "showLeft": "Show what is left",
+        "history": "Last two weeks",
+        "used": "{percent}% used",
+        "left": "{percent}% left",
+        "resetsIn": "Resets in {time}",
+        "balance": "Balance",
+        "balanceParts": "{toppedUp} topped up, {granted} granted",
+        "unlimited": "Unlimited",
+        "credits": "{count, plural, one {# credit} other {# credits}}",
+        "extra": "Extra usage",
+        "spentOf": "{spent} of {limit}",
+        "useHere": "Use in this session",
+        "inSession": "In this session",
+        "switchFailed": "The account could not be changed.",
+        "duration": {
+            "days": "{days} d {hours} h",
+            "hours": "{hours} h {minutes} m",
+            "minutes": "{minutes} m"
+        },
+        "window": {
+            "session": "5-hour limit",
+            "weekly": "Weekly limit",
+            "monthly": "Monthly limit",
+            "modelWeekly": "Weekly - {model}"
+        },
+        "short": {
+            "session": "5h",
+            "weekly": "wk",
+            "monthly": "mo"
+        },
+        "allowance": {
+            "premium": "premium requests",
+            "chat": "chat",
+            "completions": "completions"
+        },
+        "status": {
+            "signedOut": "Sign in to this account again to see its usage.",
+            "noAccess": "This account does not share its usage.",
+            "claudeWaits": "Figures appear after Claude answers on this account.",
+            "failed": "Usage could not be read. Try again.",
+            "stale": "Could not refresh. Showing the last figures.",
+            "pending": "Reading usage",
+            "nothing": "No limits reported for this account.",
+            "old": "Updated {time} ago",
+            "staleMark": "Figures are old"
+        },
+        "promo": {
+            "line": "{times}x usage until {date}",
+            "paidPlans": "{times}x usage until {date} on Pro, Max and Team",
+            "ends": "Ends {at}"
+        },
+        "reset": {
+            "available": "{count, plural, one {# reset available} other {# resets available}}",
+            "expiresIn": "next expires in {time}",
+            "expiresAt": "Expires {at}",
+            "use": "Use reset",
+            "title": "Use a limit reset?",
+            "intro": "{count, plural, one {Your last reset clears your limits now. This cannot be undone.} other {One of your # resets clears your limits now. This cannot be undone.}}",
+            "cancel": "Cancel",
+            "close": "Close",
+            "done": "Your limits were reset.",
+            "nothing": "There was nothing to reset. No reset was used.",
+            "none": "You have no resets left.",
+            "failed": "That did not work. Trying again will not use a second reset."
+        },
+        "barUsed": "Used",
+        "barLeft": "Left"
+    },
+    "menu": {
+        "title": "Add to the message",
+        "attached": "Attached to this message",
+        "remove": "Remove {name}",
+        "cancel": "Cancel",
+        "add": "Add",
+        "more": "Show more",
+        "failed": "Couldn't load this.",
+        "retry": "Try again",
+        "filesUnavailable": "Files show while the session is running.",
+        "manage": "Connectors",
+        "nothing": "Nothing matches.",
+        "typeMore": "Type to search.",
+        "noTools": "This server has no tools you can use.",
+        "noServers": "No servers connected yet.",
+        "search": "Search connectors",
+        "checkFailed": "Couldn't check what you attached. Try again.",
+        "queueBusy": "Wait for the answer to finish to send what you attached.",
+        "groups": {
+            "skills": "Skills",
+            "agentCommands": "Agent commands",
+            "servers": "Connected servers",
+            "tools": "MCP tools",
+            "prompts": "Server prompts",
+            "files": "Files",
+            "chats": "Conversations",
+            "projects": "Projects",
+            "agents": "Agents",
+            "resources": "Server resources",
+            "people": "People",
+            "recent": "Recent",
+            "group": "In this chat",
+            "knowledge": "Knowledge",
+            "computer": "Computer"
+        },
+        "kinds": {
+            "drive": "File",
+            "session-file": "File",
+            "repo-file": "File",
+            "thread": "Chat",
+            "session": "Code",
+            "project": "Project",
+            "computer": "Computer",
+            "agent": "Agent",
+            "person": "Person",
+            "resource": "Resource",
+            "prompt": "Prompt",
+            "tool": "MCP tool",
+            "knowledge": "Knowledge"
+        },
+        "server": {
+            "use": "Use in this conversation",
+            "on": "Turned on",
+            "off": "Off here",
+            "offHint": "Off in this conversation. Turn it on to use its tools.",
+            "offEverywhere": "Off in Connectors",
+            "signIn": "Needs sign in",
+            "error": "Not answering",
+            "tools": "{count, plural, one {# tool} other {# tools}}",
+            "chatOnly": "Used in Chat, not by a session's agent"
+        },
+        "problem": {
+            "unreachable": "{name} did not answer.",
+            "sign_in": "{name} needs you to sign in again.",
+            "failed": "{name} could not be read."
+        },
+        "refused": {
+            "gone": "{name} is no longer available to you. Remove it and send again.",
+            "connector_off": "The connector behind {name} is off. Turn it on in Connectors.",
+            "connector_sign_in": "Sign in to the connector behind {name} again.",
+            "connector_unreachable": "The server behind {name} did not answer. Try again.",
+            "not_text": "{name} can't be read as text. Attach it as a file instead.",
+            "args": "{name} is missing a required value. Remove it and add it again.",
+            "failed": "{name} could not be read. Try again.",
+            "tool_in_code": "{name} is a Chat tool; a session's agent can't use it.",
+            "agent_in_code": "{name} runs in Code. Start a task with that agent."
+        }
+    },
+    "media": {
+        "openProviders": "Open AI providers",
+        "library": "Images and videos",
+        "all": "All",
+        "images": "Images",
+        "videos": "Videos",
+        "image": "Image",
+        "video": "Video",
+        "create": "Create",
+        "working": "Working...",
+        "makeImage": "Create an image",
+        "makeVideo": "Create a video",
+        "stopMaking": "Write a normal message",
+        "makingImage": "Creating the image...",
+        "makingVideo": "Creating the video...",
+        "leave": "You can leave this page. It will be here when it is ready.",
+        "cancel": "Cancel",
+        "cancelled": "Canceled. The provider may still charge for it.",
+        "editNamed": "Edit {name}",
+        "edit": "Edit",
+        "copy": "Copy image",
+        "copied": "Image copied",
+        "copyFailed": "The image could not be copied. Download it instead.",
+        "download": "Download",
+        "delete": "Delete",
+        "open": "Open image",
+        "close": "Close",
+        "deleteHint": "All its versions are deleted too, and chats that show it lose it.",
+        "versions": "{count} versions",
+        "versionOf": "{at} of {count}",
+        "previous": "Previous version",
+        "next": "Next version",
+        "original": "Original",
+        "editorTitle": "Edit image",
+        "canvas": "Mark the area to change",
+        "tools": {
+            "brush": "Brush",
+            "box": "Box",
+            "erase": "Eraser",
+            "pin": "Pin"
+        },
+        "size": "Brush size",
+        "undo": "Undo",
+        "clear": "Clear marks",
+        "pinText": "What should change here?",
+        "pinLabel": "Comment for pin {number}",
+        "removePin": "Remove pin {number}",
+        "change": "Describe the change",
+        "apply": "Apply",
+        "animate": "Make a video",
+        "videoStarted": "The video is being made. Find it in Images and videos.",
+        "masked": "Changes aim at the marked area. The rest may shift slightly.",
+        "guided": "This model takes your marks as a guide.",
+        "describeImage": "Describe the image you want",
+        "describeVideo": "Describe the video you want",
+        "defaults": "Default models",
+        "imageModel": "Image model",
+        "editModel": "Editing model",
+        "videoModel": "Video model",
+        "noModel": "No model",
+        "perImage": "About {price} per image",
+        "perSecond": "About {price} per second",
+        "shape": "Shape",
+        "auto": "Auto",
+        "length": "Length",
+        "seconds": "{count} s",
+        "empty": "Nothing made yet",
+        "emptyHint": "Describe an image or a video above.",
+        "more": "Show more",
+        "retry": "Try again",
+        "errors": {
+            "no_model": "You have no model for this yet. Add an OpenAI, Google, xAI or fal key in Polar's settings.",
+            "limit": "You reached the usage limit set for the shared key.",
+            "rate": "That is a lot at once. Try again in a few minutes.",
+            "busy_jobs": "Wait for one of those in progress to finish.",
+            "rule": "One of your AI rules stopped this. Change the description and try again.",
+            "not_found": "This was deleted.",
+            "invalid": "Those marks could not be read. Clear them and try again.",
+            "too_large": "The file is too large.",
+            "rejected": "The model would not make this. Try describing it another way.",
+            "key": "The provider refused the key. Check it in Polar's settings.",
+            "busy": "The provider is busy or out of credit. Try again later.",
+            "failed": "It could not be made. Try again.",
+            "timeout": "It took too long and was stopped. Try again.",
+            "interrupted": "Polaris restarted before it was ready. Ask for it again.",
+            "storage": "It was made but could not be saved. Check that your storage is connected."
+        }
+    },
+    "rules": {
+        "nav": "Rules",
+        "title": "AI rules",
+        "intro": "Decide what may reach a model and what may come back. No model can talk its way past them.",
+        "scopes": {
+            "user": "Mine",
+            "instance": "Everyone",
+            "label": "Whose rules",
+            "above": "Rules set for everyone or your organization also apply to you, and yours cannot loosen them."
+        },
+        "tabs": {
+            "rules": "Rules",
+            "log": "Log",
+            "checks": "External checks"
+        },
+        "new": "New rule",
+        "startFrom": "Start from",
+        "empty": {
+            "title": "No rules yet",
+            "body": "Start from a ready-made rule. It only watches until you switch it on."
+        },
+        "unreadable": {
+            "badge": "Can't be read",
+            "stopping": "Polar is stopped for everyone this rule covers. Delete it or write it again.",
+            "off": "It is switched off, so it stops nobody. Delete it or write it again."
+        },
+        "loadFailed": "The rules could not be loaded.",
+        "retry": "Try again",
+        "errors": {
+            "refused": "You cannot change these rules.",
+            "invalid": "Something in the rule is not right.",
+            "stale": "Somebody changed this rule. Close it and open it again.",
+            "full": "This list is full.",
+            "failed": "That did not work. Try again."
+        },
+        "row": {
+            "move": "Move {name}",
+            "edit": "Edit {name}",
+            "delete": "Delete {name}",
+            "history": "History of {name}",
+            "mode": "State of {name}",
+            "matches": "{count} matches in 7 days"
+        },
+        "modes": {
+            "on": "On",
+            "monitor": "Watch only",
+            "off": "Off"
+        },
+        "actions": {
+            "block": "Block",
+            "redact": "Hide the data",
+            "ask": "Ask me first",
+            "route": "Use another model",
+            "log": "Only record",
+            "allow": "Allow"
+        },
+        "phases": {
+            "prompt": "Messages sent",
+            "answer": "Answers",
+            "tool_call": "Tool calls",
+            "tool_result": "Tool results",
+            "file": "Attached files"
+        },
+        "detectors": {
+            "card": "Card numbers",
+            "iban": "Bank accounts (IBAN)",
+            "es_id": "Spanish DNI and NIE",
+            "email": "Email addresses",
+            "phone": "Phone numbers",
+            "private_key": "Private keys",
+            "api_token": "API keys and tokens"
+        },
+        "editor": {
+            "newTitle": "New rule",
+            "editTitle": "Edit rule",
+            "description": "What to look for, and what to do when it shows up.",
+            "name": "Name",
+            "simple": "Simple",
+            "advanced": "Advanced",
+            "level": "Editor",
+            "lookFor": "Look for",
+            "words": "Words or phrases",
+            "wordsHint": "Press Enter after each one",
+            "then": "Then",
+            "message": "Message for the person",
+            "messageHint": "Shown when the rule stops or asks",
+            "restore": "Show the real values in the answer",
+            "state": "State",
+            "where": "Applies to",
+            "who": "Who",
+            "everyone": "Everyone, unless you name someone",
+            "teams": "Teams",
+            "users": "People",
+            "apiKeys": "API keys",
+            "agents": "Agents",
+            "providers": "Providers",
+            "models": "Models",
+            "any": "Any",
+            "add": "Add",
+            "search": "Search",
+            "noResults": "Nothing found",
+            "remove": "Remove {name}",
+            "conditions": "Conditions",
+            "noConditions": "No conditions: every call it covers.",
+            "match": "Match",
+            "all": "All",
+            "anyOf": "Any",
+            "none": "None",
+            "addCondition": "Add condition",
+            "addGroup": "Add group",
+            "removeCondition": "Remove condition",
+            "routeTo": "Send to",
+            "save": "Save",
+            "saving": "Saving...",
+            "cancel": "Cancel",
+            "required": "Required"
+        },
+        "conditions": {
+            "contains": "Contains",
+            "regex": "Pattern (regex)",
+            "detector": "Kind of data",
+            "tool": "Tool name",
+            "target": "Address or path",
+            "size": "Longer than",
+            "cost": "Costs more than (USD)",
+            "time": "Time of day",
+            "type": "Kind of condition",
+            "hosts": "Hosts, such as *.example.com",
+            "paths": "Paths, such as /etc/",
+            "toolHint": "Tool names; * matches anything",
+            "from": "From",
+            "to": "To",
+            "zone": "Time zone",
+            "characters": "characters"
+        },
+        "problems": {
+            "redactNeedsContent": "To hide data, say what to look for.",
+            "askNotForAnswers": "Asking does not work on answers.",
+            "routeNeedsModel": "Choose the model to use.",
+            "routeOnlyBefore": "Another model only applies before the call.",
+            "targetEmpty": "Add a host or a path.",
+            "badPattern": "That pattern cannot be used. Lookarounds and backreferences are not supported.",
+            "name": "Give the rule a name.",
+            "phases": "Choose where it applies.",
+            "other": "Finish the empty fields."
+        },
+        "delete": {
+            "title": "Delete rule",
+            "kind": "rule",
+            "note": "You can bring it back from the list of deleted rules."
+        },
+        "deleted": {
+            "title": "Deleted rules",
+            "restore": "Restore"
+        },
+        "history": {
+            "title": "History of {name}",
+            "description": "Every change, and a way back to each.",
+            "create": "Created",
+            "update": "Changed",
+            "delete": "Deleted",
+            "restore": "Restored",
+            "use": "Use this version",
+            "current": "Current",
+            "someone": "Somebody who left"
+        },
+        "try": {
+            "title": "Try it",
+            "intro": "Paste text to see which rule would act. Nothing is sent to any model.",
+            "placeholder": "Paste a message, an answer or a tool call",
+            "phase": "Test as",
+            "tool": "Tool name",
+            "run": "Test",
+            "running": "Testing...",
+            "draft": "Test this rule",
+            "sent": "What would be sent",
+            "none": "No rule matches.",
+            "outcome": {
+                "block": "It would be blocked",
+                "ask": "You would be asked first",
+                "route": "It would go to another model",
+                "redact": "Data would be hidden",
+                "none": "It would go through"
+            }
+        },
+        "surfaces": {
+            "api": "API",
+            "browser": "Browser",
+            "chat": "Chat",
+            "code": "Code",
+            "embeddings": "Embeddings",
+            "helper": "Background task",
+            "image": "Images",
+            "phone-app": "Phone app",
+            "session": "Code session",
+            "terminal": "Terminal",
+            "translate": "Translate",
+            "voice": "Voice",
+            "widget": "Widget"
+        },
+        "log": {
+            "empty": "Nothing has matched yet.",
+            "allRules": "All rules",
+            "allActions": "All actions",
+            "rule": "Rule",
+            "action": "Action",
+            "watched": "Watched",
+            "more": "Load more",
+            "retention": "Keep for (days)",
+            "save": "Save",
+            "saved": "Saved"
+        },
+        "presets": {
+            "card": "Card numbers",
+            "secrets": "Keys and tokens",
+            "personal": "Personal data",
+            "commands": "Dangerous commands",
+            "commandsMessage": "This command can destroy data. Run it only if you are sure."
+        },
+        "notice": {
+            "blocked": "A rule blocked this: {name}",
+            "ask": "A rule asks you to confirm: {name}",
+            "unavailable": "The rules could not be read, so nothing was sent.",
+            "send": "Send anyway",
+            "live": "Live voice is off while AI rules apply to you.",
+            "checkDown": "{name} did not answer, so nothing went on."
+        },
+        "checks": {
+            "intro": "Your company's own service approves each message, tool call or answer before it goes on.",
+            "scope": "Code sessions that sign in straight to an AI plan do not pass through here.",
+            "new": "New check",
+            "newTitle": "New external check",
+            "editTitle": "Edit external check",
+            "description": "Polaris sends a signed request to the address and waits for it to allow or deny.",
+            "empty": {
+                "title": "No external checks",
+                "body": "Connect a data protection or security service of yours."
+            },
+            "address": "Address",
+            "addressKept": "Leave empty to keep {host}",
+            "addressHint": "An https address that answers allow or deny",
+            "headers": "Headers",
+            "headersHint": "For a key your service asks for",
+            "headersKept": "Stored: {names}. Adding one replaces them all.",
+            "headerName": "Header name",
+            "headerValue": "Value",
+            "addHeader": "Add header",
+            "removeHeader": "Remove header {number}",
+            "phases": "Ask before",
+            "phase": {
+                "prompt": "Sending a message",
+                "tool_call": "Running a tool",
+                "answer": "Showing an answer"
+            },
+            "answerHint": "Answers then appear all at once, when they are complete.",
+            "timeout": "Wait up to",
+            "seconds": "{count} s",
+            "onFailure": "If it does not answer",
+            "failure": {
+                "block": "Stop the message",
+                "allow": "Let it through"
+            },
+            "person": "Say who is asking",
+            "personHint": "Sends their name, email and teams",
+            "everyone": "Everyone, unless you name a team",
+            "save": "Save",
+            "cancel": "Cancel",
+            "secret": {
+                "title": "Signing secret",
+                "body": "Your service uses it to confirm a request comes from Polaris. It is shown only now.",
+                "copy": "Copy",
+                "copied": "Copied",
+                "done": "Done",
+                "rotate": "New signing secret",
+                "confirmTitle": "Replace the signing secret?",
+                "confirmBody": "The current one stops working at once. Until your service has the new one, it will refuse Polaris."
+            },
+            "test": {
+                "run": "Test",
+                "allowed": "It answered allow in {ms} ms",
+                "denied": "It answered deny in {ms} ms",
+                "failed": "Not working: {reason}"
+            },
+            "failures": {
+                "refused": "that address cannot be reached from here",
+                "timeout": "no answer in time",
+                "network": "the connection failed",
+                "http": "it answered with code {status}",
+                "unreadable": "the answer is not an allow or a deny",
+                "too_large": "the message was too large to send",
+                "paused": "it stopped answering"
+            },
+            "problems": {
+                "name": "Give it a name",
+                "address": "Use an https address",
+                "phases": "Choose at least one",
+                "headers": "One of the headers is not valid",
+                "teams": "Those teams no longer exist"
+            },
+            "row": {
+                "menu": "Options for {name}",
+                "mode": "State of {name}",
+                "edit": "Edit",
+                "delete": "Delete"
+            },
+            "delete": {
+                "title": "Delete {name}?",
+                "body": "Messages stop being checked by it at once.",
+                "kind": "check"
+            },
+            "log": {
+                "title": "Recent refusals and failures",
+                "empty": "Nothing refused yet.",
+                "denied": "Denied",
+                "failed": "No answer",
+                "reference": "Reference {id}"
+            }
+        }
+    },
+    "alwaysOn": {
+        "offer": {
+            "review": "Review and create",
+            "open": "Open agent"
+        },
+        "steps": {
+            "noted": "Memory updated",
+            "notedNamed": "Memory updated: {name}",
+            "forgot": "Memory removed",
+            "forgotNamed": "Memory removed: {name}"
+        },
+        "filter": {
+            "label": "Show",
+            "all": "All",
+            "unread": "New",
+            "done": "Done",
+            "failed": "Failed",
+            "skipped": "Skipped",
+            "none": "Nothing here with this filter."
+        },
+        "title": "Agents",
+        "none": "Make an agent that works while you are away",
+        "loadFailed": "Could not load. Try again",
+        "retry": "Try again",
+        "gone": "This agent is not available",
+        "unread": "New results",
+        "openChat": "Open the latest chat with {agent}",
+        "cancel": "Cancel",
+        "save": "Save",
+        "state": {
+            "working": "Working",
+            "waiting": "Waiting for you",
+            "paused": "Paused",
+            "off": "Turned off",
+            "idle": "Ready"
+        },
+        "new": {
+            "title": "New agent",
+            "hint": "Start empty or from an example, then choose when it works.",
+            "existing": "Or switch on one you have",
+            "create": "Create"
+        },
+        "fields": {
+            "name": "Name",
+            "description": "What it is for",
+            "instructions": "Instructions",
+            "avatar": "Icon"
+        },
+        "avatars": {
+            "bot": "Robot",
+            "sales": "Chart",
+            "support": "Headset",
+            "research": "Book",
+            "code": "Code",
+            "inbox": "Inbox",
+            "star": "Gold star",
+            "bolt": "Lightning"
+        },
+        "starts": {
+            "sales": {
+                "name": "Sales",
+                "description": "Follows up on leads",
+                "instructions": "Look after our leads and customers. Check what is new, draft follow-ups, keep records up to date and tell me who needs a call."
+            },
+            "support": {
+                "name": "Support",
+                "description": "Answers and sorts requests",
+                "instructions": "Go through new support requests. Sort them by urgency, draft replies, open tasks for bugs and tell me what only I can decide."
+            },
+            "research": {
+                "name": "Research",
+                "description": "Digs into a topic",
+                "instructions": "Research the topics I give you. Cite your sources, keep notes on what you already covered and report only what changed."
+            },
+            "code": {
+                "name": "Code maintenance",
+                "description": "Keeps a project healthy",
+                "instructions": "Keep the project healthy. Fix failing checks, update dependencies with care and propose small improvements."
+            },
+            "inbox": {
+                "name": "Inbox",
+                "description": "Sorts your mail",
+                "instructions": "Go through new mail. Summarize what matters, draft replies for my review and turn requests into tasks. Never send anything without asking."
+            }
+        },
+        "errors": {
+            "invalid": "Check the fields and try again.",
+            "duplicate": "You already have an agent with that name.",
+            "limit": "You reached the limit.",
+            "forbidden": "Only the owner can do that.",
+            "not_found": "That is no longer available.",
+            "repo": "Choose one of your repositories.",
+            "event": "One of those events is not available to you.",
+            "schedule": "That schedule is not valid.",
+            "paused": "Resume the agent first.",
+            "full": "Its queue or memory is full.",
+            "secret": "Passwords and keys are not kept in memory.",
+            "offline": "No connection. Try again.",
+            "gone": "That was already answered.",
+            "failed": "That did not work. Try again.",
+            "task": "You cannot change that task, or the agent's owner cannot see it.",
+            "engine": "That agent works in a repository. Use Give to agent on the task.",
+            "given": "It is already working on that task."
+        },
+        "runNow": "Run now",
+        "resume": "Resume",
+        "pause": "Pause",
+        "more": "More actions",
+        "reset": "Reset",
+        "delete": "Delete",
+        "deleteTitle": "Delete {agent}?",
+        "deleteBody": "Its memory, history and triggers are deleted. This cannot be undone.",
+        "resetTitle": "Reset {agent}?",
+        "resetBody": "Your memory, history and chats with it are deleted. Its settings stay.",
+        "stoppedEdited": "Someone else changed its instructions. Review them, then resume.",
+        "limitedSpend": "It spent today's limit. It starts again",
+        "limitedRuns": "It used today's runs. It starts again",
+        "stoppedFailures": "It stopped after three failures in a row. Check the history, then resume.",
+        "chats": {
+            "new": "New chat",
+            "home": "Home",
+            "none": "No chats with this agent yet."
+        },
+        "import": {
+            "open": "Import",
+            "title": "Import notes",
+            "hint": "One note per heading. A note with the same name is replaced.",
+            "large": "Choose a file under 256 KB.",
+            "empty": "That file has no text to keep.",
+            "left": "{count, plural, one {# note was not saved.} other {# notes were not saved.}}",
+            "save": "{count, plural, one {Save # note} other {Save # notes}}"
+        },
+        "tabs": {
+            "chats": "Chats",
+            "activity": "Activity",
+            "memory": "Memory",
+            "settings": "Settings"
+        },
+        "message": "Ask {agent}...",
+        "send": "Send",
+        "approvals": "Waiting for you",
+        "approve": "Approve",
+        "deny": "Deny",
+        "now": "Doing now",
+        "history": "History",
+        "noHistory": "No runs yet.",
+        "next": "Next run",
+        "trigger": {
+            "schedule": "Schedule",
+            "message": "Message",
+            "event": "Event",
+            "webhook": "Webhook",
+            "check": "Check back",
+            "manual": "Run now",
+            "task": "Task",
+            "look": "Look around"
+        },
+        "run": {
+            "queued": "Waiting to start",
+            "running": "Working",
+            "done": "Done",
+            "failed": "Failed",
+            "skipped": "Skipped"
+        },
+        "failures": {
+            "no_access": "No access to Polar.",
+            "no_code": "No access to Code.",
+            "no_model": "No model is available. Add a provider in Polar settings.",
+            "limit": "The usage limit was reached.",
+            "no_repo": "The repository is not available.",
+            "interrupted": "It was interrupted by a restart.",
+            "session": "The code session failed.",
+            "timeout": "It took too long.",
+            "failed": "It could not finish.",
+            "unfinished": "It stopped before finishing. Open the session to see why."
+        },
+        "memoryHint": "What it remembers from its work for you.",
+        "noNotes": "Nothing yet.",
+        "addNote": "Add note",
+        "note": "Note",
+        "editNote": "Edit {name}",
+        "forgetNote": "Forget {name}",
+        "alwaysOn": "Always on",
+        "alwaysOnHint": "Works by itself when a trigger fires.",
+        "sections": {
+            "triggers": "When it works",
+            "work": "How it works",
+            "permissions": "Permissions",
+            "limits": "Limits",
+            "sharing": "Sharing"
+        },
+        "schedule": "On a schedule",
+        "until": "Until (optional)",
+        "task": "What to do on each run",
+        "taskHint": "Leave empty to follow its instructions",
+        "events": "When something happens",
+        "noEvents": "No app events available yet.",
+        "webhook": "From a webhook",
+        "webhookHint": "Another system can wake it.",
+        "showSecret": "Show signing secret",
+        "engine": "Works with",
+        "repo": "Repository",
+        "noRepo": "No repository",
+        "codeMode": "While coding",
+        "delivery": "When it finishes",
+        "web": "Use the web",
+        "codeModes": {
+            "ask": "Ask before acting",
+            "edits": "Edit files without asking",
+            "auto": "Decide what is safe",
+            "full": "Never ask"
+        },
+        "deliveries": {
+            "pr": "Open a pull request",
+            "merge": "Open and merge it"
+        },
+        "permissionsHint": "Allowed runs by itself, Ask waits for you, Denied never runs.",
+        "interval": "Minutes between runs",
+        "runsPerDay": "Runs each day",
+        "spend": "Spend per day (USD)",
+        "parallel": "Allow runs at the same time",
+        "shareHint": "They use their own accounts and data, never yours.",
+        "sharePick": "Add a person, team or role",
+        "level": "Access for {name}",
+        "unshare": "Remove {name}",
+        "levels": {
+            "chat": "Can chat",
+            "edit": "Can edit"
+        },
+        "principal": {
+            "user": "Person",
+            "team": "Team",
+            "role": "Role"
+        },
+        "notices": {
+            "waitingTitle": "{agent} needs your approval",
+            "waitingBody": "{detail}",
+            "doneTitle": "{agent} finished a run",
+            "doneBody": "Open it to see what it did.",
+            "failedTitle": "{agent} could not finish a run",
+            "failedBody": "Open its history to see why.",
+            "limitedTitle": "{agent} reached its daily limit",
+            "limitedBody": "It starts again on its own. Its page says when.",
+            "stoppedTitle": "{agent} stopped itself",
+            "stoppedBody": "It failed three times in a row."
+        },
+        "signIn": "Sign in with your vault",
+        "signInHint": "Your browser asks before it does.",
+        "give": {
+            "open": "Give a task",
+            "title": "Give to a Polar agent",
+            "polar": "Polar agent",
+            "hint": "It works as you and answers on the task.",
+            "confirm": "Give task",
+            "openTask": "Open task",
+            "task": "Choose a task",
+            "taskSearch": "Search tasks",
+            "taskNone": "No open task you can change.",
+            "agent": "Choose an agent",
+            "agentSearch": "Search agents",
+            "agentNone": "No Polar agent yet. Create one in Polar."
+        },
+        "taskNotes": {
+            "failed": "I could not finish this task. Open the agent to see what happened.",
+            "waiting": "Some changes are waiting for your approval on the agent's page."
+        },
+        "accept": "Accept",
+        "dismiss": "Dismiss",
+        "lookAround": "Look around daily",
+        "lookAroundHint": "Proposes things to do. Nothing happens until you accept."
+    },
+    "machine": {
+        "caches": {
+            "open": "Downloaded packages",
+            "none": "No downloaded packages take up space.",
+            "hint": "Each tool downloads them again when it needs them.",
+            "clear": "Free {size}",
+            "clearing": "Freeing...",
+            "cleared": "{size} freed"
+        },
+        "processes": {
+            "open": "Processes",
+            "refresh": "Refresh",
+            "none": "No processes to show.",
+            "oom": "Ended for lack of memory: {count}",
+            "most": "The {count} using the most memory.",
+            "stop": "Stop {command}",
+            "runs": "Commands run by programs",
+            "exit": "Exit {code}",
+            "noExit": "No exit yet",
+            "stopTitle": "Stop process",
+            "stopQuestion": "Stop this process?",
+            "stopHint": "Anything it has not saved is lost.",
+            "confirm": "Stop process",
+            "stopping": "Stopping",
+            "kind": "process"
+        },
+        "title": "Machine",
+        "loading": "Loading the machine",
+        "state": {
+            "running": "Running",
+            "paused": "Paused",
+            "stopped": "Stopped",
+            "gone": "Removed"
+        },
+        "none": "This session has no machine right now.",
+        "onComputer": "Runs on your computer, which Polaris does not manage.",
+        "onServer": "Runs directly on {server}, which Polaris does not manage.",
+        "cpu": "CPU",
+        "cpuLimit": "Up to {cores} cores",
+        "cpuUse": "{percent}% of {cores} cores",
+        "memory": "Memory",
+        "memoryLimit": "Up to {limit} GB",
+        "memoryUse": "{used} of {limit} GB",
+        "server": "Server",
+        "thisServer": "This server",
+        "builtFrom": "Built from",
+        "standard": "Standard setup",
+        "disk": "Disk",
+        "runningFor": "Running for",
+        "duration": "{hours} h {minutes} min",
+        "ports": "Ports",
+        "noPorts": "None open",
+        "pause": "Pause",
+        "resume": "Resume",
+        "pausedHint": "Everything is kept. It resumes when you use it.",
+        "size": {
+            "label": "Size",
+            "default": "Default size",
+            "small": "Small: {cores} CPU, {memory} GB",
+            "medium": "Medium: {cores} CPU, {memory} GB",
+            "large": "Large: {cores} CPU, {memory} GB",
+            "custom": "Custom",
+            "cores": "CPU cores",
+            "memory": "Memory (GB)",
+            "over": "The most allowed is {cores} CPU and {memory} GB.",
+            "apply": "Change size",
+            "applied": "Size changed"
+        },
+        "errors": {
+            "processRefused": "The machine did not let that process be stopped.",
+            "invalid": "That request is not valid.",
+            "notYours": "Only whoever started the session can do that.",
+            "unreadable": "The machine could not be read. Trying again.",
+            "failed": "That did not work. Try again.",
+            "running": "The agent is working. Pause it once it finishes.",
+            "finishing": "It is finishing a task on its own.",
+            "queued": "A message is waiting to be sent.",
+            "background": "A command is still running in the background.",
+            "terminal": "Somebody has its terminal open.",
+            "unsupported": "Update Polaris from Settings to do this.",
+            "gone": "This session has no machine right now.",
+            "full": "You have as many saved machines as allowed. Delete one first.",
+            "duplicate": "You already have one with that name.",
+            "noSaved": "That saved machine is not there anymore.",
+            "elsewhere": "It was saved on another server.",
+            "noRepo": "Only a session on a repository can be copied.",
+            "shareOff": "Sharing previews is turned off.",
+            "sharePort": "Nothing is listening on that port.",
+            "shareFull": "This session has as many links as allowed. Stop one first.",
+            "noShare": "That link is not there anymore."
+        },
+        "banner": "This machine is paused. Everything is kept.",
+        "environment": {
+            "title": "Machine for {name}",
+            "hint": "Used by sessions that run in this environment. A session can choose its own.",
+            "idle": "Pause after minutes unused (0 never)",
+            "hours": "End after hours running (0 never)",
+            "cancel": "Cancel",
+            "save": "Save"
+        },
+        "saved": {
+            "open": "Save",
+            "title": "Saved machines",
+            "hint": "Keeps what was installed. Repository files and the agent's home are not included; keys written into other files are kept.",
+            "name": "Name",
+            "save": "Save this one",
+            "saving": "Saving the machine",
+            "savingNow": "Saving...",
+            "empty": "Nothing saved yet.",
+            "use": "New session",
+            "starting": "Starting...",
+            "restore": "Restore here",
+            "restoring": "Restoring...",
+            "restoreTitle": "Restore machine",
+            "restoreQuestion": "Put this session back to it?",
+            "restoreHint": "The machine restarts from the saved one. Repository files stay; anything else installed since is lost.",
+            "delete": "Delete",
+            "deleteHint": "Sessions already running on it keep working.",
+            "kind": "saved machine"
+        },
+        "copies": {
+            "open": "Copy",
+            "title": "Copy this session",
+            "hint": "Each copy gets this machine, the conversation and a branch of its own. Uncommitted file changes are not copied.",
+            "count": "How many",
+            "many": "{count, plural, one {# copy} other {# copies}}",
+            "make": "Make copies",
+            "started": "Copies appear in Sessions as they start",
+            "failed": "The copies could not be made: this machine could not be saved.",
+            "one": "A copy could not be started: {reason}"
+        },
+        "console": {
+            "open": "Console",
+            "title": "Machine console",
+            "hint": "What the machine printed while starting and running its setup script.",
+            "empty": "Nothing printed yet."
+        },
+        "share": {
+            "open": "Share a port",
+            "title": "Share a port",
+            "hint": "Anyone with the link can use that port while the session runs. Nothing else in Polaris.",
+            "choosePort": "Port",
+            "port": "Port {port}",
+            "duration": "How long",
+            "hours": {
+                "h1": "1 hour",
+                "h24": "1 day",
+                "h168": "7 days",
+                "h0": "Until I stop it"
+            },
+            "password": "Password",
+            "passwordOptional": "Password (optional)",
+            "short": "At least {count} characters.",
+            "make": "Create link",
+            "link": "Link",
+            "once": "Copy it now: it is not shown again.",
+            "until": "Until {date}",
+            "untilStopped": "Until stopped",
+            "stop": "Stop",
+            "visitor": {
+                "title": "Shared preview",
+                "open": "Open",
+                "wrong": "That is not the password.",
+                "tooMany": "Too many tries. Wait a few minutes.",
+                "unavailable": "This link is not available.",
+                "paused": "This preview is paused for now.",
+                "down": "Nothing is answering right now. Try again."
+            }
+        },
+        "pick": {
+            "label": "Starting machine",
+            "standard": "Standard setup"
+        }
+    },
+    "localEngine": {
+        "title": "llama.cpp engine",
+        "inUse": "Build {build} in use",
+        "newer": "{build} available",
+        "latest": "Up to date",
+        "update": "Update now",
+        "check": "Check now",
+        "again": "Try again",
+        "unread": "The engine could not be read.",
+        "policy": {
+            "label": "How this server updates",
+            "auto": "Automatic",
+            "ask": "Ask me",
+            "pin": "Keep this one"
+        },
+        "hint": {
+            "auto": "Newer builds are used the next time a model loads. A build that fails is undone.",
+            "ask": "A newer build waits for you to press Update.",
+            "pin": "This server stays on this build."
+        },
+        "change": {
+            "updated": "Updated on {date}",
+            "rolled_back": "A newer build failed and was undone on {date}"
+        },
+        "measure": "Measure",
+        "measuring": "Measuring...",
+        "measured": "{speed} tokens/s, first token in {wait} s ({build})",
+        "unmeasured": "Not measured yet",
+        "failed": {
+            "step": "That could not be done. Try again.",
+            "check": "The list of releases could not be reached. Try again later.",
+            "measure": "The model did not answer the measurement. Check that it is loaded."
+        },
+        "access": {
+            "button": "Who can use it",
+            "title": "Who can use this model",
+            "default": "Server model users",
+            "defaultHint": "Whoever your roles let use server models.",
+            "everyone": "Everyone on Polar",
+            "everyoneHint": "Anyone who can use Polar.",
+            "chosen": "Chosen people and groups",
+            "chosenHint": "Only those you pick. Administrators always can.",
+            "search": "Search people and groups",
+            "nobody": "Nobody matches.",
+            "kind": {
+                "user": "Person",
+                "team": "Team",
+                "role": "Role"
+            },
+            "cancel": "Cancel",
+            "save": "Save",
+            "failed": "That could not be saved. Try again."
+        },
+        "serverWhy": {
+            "ollama": "Runs on Ollama, the default.",
+            "llamacpp": "Runs on llama.cpp, set in its settings."
+        },
+        "memory": "{size} in memory",
+        "ollama": {
+            "inUse": "Version {version}",
+            "undone": "The newer version did not work here and was undone.",
+            "updates": "How Ollama updates",
+            "restarts": "Updating restarts the model server. By itself only while no model is loaded."
+        }
+    },
+    "compareMore": {
+        "blind": "Hide model names until I pick",
+        "anonymous": "Model {letter}",
+        "instructions": "Instructions for this model",
+        "instructionsHint": "Extra instructions only this model gets",
+        "followUp": "Ask all of them a follow-up",
+        "send": "Send to all",
+        "wait": "Wait for every answer to finish",
+        "best": "Best answer",
+        "picked": "Your pick",
+        "picks": "Your picks so far",
+        "won": "{wins} of {shown}",
+        "seconds": "{seconds} s",
+        "tokens": "{count} tokens",
+        "specs": "Compare specs",
+        "specsIntro": "What each model is published to do and cost.",
+        "context": "Context",
+        "price": "Price per million tokens",
+        "reasoning": "Reasoning",
+        "images": "Reads images",
+        "free": "Free",
+        "yes": "Yes",
+        "no": "No"
+    },
+    "access": {
+        "nav": "Access",
+        "title": "Access and limits",
+        "howItCombines": "Groups add up: a person gets everything any of their groups allows, never more than their organization allows.",
+        "adminsFree": "Without a rule, everything stays open. Administrators are never restricted by these rules.",
+        "scope": "Rules for",
+        "wholePolaris": "All of Polaris",
+        "everyone": "Everyone",
+        "kinds": {
+            "everyone": "Deployment",
+            "org": "Organization",
+            "team": "Team",
+            "role": "Role"
+        },
+        "groups": "Groups",
+        "noGroups": "Add teams or roles to your organization to give them their own rules.",
+        "edit": "Edit",
+        "noRule": "No rule",
+        "everything": "Everything allowed",
+        "summary": {
+            "providers": "{count, plural, one {# provider} other {# providers}}",
+            "features": "{count, plural, one {# feature} other {# features}}",
+            "agents": "{count, plural, one {# agent} other {# agents}}",
+            "effort": "thinking up to {level}"
+        },
+        "effort": {
+            "fast": "Fast",
+            "balanced": "Balanced",
+            "deep": "Deep",
+            "max": "Max"
+        },
+        "dialogHint": "What this group can use in Polar.",
+        "models": "Models",
+        "allModels": "Every model",
+        "onlyThese": "Only these",
+        "search": "Search providers and models",
+        "noProviders": "No provider is set up yet. Add one under AI providers.",
+        "allOf": "Every model from {name}",
+        "all": "All",
+        "chosen": "{count} chosen",
+        "searchMore": "Search to see more models.",
+        "modelId": "Model ID",
+        "add": "Add",
+        "ownEndpoint": "Models your company trained: add their endpoint under AI providers, then choose it here. A provider with chosen models allows only those, images and voice included.",
+        "featuresTitle": "Features",
+        "features": {
+            "chat": "Chat",
+            "code": "Code",
+            "voice": "Voice",
+            "media": "Images and video",
+            "agents": "Always-on agents",
+            "computer": "Computer control"
+        },
+        "agentsTitle": "Always-on agents",
+        "sharedAgents": "Those shared with them",
+        "noAgents": "No always-on agent to offer here yet.",
+        "advanced": "Advanced",
+        "maxEffort": "Most thinking",
+        "noCap": "No cap",
+        "removeRule": "Remove rule",
+        "cancel": "Cancel",
+        "save": "Save",
+        "remove": "Remove",
+        "limits": "Spending limits",
+        "addLimit": "Add limit",
+        "noLimits": "No limits yet.",
+        "limitNotes": "A team or role limit is per person. An organization limit is shared by everyone in it and cannot be passed. A person's own limit replaces their group's. Limits count company keys, not personal ones. Models with no known price do not move a money limit, so add a token limit too.",
+        "limitHint": "Checked before each call, counted after it. Periods follow UTC.",
+        "who": "Who",
+        "amount": "Amount",
+        "metric": "Measured in",
+        "metrics": {
+            "usd": "US dollars",
+            "tokens": "Tokens"
+        },
+        "period": "Every",
+        "periods": {
+            "day": "Day",
+            "week": "Week",
+            "month": "Month"
+        },
+        "provider": "Provider",
+        "allProviders": "Every provider",
+        "model": "Model",
+        "per": {
+            "day": "{amount} a day",
+            "week": "{amount} a week",
+            "month": "{amount} a month"
+        },
+        "eachPerson": "per person",
+        "used": "{amount} used",
+        "requests": "Asking for more",
+        "asks": {
+            "day": "{who} asks for more today (limit {amount})",
+            "week": "{who} asks for more this week (limit {amount})",
+            "month": "{who} asks for more this month (limit {amount})"
+        },
+        "extra": "Extra amount",
+        "approve": "Approve",
+        "decline": "Decline",
+        "retry": "Try again",
+        "errors": {
+            "refused": "You cannot change these rules.",
+            "invalid": "Check the values and try again.",
+            "failed": "That did not work."
+        },
+        "blockedSites": "Blocked sites",
+        "blockedSitesHint": "Polar never uses these in a browser, subdomains included. One per line."
+    },
+    "company": {
+        "modelNotAllowed": "Your organization does not allow that model. Another one you can use answered.",
+        "allModels": "All models",
+        "tokens": "{count} tokens",
+        "left": {
+            "day": "{amount} left today - {what}",
+            "week": "{amount} left this week - {what}",
+            "month": "{amount} left this month - {what}"
+        },
+        "reached": {
+            "day": "Daily limit reached - {what}",
+            "week": "Weekly limit reached - {what}",
+            "month": "Monthly limit reached - {what}"
+        },
+        "unpriced": "{count} tokens had no price and are not in this total.",
+        "askMore": "Request more",
+        "askAgain": "Could not send. Try again",
+        "asked": "Request sent. Whoever manages this limit was told.",
+        "notices": {
+            "askedTitle": "Someone asks for a higher Polar limit",
+            "askedBody": "{who} reached a limit and asks for more.",
+            "approvedTitle": "Your Polar limit was raised",
+            "approvedBody": "You can carry on.",
+            "declinedTitle": "Your request for more was declined",
+            "declinedBody": "Ask your administrator if you need it."
+        }
+    },
+    "knowledge": {
+        "title": "Knowledge",
+        "intro": "Documents, pages and data Polar searches and cites in its answers.",
+        "new": "New collection",
+        "newHint": "A named set of sources you can share and attach to agents.",
+        "find": "Search collections",
+        "empty": "No collections yet",
+        "emptyHint": "Make one to let Polar answer from your own material.",
+        "noMatch": "No collection has that name.",
+        "sources": "{count, plural, one {# source} other {# sources}}",
+        "by": "Shared by {name}",
+        "sharedWith": "{count, plural, one {Shared # time} other {Shared # times}}",
+        "onlyYou": "Only you",
+        "states": {
+            "empty": "Empty",
+            "waiting": "Waiting",
+            "reading": "Reading",
+            "ready": "Ready",
+            "failed": "Failed"
+        },
+        "name": "Name",
+        "about": "What it is about",
+        "cancel": "Cancel",
+        "create": "Create",
+        "retry": "Try again",
+        "kind": "collection",
+        "share": "Share it",
+        "delete": "Delete collection",
+        "addSource": "Add source",
+        "addButton": "Add",
+        "add": {
+            "upload": "Upload files",
+            "drive": "From Drive",
+            "text": "Text",
+            "note": "A note",
+            "web": "Web page",
+            "database": "A database"
+        },
+        "addHint": {
+            "drive": "Pick a file, or add a whole folder. Folders are checked again for changes. Everyone who can open the collection can read them.",
+            "text": "Type or paste what Polar should know.",
+            "note": "The note is checked again for changes.",
+            "web": "A public page, or the pages listed in a sitemap.",
+            "database": "Check tables, or write one query that reads."
+        },
+        "text": "Text",
+        "address": "Address",
+        "sitemap": "This is a sitemap",
+        "findNote": "Search your notes",
+        "noNotes": "No notes found.",
+        "untitled": "Untitled",
+        "noDrive": "You have no storage in Drive yet.",
+        "chooseStorage": "Choose a storage",
+        "addFolder": "Add this folder",
+        "noDatabase": "You have no database you can open.",
+        "chooseDatabase": "Choose the database",
+        "rowsWarning": "Whoever can open this collection can read these rows.",
+        "statement": "Or one query",
+        "drop": "Drop files to add them",
+        "noSources": "No sources yet",
+        "noSourcesHint": "Drop files here or use Add source.",
+        "kinds": {
+            "upload": "File",
+            "drive": "Drive",
+            "text": "Text",
+            "note": "Note",
+            "web": "Web",
+            "database": "Database"
+        },
+        "readAt": "Read {when}",
+        "readAgain": "Read again",
+        "remove": "Remove source",
+        "more": "Show more",
+        "try": "Try a search",
+        "tryHint": "Ask what Polar would look for",
+        "search": "Search",
+        "noHits": "Nothing matches.",
+        "match": {
+            "strong": "Strong match",
+            "good": "Good match",
+            "weak": "Weak match"
+        },
+        "settings": "Settings",
+        "save": "Save",
+        "refresh": "Check for changes",
+        "every": {
+            "m60": "Every hour",
+            "m360": "Every 6 hours",
+            "m1440": "Every day",
+            "m10080": "Every week"
+        },
+        "model": "Search by meaning with",
+        "wordsOnly": "Off, match words only",
+        "modelHint": "Changing it reads everything again.",
+        "noModel": "This collection is searched by words. To search by meaning too, add a provider that offers it under Providers.",
+        "passage": "Passage",
+        "passageGone": "That passage is no longer there.",
+        "errors": {
+            "unsupported": "This kind of file cannot be read.",
+            "no_text": "No text was found in it.",
+            "too_large": "It is larger than 20 MB.",
+            "gone": "It is no longer there.",
+            "no_access": "Whoever added it can no longer open it.",
+            "web_unreachable": "The page could not be read.",
+            "db_unreachable": "The database could not be read.",
+            "db_statement": "Only one query that reads is allowed.",
+            "search_key": "Searched by words only: the search provider did not answer.",
+            "search_limit": "Searched by words only: a spending limit was reached.",
+            "failed": "It could not be read. Try again."
+        },
+        "refusals": {
+            "gone": "This collection is not there, or you cannot open it.",
+            "not_allowed": "You cannot do that.",
+            "full": "You have reached the most allowed.",
+            "database": "Check a table or write one query that reads.",
+            "web": "Only public web addresses can be read.",
+            "load": "Could not load.",
+            "failed": "That did not work. Try again."
+        }
+    },
+    "phone": {
+        "tabs": {
+            "feed": "Feed",
+            "chats": "Chats",
+            "code": "Code",
+            "agents": "Agents",
+            "more": "More"
+        },
+        "bar": "Polar sections",
+        "needsYou": "Needs you",
+        "failed": "Failed",
+        "working": "Working",
+        "done": "Done",
+        "away": "Snoozed and set aside",
+        "quiet": "Nothing needs you right now.",
+        "start": "Start something",
+        "actionsFor": "Actions for {title}",
+        "open": "Open",
+        "undo": "Undo",
+        "archived": "Archived",
+        "setAside": "Set aside",
+        "setAsideDone": "Set aside",
+        "bringBack": "Bring back",
+        "woke": "Woke from snooze",
+        "save": "Save",
+        "snooze": {
+            "title": "Snooze",
+            "done": "Snoozed",
+            "hour": "In one hour",
+            "evening": "This evening",
+            "tomorrow": "Tomorrow morning",
+            "week": "Next week",
+            "day": "Day",
+            "time": "Time",
+            "confirm": "Snooze until then"
+        },
+        "more": {
+            "title": "More options",
+            "sessions": "Sessions",
+            "board": "Board",
+            "scheduled": "Scheduled",
+            "reviews": "Reviews",
+            "artifacts": "Artifacts",
+            "settings": "Polar settings",
+            "home": "Polaris home"
+        },
+        "back": "Back to the list",
+        "switchTabs": "{title}. Switch between {count} tabs",
+        "tabCount": "{count, plural, one {# tab} other {# tabs}}",
+        "moreActions": "More actions",
+        "newTab": "New tab",
+        "closeTab": "Close tab",
+        "closeSwitcher": "Close the list",
+        "closeNamed": "Close {title}",
+        "other": "Everything else",
+        "git": {
+            "discarded": "Changes discarded.",
+            "undo": "Undo",
+            "restored": "Put back.",
+            "committed": "Committed",
+            "more": "Show more files"
+        },
+        "diff": {
+            "list": "Back to the files",
+            "position": "{at} of {total}",
+            "revert": "Revert file",
+            "revertTitle": "Revert this file?",
+            "revertBody": "{path} goes back to how the branch started. This cannot be undone.",
+            "revertFailed": "The file could not be reverted.",
+            "reverted": "Reverted.",
+            "previousFile": "Previous file",
+            "nextFile": "Next file",
+            "previousChange": "Previous change",
+            "nextChange": "Next change",
+            "noteOn": "Note on line {line}",
+            "note": "What should change here?",
+            "saveNote": "Add note",
+            "removeNote": "Remove note",
+            "send": "{count, plural, one {Send # note to the agent} other {Send # notes to the agent}}",
+            "sent": "Sent to the agent.",
+            "none": {
+                "failed": "The diff could not be read.",
+                "large": "This diff is too large to show.",
+                "binary": "A binary file: there are no lines to show.",
+                "gone": "This file no longer differs.",
+                "nocheckout": "The session has no files yet.",
+                "nobase": "There is nothing to compare with yet."
+            }
+        },
+        "files": {
+            "back": "Files",
+            "add": "New",
+            "inText": "Search inside files",
+            "folder": "Folder",
+            "up": "Up one folder",
+            "searching": "Searching...",
+            "typeMore": "Type at least two letters.",
+            "actionsFor": "Actions for {name}",
+            "done": "Save name"
+        }
+    },
+    "sites": {
+        "title": "Sites",
+        "publishAs": "Publish as a site",
+        "intro": "Polar turns this answer into a page. Only you can open it until you publish it.",
+        "requestLabel": "How it should look (optional)",
+        "requestPlaceholder": "For example: a one-page report with a summary on top",
+        "create": "Create",
+        "cancel": "Cancel",
+        "writing": "Writing...",
+        "kind": "site",
+        "preview": "Preview",
+        "copy": "Copy address",
+        "copied": "Address copied",
+        "open": "Open",
+        "change": "Ask for a change",
+        "changePlaceholder": "For example: make the table easier to scan",
+        "apply": "Change",
+        "who": "Who can open it",
+        "people": "People",
+        "remixable": "Let them make their own copy",
+        "confirmPublic": "Anybody with the address can open it, without an account. I have checked what is on it.",
+        "publish": "Publish",
+        "update": "Publish latest version",
+        "takeDown": "Take down",
+        "versions": "Versions",
+        "version": "Version {number}",
+        "published": "Published",
+        "restore": "Go back to this",
+        "visits": "{count, plural, one {# visit} other {# visits}}",
+        "delete": "Delete site",
+        "draft": "Draft. Only you can open it.",
+        "draftShort": "Draft",
+        "retry": "Try again",
+        "remix": "Make a copy",
+        "remixLabel": "Address of a shared site",
+        "empty": "No sites yet",
+        "emptyHint": "Use Publish as a site under any answer.",
+        "audience": {
+            "private": "Only me",
+            "people": "People",
+            "organization": "My organization",
+            "public": "Anybody"
+        },
+        "live": {
+            "private": "Published. Only you can open it.",
+            "people": "Published for the people you chose.",
+            "organization": "Published for your organization.",
+            "public": "Published. Anybody with the address can open it."
+        },
+        "errors": {
+            "load": "This could not be loaded.",
+            "failed": "That did not work. Try again.",
+            "noModel": "Add an AI provider to Polar first.",
+            "limit": "You have reached your usage limit.",
+            "rateLimited": "Too many changes at once. Wait a minute.",
+            "tooMany": "You have 100 sites. Delete one to make another.",
+            "notFound": "That site does not exist or is not shared with you.",
+            "notRemixable": "Its owner does not allow copies.",
+            "noDeploy": "Sharing a site needs permission to deploy apps. Ask an administrator.",
+            "busy": "The site changed meanwhile. Open it again."
+        }
+    },
+    "noteAssist": {
+        "open": "Polar",
+        "change": "Ask for a change",
+        "write": "Write here",
+        "changePlaceholder": "For example: shorter, as a list",
+        "writePlaceholder": "What should Polar write?",
+        "chat": "Chat about this",
+        "ask": "Ask",
+        "again": "Try again",
+        "working": "Writing...",
+        "keep": "Keep it",
+        "insert": "Insert",
+        "errors": {
+            "noModel": "Add an AI provider to Polar first.",
+            "limit": "You have reached your usage limit.",
+            "rateLimited": "Too many requests at once. Wait a minute.",
+            "failed": "That did not work. Try again.",
+            "moved": "That text changed meanwhile. Select it again."
+        }
+    },
+    "live": {
+        "title": "Live",
+        "allStates": "All states",
+        "stateFilter": "Filter by state",
+        "state": {
+            "waiting": "Needs you",
+            "ready": "Ready",
+            "working": "Working",
+            "failed": "Failed",
+            "finished": "Finished"
+        },
+        "empty": "No sessions yet",
+        "noMatch": "No session matches",
+        "more": "Show more",
+        "loadFailed": "Could not load. Check your connection.",
+        "gone": "This session is no longer available to you.",
+        "refresh": "Refresh",
+        "showList": "List",
+        "showOpen": "Open ({count})",
+        "close": "Close",
+        "openSession": "Open the session",
+        "stopTurn": "Stop turn",
+        "message": "Message the agent",
+        "background": "Background",
+        "kind": {
+            "shell": "Command",
+            "monitor": "Monitor"
+        },
+        "task": {
+            "running": "Running",
+            "stopped": "Stopped",
+            "ended": "Ended"
+        },
+        "askStop": "Ask to stop",
+        "askStopNote": "It can only be stopped by its agent. This writes the request for you to send.",
+        "stopRequest": "Stop the background task {id}.",
+        "output": {
+            "unreported": "The agent has not said where this writes its output.",
+            "unavailable": "The output cannot be read right now.",
+            "cut": "Only the end is shown.",
+            "empty": "No output yet."
+        },
+        "open": "Open {port}",
+        "notReported": "{agent} does not report: {parts}.",
+        "parts": {
+            "subagents": "subagents",
+            "tasks": "task list",
+            "background": "background commands"
+        }
+    },
+    "find": {
+        "label": "Find in conversation",
+        "none": "No matches",
+        "count": "{at} of {total}",
+        "previous": "Previous match",
+        "next": "Next match",
+        "close": "Close find",
+        "quote": "Quote",
+        "changed": "{count, plural, one {# file changed} other {# files changed}}",
+        "review": "Review changes",
+        "more": "{count, plural, one {# more file} other {# more files}}"
+    },
+    "computer": {
+        "thisComputer": "your computer",
+        "steps": {
+            "apps": {
+                "running": "Listing apps",
+                "done": "Listed apps"
+            },
+            "look": {
+                "running": "Looking at {target}",
+                "done": "Looked at {target}"
+            },
+            "click": {
+                "running": "Clicking {target}",
+                "done": "Clicked {target}"
+            },
+            "drag": {
+                "running": "Dragging {target}",
+                "done": "Dragged {target}"
+            },
+            "scroll": {
+                "running": "Scrolling {target}",
+                "done": "Scrolled {target}"
+            },
+            "type": {
+                "running": "Typing in {target}",
+                "done": "Typed in {target}"
+            },
+            "keys": {
+                "running": "Pressing {target}",
+                "done": "Pressed {target}"
+            },
+            "wait": {
+                "running": "Waiting",
+                "done": "Waited"
+            },
+            "open": {
+                "running": "Opening {target}",
+                "done": "Opened {target}"
+            },
+            "point": {
+                "running": "Drawing on your screen",
+                "done": "Drew on your screen"
+            }
+        },
+        "bar": {
+            "readsText": "{model} reads the screen as text",
+            "new": "New task",
+            "expand": "Open the chat",
+            "collapse": "Shrink"
+        },
+        "controls": {
+            "pause": "Pause",
+            "resume": "Resume",
+            "takeOver": "Take over",
+            "stop": "Stop",
+            "paused": "Paused",
+            "yours": "You have the computer",
+            "handBack": "Hand it back",
+            "handBackMessage": "Continue the task. Look at the screen first, I may have changed it.",
+            "waiting": "Waiting for your answer",
+            "thinking": "Thinking",
+            "ready": "Ready",
+            "failed": "The computer did not answer"
+        },
+        "settings": {
+            "title": "Polar on your computer",
+            "instructions": "Your own instructions",
+            "instructionsHint": "For example: use the work browser profile",
+            "pointer": "Pointer speed",
+            "speeds": {
+                "instant": "Instant",
+                "smooth": "Smooth",
+                "slow": "Slow"
+            },
+            "remember": "Remember between tasks",
+            "restoreFocus": "Give focus back when done",
+            "failed": "That was not saved. Try again."
+        },
+        "apps": {
+            "failed": "Your computers did not answer.",
+            "retry": "Try again",
+            "noComputer": "No computer is connected with this turned on.",
+            "unreadable": "Update Polaris on this computer to see its apps.",
+            "none": "No app has an answer yet.",
+            "always": "Always allowed",
+            "deny": "Never",
+            "remove": "Remove"
+        },
+        "card": {
+            "open": "See it larger",
+            "title": "What Polar sees",
+            "menu": "Computer"
+        }
+    },
+    "modelGroups": {
+        "title": "Model groups",
+        "intro": "Pick a group wherever you pick a model.",
+        "new": "New group",
+        "editTitle": "Edit group",
+        "empty": "No groups yet.",
+        "name": "Name",
+        "mode": "Mode",
+        "modes": {
+            "fallback": "Fallback",
+            "rotation": "Rotation"
+        },
+        "modeHints": {
+            "fallback": "In order. The next one answers when one is refused.",
+            "rotation": "Runs take turns. Refused models are skipped."
+        },
+        "models": "Models",
+        "add": "Add",
+        "count": "{count, plural, one {# model} other {# models}}",
+        "usdLimit": "Monthly limit (USD)",
+        "tokenLimit": "Monthly token limit",
+        "limitHint": "Plan models have no price. Use a token limit for them.",
+        "limitReached": "Limit reached",
+        "of": "{used} of {limit}",
+        "tokens": "{count} tokens",
+        "edit": "Edit {name}",
+        "delete": "Delete",
+        "deleteTitle": "Delete {name}?",
+        "deleteBody": "Anything set to this group will need another model.",
+        "retry": "Try again",
+        "errors": {
+            "failed": "That did not work. Try again.",
+            "invalid": "Add a name, at least one model and positive limits.",
+            "gone": "That group no longer exists.",
+            "tooMany": "You have the most groups allowed."
+        }
+    },
+    "issues": {
+        "title": "Issues",
+        "repository": "Repository",
+        "new": "New issue",
+        "noRepositories": "Connect a repository to see its issues",
+        "search": "Search issues",
+        "state": "State",
+        "none": "No issues here",
+        "previous": "Previous",
+        "next": "Next",
+        "list": "List",
+        "pickOne": "Choose an issue to read it",
+        "back": "Back",
+        "connections": "Connections",
+        "closeTitle": "Close issue #{number}?",
+        "reopenTitle": "Reopen issue #{number}?",
+        "actsAs": "As {login} on {host}, in {name}",
+        "close": "Close issue",
+        "reopen": "Reopen",
+        "startTask": "Start a task",
+        "taskPrompt": "Resolve issue #{number}: {title}\n{url}",
+        "labels": "Labels, separated by commas",
+        "saveLabels": "Save labels",
+        "noDescription": "No description",
+        "comment": "Write a comment",
+        "send": "Comment",
+        "titleField": "Title",
+        "similar": "Possibly already reported",
+        "description": "Description",
+        "create": "Create issue",
+        "states": {
+            "open": "Open",
+            "closed": "Closed",
+            "all": "All"
+        },
+        "problem": {
+            "denied": "Your account may not do that here",
+            "missing": "It is not there anymore",
+            "busy": "The code host asks to wait a little",
+            "unreachable": "The code host did not answer",
+            "notConnected": "Connect your account on that code host first",
+            "offline": "Polaris could not be reached",
+            "refused": "The host will not do that now. Check it there.",
+            "moved": "It changed since you looked. Reload it."
+        },
+        "projects": {
+            "title": "Projects",
+            "project": "Project",
+            "none": "No open projects",
+            "noStatus": "No status",
+            "noColumns": "This project has no Status field to move cards by.",
+            "partial": "Showing the first {count} cards.",
+            "move": "Move",
+            "moveTitle": "Move to {column}?",
+            "actsAs": "Moves {card} on GitHub as {login}, in {project}.",
+            "appSignIn": "A GitHub App sign-in cannot see projects. Connect a classic token with the project scope.",
+            "view": "View",
+            "board": "Board",
+            "table": "Table",
+            "groupBy": "Group by",
+            "item": "Item"
+        },
+        "assignees": "Assignees, separated by commas",
+        "saveAssignees": "Save assignees",
+        "pulls": {
+            "title": "Pull requests",
+            "close": "Close pull request",
+            "reopen": "Reopen pull request",
+            "closeTitle": "Close pull request #{number}?",
+            "reopenTitle": "Reopen pull request #{number}?",
+            "merge": "Merge",
+            "mergeTitle": "Merge #{number}?",
+            "mergeDescription": "Merges {from} into {into} at {commit}, as {login} on {host}.",
+            "draft": "Draft",
+            "merged": "Merged",
+            "taskPrompt": "Review pull request #{number}: {title}\n{url}",
+            "files": "Files",
+            "checks": "Checks",
+            "unread": "Could not read this from the host.",
+            "noChecks": "Nothing has run on the last commit.",
+            "check": {
+                "passed": "Passed",
+                "failed": "Failed",
+                "running": "Running"
+            },
+            "moreFiles": "More files are on the host.",
+            "noPatch": "No text changes to show.",
+            "cutPatch": "The rest of this file is on the host.",
+            "commentLine": "Comment on line {line}"
+        },
+        "target": "Team or project"
+    },
+    "connectorApp": {
+        "label": "View from {name}",
+        "expand": "Full screen",
+        "shrink": "Exit full screen",
+        "failed": "This view did not load."
     }
 }

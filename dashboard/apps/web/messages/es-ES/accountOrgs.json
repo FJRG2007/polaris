@@ -592,6 +592,8 @@
             "hint": "Se usan para los miembros que trabajan desde esta organización, después de sus propias claves y antes de las del despliegue. Cada clave puede limitarse a algunos equipos o roles.",
             "empty": "Aún no hay claves. Los miembros usan las suyas o las del despliegue.",
             "adding": "La cuenta del proveedor a la que se factura a los miembros de {org}."
-        }
+        },
+        "access": "Acceso y límites",
+        "accessHint": "Elige qué modelos, funciones y agentes usa cada equipo o rol, y cuánto puede gastar."
     }
 }

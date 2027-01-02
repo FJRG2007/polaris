@@ -34,7 +34,9 @@ export const OFFLINE_STORE_LIMITS: LocalStoreLimits = {
     /** What a screen starts something new from (a note template), kept so it can
      *  start one with nothing to ask. A copy of server data, but one compared by
      *  version on every visit, so a new build need not throw it away. */
-    templates: { entries: 500, maxAgeMs: 180 * DAY_MS, buildBound: false }
+    templates: { entries: 500, maxAgeMs: 180 * DAY_MS, buildBound: false },
+    /** Answers a phone read, shown again with no network (`lib/polar/phone/kept`). */
+    reads: { entries: 60, maxAgeMs: 14 * DAY_MS, buildBound: true }
 };
 
 export const offlineStore = createLocalStore(indexedDbStore("polaris-offline"), OFFLINE_STORE_LIMITS, snapshotBuild);

@@ -10,11 +10,14 @@
  * branches in a submenu.
  */
 
+import type { FinishMode } from "@/lib/polar/finish";
+import { FinishItems } from "@/components/polar/code-finish";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import Link from "next/link";
 import { settingsSection } from "@/lib/polar/settings-path";
 import type { PolarCodeChoices } from "@/lib/polar/code";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useOverflowItem } from "@/components/polar/composer-overflow";
 import { useEffect, useState, type ReactNode } from "react";
 import type { PolarCodeBranches, PolarCodeComputer } from "@/lib/polar/code";
 import { readPoll } from "@/lib/poll-fetch";
@@ -533,7 +536,9 @@ export function CodeWhereChip({
                 {hasRepo && !repoQuery.trim() ? (
                     <>
                         <DropdownMenuSub onOpenChange={(next) => (next ? undefined : setQuery(""))}>
-                            <DropdownMenuSubTrigger aria-label={`${t("code.branch")}: ${branchName}`}>
+                            <DropdownMenuSubTrigger
+                                aria-label={`${t("code.branch")}: ${branchName}`}
+                            >
                                 <GitBranch className="size-3.5 shrink-0" />
                                 <span className="min-w-0 truncate" title={branchName}>
                                     {branchName}
@@ -574,7 +579,10 @@ export function CodeWhereChip({
                                             {name}
                                         </span>
                                         {name === fallback ? (
-                                            <span className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1 text-[0.6875rem] text-muted-foreground" title={t("code.branchDefault")}>
+                                            <span
+                                                className="min-w-0 max-w-full shrink-0 truncate rounded bg-muted px-1 text-[0.6875rem] text-muted-foreground"
+                                                title={t("code.branchDefault")}
+                                            >
                                                 {t("code.branchDefault")}
                                             </span>
                                         ) : null}
@@ -705,7 +713,11 @@ export function CodePlacePicker({
                     <span className="min-w-0 truncate text-foreground">{label}</span>
                 </button>
             </SheetMenuTrigger>
-            <SheetMenuContent title={t("code.place.label")} align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+            <SheetMenuContent
+                title={t("code.place.label")}
+                align="start"
+                className="w-72 max-w-[calc(100vw-2rem)]"
+            >
                 <SheetMenuLabel>{t("code.place.label")}</SheetMenuLabel>
                 <CodePlaceItems computers={computers} value={value} onChange={onChange} />
             </SheetMenuContent>
@@ -732,7 +744,9 @@ export function CodePlaceItems({
                 <Server className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span className="flex min-w-0 flex-col">
                     <span className="truncate">{t("code.place.polaris")}</span>
-                    <span className="text-xs text-muted-foreground">{t("code.place.polarisHint")}</span>
+                    <span className="text-xs text-muted-foreground">
+                        {t("code.place.polarisHint")}
+                    </span>
                 </span>
                 <Mark on={value === null} />
             </SheetMenuItem>
@@ -809,7 +823,10 @@ export function useThisComputer(): {
             if (live) setRunnerId(state?.paired && state.runnerId ? state.runnerId : null);
         };
         bridge.state().then(apply, () => apply(null));
-        bridge.folders?.().then((list) => live && setFolders(list), () => undefined);
+        bridge.folders?.().then(
+            (list) => live && setFolders(list),
+            () => undefined
+        );
         const stop = bridge.onState(apply);
         return () => {
             live = false;
@@ -817,7 +834,9 @@ export function useThisComputer(): {
         };
     }, []);
     const pick = async (): Promise<string | null> => {
-        const outcome = await desktopBridge()?.computer?.pickFolder?.().catch(() => null);
+        const outcome = await desktopBridge()
+            ?.computer?.pickFolder?.()
+            .catch(() => null);
         if (!outcome || !outcome.ok) return null;
         setFolders(outcome.folders);
         return outcome.folder;
@@ -827,7 +846,12 @@ export function useThisComputer(): {
 
 /** The last part of a folder's path, for a chip too narrow for all of it. */
 function folderName(folder: string): string {
-    return folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || folder;
+    return (
+        folder
+            .replace(/[\\/]+$/, "")
+            .split(/[\\/]/)
+            .pop() || folder
+    );
 }
 
 /**
@@ -914,7 +938,10 @@ export function permissionModeWords(
     mode: core.SessionPermissionMode
 ): { name: string; hint: string } {
     if (mode === "auto")
-        return { name: t("sessionLifecycle.mode.autoName"), hint: t("sessionLifecycle.mode.autoHint") };
+        return {
+            name: t("sessionLifecycle.mode.autoName"),
+            hint: t("sessionLifecycle.mode.autoHint")
+        };
     return { name: t(`code.mode.${mode}.name`), hint: t(`code.mode.${mode}.hint`) };
 }
 
@@ -923,10 +950,13 @@ export function permissionModeWords(
 export function PermissionModePicker({
     value,
     onChange,
+    finish = null,
     disabled
 }: {
     value: core.SessionPermissionMode;
     onChange: (mode: core.SessionPermissionMode) => void;
+    /** What the work does once it is done; null where it has no repository. */
+    finish?: { value: FinishMode | null; onChange: (mode: FinishMode | null) => void } | null;
     disabled: boolean;
 }) {
     const t = useTranslations("polar");
@@ -941,14 +971,23 @@ export function PermissionModePicker({
                     className={cn(MODEL_TRIGGER, "disabled:opacity-60")}
                 >
                     <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-                    <span className="truncate text-foreground">
-                        {words.name}
-                    </span>
+                    <span className="truncate text-foreground">{words.name}</span>
                 </button>
             </SheetMenuTrigger>
-            <SheetMenuContent title={t("code.mode.label")} align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+            <SheetMenuContent
+                title={t("code.mode.label")}
+                align="start"
+                className="w-72 max-w-[calc(100vw-2rem)]"
+            >
                 <SheetMenuLabel>{t("code.mode.label")}</SheetMenuLabel>
                 <PermissionModeItems value={value} onChange={onChange} />
+                {finish ? (
+                    <>
+                        <SheetMenuSeparator />
+                        <SheetMenuLabel>{t("code.finish.label")}</SheetMenuLabel>
+                        <FinishItems value={finish.value} onChange={finish.onChange} />
+                    </>
+                ) : null}
             </SheetMenuContent>
         </SheetMenu>
     );
@@ -967,7 +1006,9 @@ export function PermissionModeItems({
         <SheetMenuItem key={mode} onSelect={() => onChange(mode)} className="items-start">
             <span className="flex min-w-0 flex-col">
                 <span className="truncate">{permissionModeWords(t, mode).name}</span>
-                <span className="text-xs text-muted-foreground">{permissionModeWords(t, mode).hint}</span>
+                <span className="text-xs text-muted-foreground">
+                    {permissionModeWords(t, mode).hint}
+                </span>
             </span>
             <Mark on={mode === value} />
         </SheetMenuItem>
@@ -989,6 +1030,14 @@ export function SessionSurfacePicker({
 }) {
     const t = useTranslations("polar");
     const Icon = value === "chat" ? MessageSquare : SquareTerminal;
+    const other = value === "chat" ? "terminal" : "chat";
+    const onPhone = useOverflowItem({
+        id: "surface",
+        label: `${t("code.surface.label")}: ${t(`code.surface.${other}.name`)}`,
+        Icon: other === "chat" ? MessageSquare : SquareTerminal,
+        disabled,
+        onSelect: () => onChange(other)
+    });
     return (
         <SheetMenu>
             <SheetMenuTrigger disabled={disabled}>
@@ -996,13 +1045,19 @@ export function SessionSurfacePicker({
                     type="button"
                     title={t(`code.surface.${value}.hint`)}
                     aria-label={`${t("code.surface.label")}: ${t(`code.surface.${value}.name`)}`}
-                    className={cn(MODEL_TRIGGER, "disabled:opacity-60")}
+                    className={cn(MODEL_TRIGGER, "disabled:opacity-60", onPhone)}
                 >
                     <Icon className="size-3.5 shrink-0" aria-hidden />
-                    <span className="truncate text-foreground">{t(`code.surface.${value}.name`)}</span>
+                    <span className="truncate text-foreground">
+                        {t(`code.surface.${value}.name`)}
+                    </span>
                 </button>
             </SheetMenuTrigger>
-            <SheetMenuContent title={t("code.surface.label")} align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+            <SheetMenuContent
+                title={t("code.surface.label")}
+                align="start"
+                className="w-72 max-w-[calc(100vw-2rem)]"
+            >
                 <SheetMenuLabel>{t("code.surface.label")}</SheetMenuLabel>
                 <SessionSurfaceItems value={value} onChange={onChange} />
             </SheetMenuContent>
@@ -1023,7 +1078,9 @@ export function SessionSurfaceItems({
         <SheetMenuItem key={surface} onSelect={() => onChange(surface)} className="items-start">
             <span className="flex min-w-0 flex-col">
                 <span className="truncate">{t(`code.surface.${surface}.name`)}</span>
-                <span className="text-xs text-muted-foreground">{t(`code.surface.${surface}.hint`)}</span>
+                <span className="text-xs text-muted-foreground">
+                    {t(`code.surface.${surface}.hint`)}
+                </span>
             </span>
             <Mark on={surface === value} />
         </SheetMenuItem>
@@ -1172,7 +1229,9 @@ export function CodeIssueChip({
                     ) : null}
                     {failed ? (
                         <div className="flex flex-col items-start gap-1 px-2 py-1.5">
-                            <p className="text-xs text-muted-foreground">{t("code.issue.failed")}</p>
+                            <p className="text-xs text-muted-foreground">
+                                {t("code.issue.failed")}
+                            </p>
                             <DropdownMenuItem
                                 onSelect={(event) => {
                                     // Stays open: the list lands right here.
@@ -1296,7 +1355,11 @@ export function CodePersonaChip({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className={CHIP_MENU}>
                     {personas.length > 6 ? (
-                        <MenuSearch value={query} onChange={setQuery} placeholder={t("code.persona.search")} />
+                        <MenuSearch
+                            value={query}
+                            onChange={setQuery}
+                            placeholder={t("code.persona.search")}
+                        />
                     ) : null}
                     {shown.map((option) => (
                         <DropdownMenuItem
@@ -1331,7 +1394,9 @@ export function CodePersonaChip({
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-            {picked ? <ChipClear label={t("code.persona.clear")} onClear={() => onPersona(null)} /> : null}
+            {picked ? (
+                <ChipClear label={t("code.persona.clear")} onClear={() => onPersona(null)} />
+            ) : null}
         </span>
     );
 }

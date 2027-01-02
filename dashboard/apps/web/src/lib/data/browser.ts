@@ -14,7 +14,7 @@
 
 import * as data from "./driver";
 import { serverDatabases, withDriver, withDriverOn } from "./open";
-import { addressOf } from "./connections";
+import { openAddress } from "./connections";
 import type { RedisValue } from "./drivers/redis";
 import type { RowDelete, RowInsert, RowWriteResult, TableDraft } from "./row-edit";
 
@@ -35,7 +35,7 @@ export type KeyValueView = RedisValue;
 /** The engine's own version string. The connection test, and what the header
  *  says once it is open. */
 export async function version(userId: string, connectionId: string): Promise<string> {
-    return versionAt(await addressOf(userId, connectionId));
+    return versionAt(await openAddress(userId, connectionId));
 }
 
 export async function versionAt(address: data.DataAddress): Promise<string> {
@@ -73,7 +73,7 @@ export async function browse(
     /** The database these were read from; null where the engine has no list. */
     database: string | null;
 }> {
-    return browseAt(await addressOf(userId, connectionId), namespace, database);
+    return browseAt(await openAddress(userId, connectionId), namespace, database);
 }
 
 /** `browse`, for an address already resolved and authorized by the caller. */
@@ -120,7 +120,7 @@ export async function rows(
     request: RowRequest,
     database: string | null = null
 ): Promise<data.DataPage> {
-    return rowsAt(await addressOf(userId, connectionId), namespace, relation, request, database);
+    return rowsAt(await openAddress(userId, connectionId), namespace, relation, request, database);
 }
 
 export async function rowsAt(
@@ -170,7 +170,7 @@ export async function updateCell(
     edit: data.CellEdit,
     database: string | null = null
 ): Promise<data.CellEditResult> {
-    return updateCellAt(await addressOf(userId, connectionId), edit, database);
+    return updateCellAt(await openAddress(userId, connectionId), edit, database);
 }
 
 export async function updateCellAt(
@@ -199,7 +199,7 @@ export async function run(
     statement: string,
     database: string | null = null
 ): Promise<data.QueryResult[]> {
-    return runAt(await addressOf(userId, connectionId), statement, database);
+    return runAt(await openAddress(userId, connectionId), statement, database);
 }
 
 export async function runAt(
@@ -217,7 +217,7 @@ export async function keyValue(
     namespace: string | null,
     key: string
 ): Promise<KeyValueView> {
-    return keyValueAt(await addressOf(userId, connectionId), namespace, key);
+    return keyValueAt(await openAddress(userId, connectionId), namespace, key);
 }
 
 export async function keyValueAt(
@@ -229,8 +229,7 @@ export async function keyValueAt(
         throw new data.DataRequestError("Only a Redis key has a value to open.");
     }
     return withDriver(address, async (driver) => {
-        const { RedisDriver } = await import("./drivers/redis");
-        if (!(driver instanceof RedisDriver)) {
+        if (!driver.value) {
             throw new data.DataRequestError("Only a Redis key has a value to open.");
         }
         return driver.value(namespace, key);
@@ -262,7 +261,7 @@ export async function insertRow(
     insert: RowInsert,
     database: string | null = null
 ): Promise<RowWriteResult> {
-    return insertRowAt(await addressOf(userId, connectionId), insert, database);
+    return insertRowAt(await openAddress(userId, connectionId), insert, database);
 }
 
 export async function insertRowAt(
@@ -284,7 +283,7 @@ export async function deleteRows(
     removal: RowDelete,
     database: string | null = null
 ): Promise<RowWriteResult> {
-    return deleteRowsAt(await addressOf(userId, connectionId), removal, database);
+    return deleteRowsAt(await openAddress(userId, connectionId), removal, database);
 }
 
 export async function deleteRowsAt(
@@ -306,7 +305,7 @@ export async function createTable(
     draft: TableDraft,
     database: string | null = null
 ): Promise<void> {
-    return createTableAt(await addressOf(userId, connectionId), draft, database);
+    return createTableAt(await openAddress(userId, connectionId), draft, database);
 }
 
 export async function createTableAt(

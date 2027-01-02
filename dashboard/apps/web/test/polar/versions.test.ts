@@ -48,6 +48,15 @@ describe("the version tree", () => {
         learnPath(tree, [question, message("a3", "assistant")]);
         expect(versionsOf(tree, "a3")).toEqual(["a1", "a3"]);
         expect(versionsOf(tree, "a2")).toEqual(["a1", "a2", "a3"]);
+        // Going back to the question shows an answer that says something, and
+        // the blank one only when there is no other.
+        const last: VersionTree = new Map();
+        learnPath(last, [question, message("a1", "assistant")]);
+        learnPath(last, [question, blank]);
+        expect(ids(pathThrough(last, [], 0, "u1"))).toEqual(["u1", "a1"]);
+        const only: VersionTree = new Map();
+        learnPath(only, [question, blank]);
+        expect(ids(pathThrough(only, [], 0, "u1"))).toEqual(["u1", "a2"]);
     });
 
     it("places stored messages by the parent they were saved with", () => {

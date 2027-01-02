@@ -17,6 +17,7 @@
 import { z } from "zod";
 import * as core from "@polaris/core";
 import type { AgentModel, ModelPolicy } from "@/lib/polar/agents/shared";
+import { modelFacts, type FactSource, type ModelFacts } from "@/lib/polar/model-facts";
 import { polarSourceKey } from "@/lib/polar/picker-order";
 
 /** Polar's own runtime: the chat model answers, no session is started. */
@@ -300,6 +301,10 @@ export interface CodeSourceModel {
     readonly provider: string;
     readonly model: string | null;
     readonly name: string;
+    /** What the picker says beside the name; absent when nothing is known. */
+    readonly facts?: ModelFacts;
+    /** Set when the tool reported a faster tier for it. */
+    readonly fast?: boolean;
 }
 
 export interface CodeSource {
@@ -388,8 +393,15 @@ export const accountModelsKey = (engine: string, accountId: string) => `${engine
 /** What a tool itself reported it runs, by engine (`native-models.ts`). */
 export type NativeModelLists = ReadonlyMap<
     string,
-    readonly { id: string; name: string; provider: string }[]
+    readonly { id: string; name: string; provider: string; fast?: boolean }[]
 >;
+
+/** A model as the catalog and Chat's providers list it. */
+type ListedModel = CodeSourceModel & { readonly model: string };
+
+/** The `facts` field of a listed model, or nothing. */
+const factsOf = (model: { facts?: ModelFacts } | undefined) =>
+    model?.facts ? { facts: model.facts } : {};
 
 /**
  * The models an engine serves, kept to its saved list when it must keep to it.
@@ -402,28 +414,49 @@ export type NativeModelLists = ReadonlyMap<
  */
 function modelsOf(
     engine: string | undefined,
-    catalogue: readonly { provider: string; model: string; name: string }[],
+    catalogue: readonly ListedModel[],
     policies: ReadonlyMap<string, EnginePolicy>,
     native: NativeModelLists = new Map(),
     accountId: string | null = null
 ): CodeSourceModel[] {
     const provider = engine ? core.agentCliById(engine)?.model?.provider : undefined;
-    const fallback: CodeSourceModel = { provider: provider ?? "", model: null, name: "" };
+    const own =
+        (engine && accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ??
+        (engine ? native.get(engine) : undefined) ??
+        [];
+    const fast = (model: string | undefined) =>
+        own.some((entry) => entry.id === model && entry.fast) ? { fast: true } : {};
+    // The tool lists its default first, which is the model none picked means.
+    const fallback: CodeSourceModel = {
+        provider: provider ?? "",
+        model: null,
+        name: "",
+        ...fast(own[0]?.id)
+    };
     if (!engine || !provider) return [fallback];
     const policy = policies.get(engine);
-    const named = (model: string) =>
-        catalogue.find((entry) => entry.provider === provider && entry.model === model)?.name ??
-        model;
+    const known = (model: string) =>
+        catalogue.find((entry) => entry.provider === provider && entry.model === model);
+    const named = (model: string) => known(model)?.name ?? model;
+    const facts = (model: string) => factsOf(known(model));
     const listed = (policy?.models ?? [])
         .filter((entry) => entry.provider === provider)
-        .map((entry) => ({ provider, model: entry.model, name: named(entry.model) }));
+        .map((entry) => ({
+            provider,
+            model: entry.model,
+            name: named(entry.model),
+            ...facts(entry.model),
+            ...fast(entry.model)
+        }));
     if (policy?.modelPolicy === "required" && listed.length > 0) return listed;
-    const reported = ((accountId ? native.get(accountModelsKey(engine, accountId)) : undefined) ?? native.get(engine) ?? [])
+    const reported = own
         .filter((entry) => !listed.some((other) => other.model === entry.id))
         .map((entry) => ({
             provider,
             model: entry.id,
-            name: entry.name && entry.name !== entry.id ? entry.name : named(entry.id)
+            name: entry.name && entry.name !== entry.id ? entry.name : named(entry.id),
+            ...facts(entry.id),
+            ...fast(entry.id)
         }));
     const offered = new Set([...listed, ...reported].map((entry) => entry.model));
     return [
@@ -432,7 +465,7 @@ function modelsOf(
         ...reported,
         ...catalogue
             .filter((entry) => entry.provider === provider && !offered.has(entry.model))
-            .map((entry) => ({ provider, model: entry.model, name: entry.name }))
+            .map((entry) => ({ provider, model: entry.model, name: entry.name, ...factsOf(entry) }))
     ];
 }
 
@@ -535,7 +568,7 @@ export function polarSourcesFor(
         provider: string;
         name: string;
         payers: readonly ("own" | "instance")[];
-        models: readonly { provider: string; model: string; name: string }[];
+        models: readonly (ListedModel & FactSource)[];
         typedModels?: boolean;
     }[],
     sources: readonly CodeSource[]
@@ -564,7 +597,8 @@ export function polarSourcesFor(
                 models: provider.models.map((model) => ({
                     provider: model.provider,
                     model: model.model,
-                    name: model.name
+                    name: model.name,
+                    facts: modelFacts(model)
                 })),
                 typedModels: provider.typedModels === true
             };
@@ -587,7 +621,7 @@ export function withProviderModels(
     sources: readonly CodeSource[],
     providers: readonly {
         provider: string;
-        models: readonly { provider: string; model: string; name: string }[];
+        models: readonly (ListedModel & FactSource)[];
     }[],
     policies: ReadonlyMap<string, EnginePolicy> = new Map(),
     polarPolicy: EnginePolicy | null = null
@@ -613,7 +647,12 @@ export function withProviderModels(
                         (entry) => entry.provider === model.provider && entry.model === model.model
                     )
             )
-            .map((model) => ({ provider, model: model.model, name: model.name }));
+            .map((model) => ({
+                provider,
+                model: model.model,
+                name: model.name,
+                facts: modelFacts(model)
+            }));
         return extra.length > 0 ? { ...source, models: [...source.models, ...extra] } : source;
     });
 }

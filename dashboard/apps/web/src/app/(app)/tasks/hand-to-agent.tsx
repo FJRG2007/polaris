@@ -19,6 +19,7 @@
 import { useRouter } from "next/navigation";
 import { Bot, Loader2 } from "lucide-react";
 import { runAction } from "@/lib/run-action";
+import { FINISH_MODES, readFinishMode, type FinishMode } from "@/lib/polar/finish";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState, useTransition } from "react";
 import { PagedPicker } from "@/components/paged-picker";
@@ -31,7 +32,13 @@ import {
 import type { AgentOption } from "@/lib/agents/agent-readiness";
 import { SignInNotice } from "@/components/agents/agent-select";
 import { CodeModelPicker } from "@/components/polar/code-model-picker";
-import type { CodePick, CodeSource } from "@/lib/polar/agents/code-sources";
+import { readStored, writeStored } from "@/lib/polar/stored";
+import {
+    CODE_PICK_STORAGE_KEY,
+    readStoredPick,
+    type CodePick,
+    type CodeSource
+} from "@/lib/polar/agents/code-sources";
 import {
     Button,
     Dialog,
@@ -39,6 +46,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    Select,
     SegmentedControl,
     Textarea
 } from "@polaris/ui";
@@ -104,6 +112,7 @@ export function HandOffDialog({
             .filter((line) => line !== "")
             .join("\n\n")
     );
+    const [finish, setFinish] = useState<FinishMode | null>("pull");
     const [error, setError] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
     const router = useRouter();
@@ -113,6 +122,7 @@ export function HandOffDialog({
             void runAction(
                 () =>
                     handTaskToAgentAction({
+                        finish,
                         repoId,
                         title: `${reference} ${name}`.slice(0, 80),
                         // The server resolves the tool from this.
@@ -156,6 +166,7 @@ export function HandOffDialog({
                                 rows={6}
                             />
                         </label>
+                        <FinishField value={finish} onChange={setFinish} disabled={busy} />
                         {error ? <p className="text-sm text-danger">{error}</p> : null}
                     </div>
                 )}
@@ -183,6 +194,38 @@ export function HandOffDialog({
         </Dialog>
     );
 }
+
+/** What becomes of the work once it is done. */
+function FinishField({
+    value,
+    onChange,
+    disabled
+}: {
+    value: FinishMode | null;
+    onChange: (mode: FinishMode | null) => void;
+    disabled: boolean;
+}) {
+    const t = useTranslations("tasksDetail");
+    return (
+        <div className="space-y-1">
+            <span className="block text-xs text-muted-foreground">{t("agent.finish.label")}</span>
+            <Select
+                value={value ?? "wait"}
+                onValueChange={(next) => onChange(readFinishMode(next))}
+                disabled={disabled}
+                aria-label={t("agent.finish.label")}
+                options={(["wait", ...FINISH_MODES] as const).map((mode) => ({
+                    value: mode,
+                    label: t(`agent.finish.${mode}.name`)
+                }))}
+            />
+            <p className="text-xs text-muted-foreground">
+                {t(`agent.finish.${value ?? "wait"}.hint`)}
+            </p>
+        </div>
+    );
+}
+
 /**
  * What both handoff dialogs ask before anything else: the repositories, the
  * person's model sources, and which tool cannot be signed in. A handoff is
@@ -201,13 +244,19 @@ function useHandoffChoices() {
             setRepos(choices.repos);
             setAgents(choices.agents);
             setSources(choices.sources);
-            // A source that can sign in first; its own default model.
+            // What they last worked with in Code, while it is still theirs; else
+            // a source that can sign in, on its own default model.
+            const last = readStoredPick(readStored(CODE_PICK_STORAGE_KEY));
+            const kept = choices.sources.find(
+                (source) => source.key === last?.source && source.readiness !== "missing"
+            );
             const first =
                 choices.sources.find((source) => source.readiness === "ready") ??
                 choices.sources[0];
             setPick(
                 (current) =>
                     current ??
+                    (kept ? last : null) ??
                     (first
                         ? {
                               source: first.key,
@@ -220,6 +269,11 @@ function useHandoffChoices() {
         });
     }, []);
 
+    const choose = (next: CodePick | null) => {
+        setPick(next);
+        if (next) writeStored(CODE_PICK_STORAGE_KEY, JSON.stringify(next));
+    };
+
     const source = sources?.find((entry) => entry.key === pick?.source) ?? null;
     const unlinked =
         source?.readiness === "missing"
@@ -230,7 +284,7 @@ function useHandoffChoices() {
                       agent.readiness === "missing"
               ) ?? null)
             : null;
-    return { repos, sources, repoId, setRepoId, pick, setPick, source, unlinked };
+    return { repos, sources, repoId, setRepoId, pick, choose, source, unlinked };
 }
 
 type HandoffChoices = ReturnType<typeof useHandoffChoices>;
@@ -238,7 +292,7 @@ type HandoffChoices = ReturnType<typeof useHandoffChoices>;
 /** The repository and model fields, with the sign-in notice under them. */
 function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boolean }) {
     const t = useTranslations("tasksDetail");
-    const { repos, sources, repoId, setRepoId, pick, setPick, unlinked } = choices;
+    const { repos, sources, repoId, setRepoId, pick, choose, unlinked } = choices;
     return (
         <>
             <label className="block space-y-1">
@@ -256,12 +310,12 @@ function HandoffFields({ choices, busy }: { choices: HandoffChoices; busy: boole
                     aria-label={t("agent.repository")}
                 />
             </label>
-            <label className="block space-y-1">
+            <label className="flex flex-col items-start gap-1">
                 <span className="text-xs text-muted-foreground">{t("agent.agent")}</span>
                 <CodeModelPicker
                     sources={sources}
                     value={pick}
-                    onChange={setPick}
+                    onChange={choose}
                     automatic={false}
                     disabled={busy || sources?.length === 0}
                 />
@@ -293,6 +347,7 @@ export function HandSelectionDialog({
         tasks.length > 1 ? "coordinator" : "workers"
     );
     const [brief, setBrief] = useState("");
+    const [finish, setFinish] = useState<FinishMode | null>("pull");
     const [error, setError] = useState<string | null>(null);
     const [busy, startTransition] = useTransition();
     const router = useRouter();
@@ -308,7 +363,8 @@ export function HandSelectionDialog({
                         mode,
                         repoId: choices.repoId,
                         pick: choices.pick,
-                        brief
+                        brief,
+                        finish
                     }),
                 setError
             ).then((result) => {
@@ -364,6 +420,7 @@ export function HandSelectionDialog({
                                 rows={4}
                             />
                         </label>
+                        <FinishField value={finish} onChange={setFinish} disabled={busy} />
                         <p className="text-xs text-muted-foreground">{t("agent.follows")}</p>
                         {tooMany ? (
                             <p className="text-sm text-danger">

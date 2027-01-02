@@ -59,6 +59,12 @@ interface RelayState {
     readonly inFlight: Map<string, InFlight>;
     /** connectionId -> the sites that browser says the person allowed always. */
     readonly sites: Map<string, readonly string[]>;
+    /** connectionId -> the sites the person told that browser never to use. */
+    readonly never: Map<string, readonly string[]>;
+    /** connectionId -> what that extension can do beyond the first protocol. */
+    readonly features: Map<string, readonly string[]>;
+    /** connectionId -> the sites it may sign in to without asking. */
+    readonly signIns: Map<string, readonly string[]>;
     /** When `seen` was last cleared of browsers that stopped polling. */
     sweptAt: number;
 }
@@ -74,6 +80,9 @@ function state(): RelayState {
         queued: new Map(),
         inFlight: new Map(),
         sites: new Map(),
+        never: new Map(),
+        features: new Map(),
+        signIns: new Map(),
         sweptAt: 0
     };
     return holder[KEY];
@@ -95,6 +104,9 @@ function presentConnections(userId: string, now: number): string[] {
         if (now - at <= PRESENT_MS) continue;
         seen.delete(id);
         relay.sites.delete(id);
+        relay.never.delete(id);
+        relay.features.delete(id);
+        relay.signIns.delete(id);
     }
     if (seen.size === 0) {
         relay.seen.delete(userId);
@@ -120,6 +132,16 @@ export function noteSites(connectionId: string, sites: readonly string[]): void 
     state().sites.set(connectionId, sites.slice(0, SITES_MOST));
 }
 
+export function noteNever(connectionId: string, sites: readonly string[]): void {
+    state().never.set(connectionId, sites.slice(0, SITES_MOST));
+}
+
+/** The sites the browser commands go to says are never to be used. */
+export function neverSites(userId: string, now = Date.now()): readonly string[] {
+    const target = chosenConnection(userId, now);
+    return (target && state().never.get(target)) || [];
+}
+
 /** The sites a poll reports, each checked; the rest dropped. */
 export function sitesHeader(value: string | null): string[] {
     if (!value) return [];
@@ -136,6 +158,29 @@ export function sitesHeader(value: string | null): string[] {
 export function grantedSites(userId: string, now = Date.now()): readonly string[] {
     const target = chosenConnection(userId, now);
     return (target && state().sites.get(target)) || [];
+}
+
+/** What a poll says that extension can do, and where it may sign in unasked. */
+export function noteExtension(
+    connectionId: string,
+    features: string | null,
+    signIns: readonly string[]
+): void {
+    const relay = state();
+    relay.features.set(connectionId, (features ?? "").split(",").slice(0, 16));
+    relay.signIns.set(connectionId, signIns.slice(0, SITES_MOST));
+}
+
+/** Whether the browser commands go to can run a command that needs `feature`. */
+export function browserSupports(userId: string, feature: string, now = Date.now()): boolean {
+    const target = chosenConnection(userId, now);
+    return !!target && !!state().features.get(target)?.includes(feature);
+}
+
+/** The sites that browser says Polar may sign in to without asking. */
+export function signInSites(userId: string, now = Date.now()): readonly string[] {
+    const target = chosenConnection(userId, now);
+    return (target && state().signIns.get(target)) || [];
 }
 
 /** The connection commands go to: the pinned one while it is there. */

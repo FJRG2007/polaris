@@ -51,7 +51,7 @@ export const AGENT_SESSION_STATE_LABELS: Record<AgentSessionState, string> = {
     starting: "Starting",
     working: "Working",
     waiting: "Needs you",
-    idle: "Waiting for you",
+    idle: "Ready",
     stopped: "Stopped",
     failed: "Failed"
 };
@@ -370,24 +370,41 @@ export const AGENT_SESSION_PLACE_LABELS: Record<AgentSessionPlace, string> = {
  * the label in front of it is there so the branch list stays readable to a person
  * who did not start the session.
  */
-export function sessionBranchName(sessionId: string, label: string): string {
+export function sessionBranchName(sessionId: string, label: string, prefix = ""): string {
     const slug = label
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
+        // A ticket key keeps its capitals, which is how trackers match it.
+        .replace(/\b[A-Z][A-Z0-9]{1,9}-\d+\b|[^]/g, (part) =>
+            part.length > 1 ? part : part.toLowerCase()
+        )
+        .replace(/[^A-Za-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 40);
     const short = sessionId.replace(/-/g, "").slice(0, 8);
-    return slug ? `agent/${slug}-${short}` : `agent/${short}`;
+    const under = BRANCH_PREFIX.test(prefix) ? prefix : "agent";
+    return slug ? `${under}/${slug}-${short}` : `${under}/${short}`;
+}
+
+/** What a person may put in front of their sessions' branches: one part of a
+ *  git ref, nothing git would refuse. */
+export const BRANCH_PREFIX = /^[A-Za-z0-9][A-Za-z0-9_-]{0,19}$/;
+
+/** The state a session is shown in, everywhere one is named: one that never
+ *  reported is still starting, whatever its row says. */
+export function shownSessionState(
+    state: AgentSessionState,
+    hasReported: boolean
+): AgentSessionState {
+    return state === "idle" && !hasReported ? "starting" : state;
 }
 
 /**
  * What to call a session on a screen, given whether it has ever reported.
  *
  * `idle` means "the machine is up and the agent is not mid-turn", and its label
- * is "Waiting for you" because that is what it means once an agent has actually
+ * is "Ready" because that is what it means once an agent has actually
  * been working. Before the first report it means something else entirely - the
  * container exists and nothing has been heard from inside it - and calling that
- * "Waiting for you" is the screen telling somebody the agent is done and it is
+ * "Ready" is the screen telling somebody the agent is done and it is
  * their turn, about an agent that has not started.
  *
  * That is exactly what a session stuck on its tool's own trust menu looked like,
@@ -396,8 +413,7 @@ export function sessionBranchName(sessionId: string, label: string): string {
  * rather than the state being bent to fit it.
  */
 export function sessionStateLabel(state: AgentSessionState, hasReported: boolean): string {
-    if (state === "idle" && !hasReported) return "Starting";
-    return AGENT_SESSION_STATE_LABELS[state];
+    return AGENT_SESSION_STATE_LABELS[shownSessionState(state, hasReported)];
 }
 
 /**

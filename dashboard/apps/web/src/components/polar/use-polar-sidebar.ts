@@ -11,6 +11,7 @@
  * toast, when the server refuses.
  */
 
+import { keptFetch } from "@/lib/polar/phone/kept";
 import { useToast } from "@polaris/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -148,7 +149,7 @@ export function usePolarSidebar({
                     // No cache.
                 }
             }
-            fetch("/api/polar/threads")
+            keptFetch("/api/polar/threads")
                 .then((response) => (response.ok ? response.json() : null))
                 .then(
                     (
@@ -338,6 +339,7 @@ export function usePolarSidebar({
     const createProject = async (input: {
         name: string;
         instructions: string;
+        repo?: string;
     }): Promise<PolarProjectRow | null> => {
         const response = await send("/api/polar/projects", "POST", input);
         if (!response?.ok) {
@@ -357,7 +359,7 @@ export function usePolarSidebar({
 
     const updateProject = async (
         id: string,
-        input: { name: string; instructions: string }
+        input: { name: string; instructions: string; repo?: string }
     ): Promise<boolean> => {
         const before = projects?.find((project) => project.id === id);
         setProjects(

@@ -23,6 +23,7 @@ import { listCatalogModels } from "@/lib/agents/model-catalog";
 import { onComputer, polarCatalogue, subscriptionModelFor } from "@/lib/polar/models";
 import { polarAccessFor } from "@/lib/polar/access";
 import { publicAppUrl } from "@/lib/domain-service";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 import {
     CHATGPT_PLAN_PROVIDER,
     CLAUDE_PLAN_PROVIDER,
@@ -86,7 +87,8 @@ export function routeFor(source: SourceFacts): "key" | "instance" | RepoSourceRe
     const provider = source.polarProvider ?? (source.kind === "polar" ? source.logo : null);
     // An API key is what a run is handed; anything else here is a plan or a computer.
     if (!provider) return "plan";
-    return onComputer(provider) ? "instance" : "key";
+    // A model group is resolved by this instance, member by member.
+    return onComputer(provider) || provider === MODEL_GROUP_PROVIDER ? "instance" : "key";
 }
 
 /** Why a source is no use to a repository run on any runner, or null when it is. */

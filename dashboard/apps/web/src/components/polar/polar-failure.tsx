@@ -10,7 +10,10 @@
  * offers to try again.
  */
 
+import { LimitsLeft } from "@/components/polar/access/limits-left";
+import { Button } from "@polaris/ui";
 import Link from "next/link";
+import { sendAction } from "@/lib/poll-fetch";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { hasFreeMarker } from "@/lib/polar/credit";
 import type { ModelSelectorProvider } from "./elements/model-selector";
@@ -23,6 +26,10 @@ import {
 } from "@/lib/polar/provider-failure";
 
 type ModelEntry = ModelSelectorProvider["models"][number];
+
+/** What to do about it, in the card's own line; taller under a finger. */
+const ACTION =
+    "inline-flex items-center font-medium underline [@media(pointer:coarse)]:min-h-9";
 
 /**
  * A model that can stand in for the one that failed. A refused key, an empty
@@ -53,6 +60,14 @@ export function standIn(
     }
     if (failure.kind === "other") return null;
     return models.find((model) => model.provider !== failure.slug) ?? null;
+}
+
+/** A route: a chat stays open across updates, and an action would not. */
+async function sendAnyway(ask: string): Promise<boolean> {
+    return sendAction<{ ok: boolean }>("/api/polar/rules/grant", { ask }).then(
+        (answer) => answer.ok,
+        () => false
+    );
 }
 
 /** The provider a failure names, with the model it refused when that is
@@ -115,39 +130,51 @@ export function PolarFailureNotice({
                       : t("errors.fileUnreadable", { name: stored.name })
                 : stored?.code === "too_many_runs"
                   ? t("errors.tooManyRuns", { max: stored.max })
-                  : stored?.code === "hook_blocked"
-                    ? stored.reason
-                        ? t("errors.hookBlocked", { reason: stored.reason })
-                        : t("errors.hookBlockedPlain")
-                    : stored?.code === "running"
-                      ? t("errors.running")
-                      : stored?.code === "route"
-                        ? t(`gatewayRouting.refusals.${stored.reason}`)
-                        : stored?.code === "subscription"
-                          ? stored.reason === "offline"
-                              ? t("claudeSubscription.needsComputer")
-                              : t(`claudeSubscription.errors.${stored.reason}`)
-                          : stored?.code === "local"
-                            ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
-                            : failure?.tried && failure.tried.length > 1
-                              ? t("errors.provider.allTried", { count: failure.tried.length })
-                              : failure?.detail
-                                ? t(`errors.provider.details.${failure.detail}`, {
-                                      provider: failedName(failure)
-                                  })
-                                : failure?.kind === "content" && failure.said
-                                  ? t("errors.provider.contentSaid", {
-                                        provider: failedName(failure),
-                                        said: failure.said
+                  : stored?.code === "rule"
+                    ? stored.reason === "unavailable"
+                        ? stored.rule
+                            ? t("rules.notice.checkDown", { name: stored.rule })
+                            : t("rules.notice.unavailable")
+                        : [
+                              t(`rules.notice.${stored.reason}`, { name: stored.rule }),
+                              stored.message
+                          ]
+                              .filter(Boolean)
+                              .join(". ")
+                    : stored?.code === "hook_blocked"
+                      ? stored.reason
+                          ? t("errors.hookBlocked", { reason: stored.reason })
+                          : t("errors.hookBlockedPlain")
+                      : stored?.code === "running"
+                        ? t("errors.running")
+                        : stored?.code === "route"
+                          ? t(`gatewayRouting.refusals.${stored.reason}`)
+                          : stored?.code === "subscription"
+                            ? stored.reason === "offline"
+                                ? t("claudeSubscription.needsComputer")
+                                : t(`claudeSubscription.errors.${stored.reason}`)
+                            : stored?.code === "local"
+                              ? t(`localModels.errors.${stored.reason}`, { server: stored.server })
+                              : failure?.tried && failure.tried.length > 1
+                                ? t("errors.provider.allTried", { count: failure.tried.length })
+                                : failure?.detail
+                                  ? t(`errors.provider.details.${failure.detail}`, {
+                                        provider: failedName(failure)
                                     })
-                                  : failure
-                                    ? t(`errors.provider.${failure.kind}`, {
-                                          provider: failedName(failure)
+                                  : failure?.kind === "content" && failure.said
+                                    ? t("errors.provider.contentSaid", {
+                                          provider: failedName(failure),
+                                          said: failure.said
                                       })
-                                    : t("errors.failed");
+                                    : failure
+                                      ? t(`errors.provider.${failure.kind}`, {
+                                            provider: failedName(failure)
+                                        })
+                                      : t("errors.failed");
     // A limit or a file is not fixed by asking again; storage that was away may
     // be back.
     const retry =
+        (stored?.code === "rule" && stored.reason !== "unavailable") ||
         stored?.code === "usage_limit" ||
         stored?.code === "route" ||
         (stored?.code === "file_unreadable" && stored.reason !== "missing")
@@ -159,7 +186,20 @@ export function PolarFailureNotice({
             role="alert"
             className="flex flex-col gap-2 rounded-md border border-danger-edge bg-danger-soft p-2 text-sm text-danger-ink"
         >
-            <p>{sentence}</p>
+            <p className="min-w-0 break-words">{sentence}</p>
+            {stored?.code === "route" && stored.reason === "spend_limit" ? (
+                <LimitsLeft className="border-t-0 px-0" />
+            ) : null}
+            {stored?.code === "rule" && stored.ask && onRetry ? (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => void sendAnyway(stored.ask!).then((ok) => ok && onRetry())}
+                >
+                    {t("rules.notice.send")}
+                </Button>
+            ) : null}
             {failure?.said && failure.kind !== "content" ? (
                 <p className="min-w-0 break-words">
                     {t("errors.provider.said", { provider: failure.provider, said: failure.said })}
@@ -188,7 +228,7 @@ export function PolarFailureNotice({
                                 {mayFix && fixable(entry.kind) ? (
                                     <>
                                         {" "}
-                                        <Link href={keysHref} className="font-medium underline">
+                                        <Link href={keysHref} className={ACTION}>
                                             {t(`errors.provider.fixes.${entry.kind}`)}
                                         </Link>
                                     </>
@@ -208,7 +248,7 @@ export function PolarFailureNotice({
             ) : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {failure && keyProblem && mayFix ? (
-                    <Link href={keysHref} className="font-medium underline">
+                    <Link href={keysHref} className={ACTION}>
                         {failure.payer === "own"
                             ? t("errors.provider.ownKey")
                             : t("errors.provider.openKey")}
@@ -217,27 +257,27 @@ export function PolarFailureNotice({
                 {alternative && onTryWith ? (
                     <button
                         type="button"
-                        className="font-medium underline"
+                        className={ACTION}
                         onClick={() => onTryWith(alternative)}
                     >
                         {t("errors.provider.tryWith", { model: alternative.name })}
                     </button>
                 ) : null}
                 {failure?.keptToPick ? (
-                    <Link href="/polar/settings/routing" className="font-medium underline">
+                    <Link href="/polar/settings/routing" className={ACTION}>
                         {t("errors.provider.keptToPickChange")}
                     </Link>
                 ) : null}
                 {stored?.code === "subscription" &&
                 (stored.reason === "offline" || stored.reason === "relink") ? (
-                    <Link href="/polar/settings/providers" className="font-medium underline">
+                    <Link href="/polar/settings/providers" className={ACTION}>
                         {stored.reason === "relink"
                             ? t("claudeSubscription.signInAgain")
                             : t("claudeSubscription.signIn")}
                     </Link>
                 ) : null}
                 {retry ? (
-                    <button type="button" className="font-medium underline" onClick={retry}>
+                    <button type="button" className={ACTION} onClick={retry}>
                         {t("errors.provider.retry")}
                     </button>
                 ) : null}

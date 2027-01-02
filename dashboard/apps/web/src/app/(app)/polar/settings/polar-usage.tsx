@@ -21,6 +21,7 @@ import { useSettingsModels } from "@/components/polar/settings-models";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import type { ModelSelectorProvider } from "@/components/polar/elements/model-selector";
 import Link from "next/link";
+import { PlanUsageCards } from "@/components/polar/plan-usage/plan-usage-card";
 import { UsageReportCard } from "./polar-usage-report";
 import {
     loadCodeUsageAction,
@@ -33,6 +34,7 @@ export function PolarUsageSettings() {
     const { answer } = useSettingsModels();
     return (
         <div className="flex min-w-0 flex-col gap-8">
+            <PlanUsageCards history />
             <UsageReportCard providers={answer?.providers ?? null} />
             <UsageCard providers={answer?.providers ?? null} />
             <CodeUsageCard />

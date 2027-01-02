@@ -44,6 +44,8 @@ export interface Flags {
     readonly outputFormat?: OutputFormat;
     /** `plr run`: the same as --continue, under Claude Code's name for it. */
     readonly resume?: string;
+    /** `plr run`: leave it to finish on its own, and how its work ends. */
+    readonly finish?: FinishMode;
     /** `plr run`: end the session once the run is over. */
     readonly stop: boolean;
     /** `plr terminal`: which terminal - a local instance id or a Polaris one. */
@@ -78,6 +80,8 @@ export interface Flags {
 
 /** `--output-format`, as `claude -p` takes it (https://code.claude.com/docs/en/headless). */
 export const OUTPUT_FORMATS = ["text", "json", "stream-json"] as const;
+export const FINISH_MODES = ["branch", "pull", "merge"] as const;
+export type FinishMode = (typeof FINISH_MODES)[number];
 export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
 export interface Parsed {
@@ -107,6 +111,7 @@ const OPTIONS = {
     format: { type: "string" },
     "output-format": { type: "string" },
     resume: { type: "string", short: "r" },
+    finish: { type: "string" },
     stop: { type: "boolean" },
     instance: { type: "string" },
     window: { type: "string" },
@@ -158,6 +163,9 @@ export function parse(argv: readonly string[]): Parsed {
         throw usage(`--output-format takes ${OUTPUT_FORMATS.join(", ")}.`);
     if (outputFormat !== undefined && values.format !== undefined)
         throw usage("Use --output-format or --format, not both.");
+    const finish = FINISH_MODES.find((mode) => mode === values.finish);
+    if (values.finish !== undefined && !finish)
+        throw usage(`--finish takes ${FINISH_MODES.join(", ")}.`);
     if (values.resume !== undefined && values.continue !== undefined)
         throw usage("--resume and --continue are the same option: give one.");
     for (const name of ["url", "profile", "from-file", "repo", "agent", "title", "model", "continue", "resume", "instance", "window", "tab", "pane", "params"] as const) {
@@ -187,6 +195,7 @@ export function parse(argv: readonly string[]): Parsed {
             format: values.format === "json" || values.format === "default" ? values.format : undefined,
             outputFormat: typeof outputFormat === "string" ? (outputFormat as OutputFormat) : undefined,
             resume: typeof values.resume === "string" ? values.resume : undefined,
+            finish,
             stop: values.stop === true,
             instance: typeof values.instance === "string" ? values.instance : undefined,
             window: typeof values.window === "string" ? values.window : undefined,

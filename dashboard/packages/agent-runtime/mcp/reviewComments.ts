@@ -4,6 +4,7 @@ import type { Octokit } from "@octokit/rest";
 import { type } from "arktype";
 import { resolveBodyAssets } from "../utils/body.ts";
 import { stripExistingFooter } from "../utils/buildPolarisFooter.ts";
+import { isPolaris } from "../utils/isPolaris.ts";
 import { log } from "../utils/log.ts";
 import * as yes from "../yes/index.ts";
 import type { ToolContext } from "./server.ts";
@@ -406,7 +407,9 @@ export function buildThreadBlocks(
 
     // show all comments in the thread (full conversation history)
     for (const comment of allComments) {
-      const author = comment.author?.login ?? "unknown";
+      const login = comment.author?.login ?? "unknown";
+      // The instructions know this app by one name, whatever GitHub calls it.
+      const author = isPolaris(login) ? "polaris[bot]" : login;
       const isTargetReview = comment.pullRequestReview?.databaseId === reviewId;
       const marker = isTargetReview ? " *" : "";
 

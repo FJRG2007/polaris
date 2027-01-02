@@ -84,6 +84,17 @@ function failedResponse(response: unknown): boolean {
     return record.success === false || typeof record.error === "string" || record.is_error === true;
 }
 
+function launchedAside(response: unknown): boolean {
+    return (
+        !!response &&
+        typeof response === "object" &&
+        (response as Record<string, unknown>).status === "async_launched"
+    );
+}
+
+/** Marks the stored end of a launch that only sent its subagent off. */
+const ASIDE = ":aside";
+
 interface Building {
     id: string;
     agentId: string | null;
@@ -102,9 +113,11 @@ export function decodeSubagentTree(events: readonly TimedHookPayload[]): Subagen
     const nodes: Building[] = [];
     const byAgent = new Map<string, Building>();
     const byCall = new Map<string, Building>();
-    const closeRunning = (at: number | null) => {
+    const detached = new Set<Building>();
+    // A background subagent outlives a turn; only the session's end ends it.
+    const closeRunning = (at: number | null, sessionOver: boolean) => {
         for (const node of nodes) {
-            if (node.status !== "running") continue;
+            if (node.status !== "running" || (!sessionOver && detached.has(node))) continue;
             node.status = "stopped";
             node.endedAt = at;
             node.steps = node.steps.map((step) =>
@@ -172,6 +185,12 @@ export function decodeSubagentTree(events: readonly TimedHookPayload[]): Subagen
         if (name === "PostToolUse" && LAUNCHERS.has(tool)) {
             const node = event.tool_use_id ? byCall.get(event.tool_use_id) : undefined;
             if (!node || node.status !== "running") continue;
+            // Sent to the background: the call answered, the agent has not
+            // finished. Its SubagentStop is what ends it.
+            if (launchedAside(event.tool_response)) {
+                detached.add(node);
+                continue;
+            }
             node.status = failedResponse(event.tool_response) ? "failed" : "done";
             node.endedAt = at;
             continue;
@@ -219,7 +238,8 @@ export function decodeSubagentTree(events: readonly TimedHookPayload[]): Subagen
         }
 
         // The turn ended: whatever still runs was stopped with it.
-        if (name === "Stop" || name === "StopFailure" || name === "SessionEnd") closeRunning(at);
+        if (name === "Stop" || name === "StopFailure" || name === "SessionEnd")
+            closeRunning(at, name === "SessionEnd");
     }
     return nodes.map((node) => ({ ...node, steps: [...node.steps] }));
 }
@@ -250,7 +270,8 @@ const refSchema = z.object({
     agent_transcript_path: text.optional(),
     tool_name: text.optional(),
     tool_use_id: text.optional(),
-    tool_input: z.object({ subagent_type: z.unknown().optional() }).passthrough().optional()
+    tool_input: z.object({ subagent_type: z.unknown().optional() }).passthrough().optional(),
+    tool_response: z.unknown().optional()
 });
 
 /** The subagent fields of a hook payload, checked; nothing for a payload that
@@ -270,7 +291,9 @@ export function hookSubagentRef(payload: unknown): SubagentRef {
                 ? path
                 : null
             : event.tool_use_id && CALL_ID.test(event.tool_use_id)
-              ? event.tool_use_id
+              ? launcher && launchedAside(event.tool_response)
+                  ? `${event.tool_use_id}${ASIDE}`
+                  : event.tool_use_id
               : null;
     return { agentId, agentType: (agentId || launcher) && type ? type : null, ref };
 }
@@ -308,8 +331,9 @@ function payloadOf(row: StoredSubagentEvent): Record<string, unknown> | null {
             return {
                 hook_event_name: "PostToolUse",
                 tool_name: row.subject,
-                ...(row.ref ? { tool_use_id: row.ref } : {}),
+                ...(row.ref ? { tool_use_id: row.ref.replace(ASIDE, "") } : {}),
                 ...(row.kind === "tool.failed" ? { tool_response: { success: false } } : {}),
+                ...(row.ref?.endsWith(ASIDE) ? { tool_response: { status: "async_launched" } } : {}),
                 ...ids
             };
         case "subagent.start":

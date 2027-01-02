@@ -19,7 +19,7 @@
 
 import { holdFlag } from "./pending-flags";
 import { teachSpam } from "./spam";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { prisma } from "@polaris/db";
 import { publishMail } from "./live";
 import * as core from "@polaris/core";
@@ -491,7 +491,7 @@ function settle(
         publishMail({ accountId: account.id, kind: "messages", actorId: userId });
     };
     try {
-        after(read);
+        afterResponse(read);
     } catch {
         // No request to be after: whatever called this is a background pass, and
         // there is nothing waiting on it to be kind to.
@@ -619,7 +619,7 @@ async function setFlag(
         }
     };
     try {
-        after(pushThenRelease);
+        afterResponse(pushThenRelease);
     } catch {
         // No request to be after - a rule firing on a sync, a sweep - so there is
         // nothing waiting on this to be kind to.

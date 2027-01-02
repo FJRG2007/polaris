@@ -71,11 +71,17 @@ export function versionsOf(tree: VersionTree, id: string): string[] {
     return versions;
 }
 
-/** The newest message that follows this one, or null at the end of a path. */
+/** The newest message that follows this one, or null at the end of a path. An
+ *  answer stopped before it said anything is taken only when it is all there is. */
 function newestChild(tree: VersionTree, id: string): string | null {
     let found: string | null = null;
-    for (const [key, entry] of tree) if (entry.parentId === id) found = key;
-    return found;
+    let blank: string | null = null;
+    for (const [key, entry] of tree) {
+        if (entry.parentId !== id) continue;
+        if (isEmptyAnswer(entry.message)) blank = key;
+        else found = key;
+    }
+    return found ?? blank;
 }
 
 /**

@@ -12,14 +12,22 @@
  * Server-only.
  */
 
+import { pausedSessionIds } from "./machine/db";
 import * as core from "@polaris/core";
 import { prisma, type Prisma } from "@polaris/db";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as queue from "@/lib/agents/session-queue";
 import { readSessionCursor, sessionCursor } from "@/lib/agents/session-cursor";
-import { deliverIntoSession, type DeliveryResult } from "@/lib/agents/session-deliver";
 import {
+    deliverIntoSession,
+    type DeliveryRefusal,
+    type DeliveryResult
+} from "@/lib/agents/session-deliver";
+import {
+    askState,
+    FROM_SESSION_PREFIX,
     messageFromSession,
+    readSessionMessage,
     SESSION_LIST_PAGE,
     statusOf,
     type SessionListQuery,
@@ -67,6 +75,7 @@ export function sessionListWhere(
     return {
         startedById: userId,
         polarHiddenAt: query.view === "archived" ? { not: null } : null,
+        contentDeletedAt: null,
         ...(query.tag ? { tags: { has: query.tag } } : {}),
         ...(and.length > 0 ? { AND: and } : {})
     };
@@ -122,7 +131,7 @@ export async function listSessionRows(
     const page = records.slice(0, SESSION_LIST_PAGE);
     const last = page.at(-1);
     return {
-        rows: page.map((record) => rowOf(record, label)),
+        rows: await withPaused(page.map((record) => rowOf(record, label))),
         next:
             records.length > SESSION_LIST_PAGE && last
                 ? sessionCursor({ id: last.id, createdAt: last.createdAt.toISOString() })
@@ -141,7 +150,12 @@ export async function setArchived(
     const { count } = await prisma.agentSession.updateMany({
         where: archived
             ? { id: sessionId, startedById: userId, state: { in: OVER }, polarHiddenAt: null }
-            : { id: sessionId, startedById: userId, polarHiddenAt: { not: null } },
+            : {
+                  id: sessionId,
+                  startedById: userId,
+                  polarHiddenAt: { not: null },
+                  contentDeletedAt: null
+              },
         data: { polarHiddenAt: archived ? new Date() : null }
     });
     return count > 0;
@@ -173,7 +187,13 @@ export async function listChildSessions(
         take: CHILDREN_LISTED,
         select: ROW_SELECT
     });
-    return records.map((record) => rowOf(record, label));
+    return withPaused(records.map((record) => rowOf(record, label)));
+}
+
+/** Marks the rows whose machine is asleep, in one read. */
+async function withPaused(rows: SessionListRow[]): Promise<SessionListRow[]> {
+    const asleep = await pausedSessionIds(rows.map((row) => row.id));
+    return asleep.size === 0 ? rows : rows.map((row) => (asleep.has(row.id) ? { ...row, paused: true } : row));
 }
 
 export type ChildRefusal = "notFound" | "notLive" | "notFinished" | "failed";
@@ -209,6 +229,90 @@ export async function actOnChild(
     } catch (error) {
         console.error(`[agent-session] ${childId}: ${action} from its parent failed:`, error);
         return { refusal: "failed" };
+    }
+}
+
+const WAIT_EACH_MS = 2_000;
+/** How much of an agent's last answer a wait hands back. */
+const WAIT_ANSWER = 4_000;
+/** How long a message with nothing said after it counts as a turn on its way:
+ *  the state only moves once the tool reports the turn. */
+const SENT_MS = 60_000;
+
+/** Whether the session was just sent a message it has not begun to answer. */
+async function justSent(sessionId: string): Promise<boolean> {
+    const last = await prisma.agentSessionMessage.findFirst({
+        where: { sessionId, role: { in: ["user", "agent"] }, kind: "text" },
+        orderBy: { createdAt: "desc" },
+        select: { role: true, createdAt: true }
+    });
+    return last?.role === "user" && Date.now() - last.createdAt.getTime() < SENT_MS;
+}
+
+export interface WaitedSession {
+    readonly id: string;
+    readonly title: string;
+    readonly state: core.AgentSessionState;
+    /** Still on a turn, or not started. */
+    readonly working: boolean;
+    readonly failed: boolean;
+    /** The agent's last words, once it stopped. */
+    readonly answer: string | null;
+}
+
+/**
+ * Hold until the person's sessions named stop working - all of them, or the
+ * first - or until `ms` pass. Null when one of them is not theirs.
+ */
+export async function waitForSessions(
+    userId: string,
+    ids: readonly string[],
+    until: "all" | "any",
+    ms: number
+): Promise<WaitedSession[] | null> {
+    const wanted = [...new Set(ids)];
+    const end = Date.now() + ms;
+    for (;;) {
+        const rows = await prisma.agentSession.findMany({
+            where: { id: { in: wanted }, startedById: userId },
+            select: { id: true, title: true, state: true, turnFailedAt: true }
+        });
+        if (rows.length !== wanted.length) return null;
+        const seen = (
+            await Promise.all(
+                rows.map(async (row) => {
+                    const status = statusOf({
+                        state: row.state,
+                        turnFailed: Boolean(row.turnFailedAt)
+                    });
+                    return {
+                        id: row.id,
+                        title: row.title,
+                        state: row.state as core.AgentSessionState,
+                        working:
+                            status === "working" ||
+                            (status === "needs_you" && (await justSent(row.id))),
+                        failed: status === "failed"
+                    };
+                })
+            )
+        ).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
+        const working = seen.filter((row) => row.working).length;
+        const met = until === "all" ? working === 0 : working < seen.length;
+        if (met || Date.now() + WAIT_EACH_MS > end)
+            return Promise.all(
+                seen.map(async (row) => {
+                    const last = row.working
+                        ? null
+                        : await prisma.agentSessionMessage.findFirst({
+                              where: { sessionId: row.id, role: "agent", kind: "text" },
+                              orderBy: { createdAt: "desc" },
+                              select: { body: true }
+                          });
+                    return { ...row, answer: last?.body.slice(0, WAIT_ANSWER) ?? null };
+                })
+            );
+        await new Promise((resolve) => setTimeout(resolve, WAIT_EACH_MS));
     }
 }
 
@@ -272,7 +376,8 @@ export async function sendBetweenSessions(
     text: string,
     /** Typed by the person on a Polaris screen, which may start a stopped
      *  session again. A key, a tool call or another session never does. */
-    byPerson = false
+    byPerson = false,
+    asking = false
 ): Promise<DeliveryResult | { refusal: SendRefusal }> {
     if (fromId === toId) return { refusal: "self" };
     let sender: { id: string; title: string } | null = null;
@@ -287,8 +392,123 @@ export async function sendBetweenSessions(
     return deliverIntoSession(
         toId,
         userId,
-        messageFromSession(sender, text),
+        messageFromSession(sender, text, asking),
         undefined,
         byPerson && fromId === null
     );
+}
+
+/** Most messages from other sessions one inbox read hands back. */
+export const INBOX_MAX = 20;
+
+export interface InboxMessage {
+    readonly from: string;
+    readonly title: string;
+    readonly text: string;
+    readonly at: string;
+    /** Still behind the running turn; it also arrives when the turn ends. */
+    readonly waiting: boolean;
+}
+
+/** What other sessions of the same person sent this one, newest first, those
+ *  still waiting included. Null when the session is not theirs. */
+export async function sessionInbox(
+    userId: string,
+    sessionId: string
+): Promise<InboxMessage[] | null> {
+    if (!(await ownSession(userId, sessionId))) return null;
+    const [queued, said] = await Promise.all([
+        prisma.agentQueuedPrompt.findMany({
+            where: { sessionId, text: { startsWith: FROM_SESSION_PREFIX } },
+            orderBy: { createdAt: "desc" },
+            take: INBOX_MAX,
+            select: { text: true, createdAt: true }
+        }),
+        prisma.agentSessionMessage.findMany({
+            where: { sessionId, role: "user", body: { startsWith: FROM_SESSION_PREFIX } },
+            orderBy: { createdAt: "desc" },
+            take: INBOX_MAX,
+            select: { body: true, createdAt: true }
+        })
+    ]);
+    const rows = [
+        ...queued.map((row) => ({ body: row.text, at: row.createdAt, waiting: true })),
+        ...said.map((row) => ({ body: row.body, at: row.createdAt, waiting: false }))
+    ];
+    return rows
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        .slice(0, INBOX_MAX)
+        .flatMap(({ body, at, waiting }) => {
+            const read = readSessionMessage(body);
+            return read
+                ? [{ from: read.id, title: read.title, text: read.text, at: at.toISOString(), waiting }]
+                : [];
+        });
+}
+
+export type AskOutcome =
+    | { readonly answer: string }
+    | { readonly pending: true }
+    | { readonly refusal: SendRefusal | DeliveryRefusal };
+
+/** Send a question to another session and hold until it answers, or until `ms`
+ *  pass. */
+export async function askSession(
+    userId: string,
+    fromId: string | null,
+    toId: string,
+    text: string,
+    ms: number
+): Promise<AskOutcome> {
+    const start = new Date();
+    const end = start.getTime() + ms;
+    const sent = await sendBetweenSessions(userId, fromId, toId, text, false, true);
+    if ("refusal" in sent) return { refusal: sent.refusal };
+    const sender = fromId
+        ? await prisma.agentSession.findFirst({
+              where: { id: fromId, startedById: userId },
+              select: { id: true, title: true }
+          })
+        : null;
+    const asked = messageFromSession(sender, text, true);
+    for (;;) {
+        const [row, delivered] = await Promise.all([
+            prisma.agentSession.findFirst({
+                where: { id: toId, startedById: userId },
+                select: { state: true, turnFailedAt: true }
+            }),
+            prisma.agentSessionMessage.findFirst({
+                where: {
+                    sessionId: toId,
+                    role: "user",
+                    createdAt: { gte: start },
+                    body: { contains: asked }
+                },
+                orderBy: { createdAt: "asc" },
+                select: { createdAt: true }
+            })
+        ]);
+        if (!row) return { refusal: "gone" };
+        const answer = delivered
+            ? await prisma.agentSessionMessage.findFirst({
+                  where: {
+                      sessionId: toId,
+                      role: "agent",
+                      kind: "text",
+                      createdAt: { gte: delivered.createdAt }
+                  },
+                  orderBy: { createdAt: "desc" },
+                  select: { body: true, createdAt: true }
+              })
+            : null;
+        const state = askState({
+            deliveredAt: delivered?.createdAt ?? null,
+            status: statusOf({ state: row.state, turnFailed: Boolean(row.turnFailedAt) }),
+            answeredAt: answer?.createdAt ?? null
+        });
+        if (state === "answered" && answer) return { answer: answer.body.slice(0, WAIT_ANSWER) };
+        if (state === "failed") return { refusal: "failed" };
+        if (Date.now() + WAIT_EACH_MS > end) return { pending: true };
+        await new Promise((resolve) => setTimeout(resolve, WAIT_EACH_MS));
+    }
 }

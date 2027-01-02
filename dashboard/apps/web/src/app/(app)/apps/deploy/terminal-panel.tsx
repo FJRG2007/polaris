@@ -17,13 +17,17 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, RotateCw, Search, ShieldAlert } from "lucide-react";
 import type { LocalPath } from "@/lib/server-local-path";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { TerminalView, type TerminalTransport } from "./terminal-view";
+import { TerminalView, type TerminalLinks, type TerminalTransport } from "./terminal-view";
 
 /** Bytes received and not yet drawn, past which the far end is asked to stop
  *  sending and below which it is asked to go on. Wide apart, so a busy stream
  *  is not a pause and a resume on every chunk. */
 const FLOW_HIGH = 512 * 1024;
 const FLOW_LOW = 64 * 1024;
+
+/** Saved commands already typed, so a panel put back on screen does not type one
+ *  again. */
+const ranCommands = new Set<number>();
 
 /** What to attach to: a container on a deploy target, a container on a
  *  Containers connection, a registered server - as the Polaris login, or as root
@@ -172,7 +176,10 @@ function ticketBody(target: TerminalTarget, resume: string | undefined): Record<
         case "docker":
             return { connectionId: target.connectionId, containerRef: target.containerRef };
         case "agent":
-            return { sessionId: target.sessionId, ...(target.shell === undefined ? {} : { shell: true }) };
+            return {
+                sessionId: target.sessionId,
+                ...(target.shell === undefined ? {} : { shell: true, shellNumber: target.shell })
+            };
         default:
             return { applicationId: target.applicationId, mode: "terminal" };
     }
@@ -202,9 +209,11 @@ export function TerminalPanel({
     onMoved,
     polarPlace,
     toolbar,
+    run,
     fill = false,
     menuContainer,
-    height = "h-80"
+    height = "h-80",
+    links
 }: {
     target: TerminalTarget;
     label: string;
@@ -222,12 +231,17 @@ export function TerminalPanel({
     polarPlace?: string;
     /** More buttons for the header, after the panel's own. */
     toolbar?: ReactNode;
+    /** A command typed into the shell and entered, once per `id`, as soon as
+     *  it is connected. */
+    run?: { readonly command: string; readonly id: number };
     /** Fill the parent's height instead of the fixed `height`. */
     fill?: boolean;
     /** Where the right-click menu is portalled: the element shown full screen,
      *  when there is one, or nothing would be seen of it. */
     menuContainer?: HTMLElement | null;
     height?: string;
+    /** Where the links in its output lead. */
+    links?: TerminalLinks;
     /** For a server shell: look for the server on the network after nothing
      *  answered at its recorded address, and move it there when found. */
     findServer?: () => Promise<FindServerResult>;
@@ -245,6 +259,13 @@ export function TerminalPanel({
     const lookedForServer = useRef(false);
     // A Retry returns to the session this panel was on, not a fresh one.
     const sessionRef = useRef(resumeId);
+    const sendRef = useRef<((data: string) => void) | null>(null);
+    useEffect(() => {
+        if (!run || ranCommands.has(run.id) || status.kind !== "connected") return;
+        if (!sendRef.current) return;
+        ranCommands.add(run.id);
+        sendRef.current(`${run.command}\r`);
+    }, [run, status.kind]);
     const callbacks = useRef({ onSession, onClosed });
     callbacks.current = { onSession, onClosed };
 
@@ -339,10 +360,15 @@ export function TerminalPanel({
             // pasting `{"flow":"pause"}` would otherwise have stopped the
             // terminal it was pasted into.
             const encoder = new TextEncoder();
-            sink.input((data) => {
+            const send = (data: string) => {
                 if (ws.readyState === WebSocket.OPEN) ws.send(encoder.encode(data));
+            };
+            sink.input(send);
+            sendRef.current = send;
+            undo.push(() => {
+                sink.input(null);
+                sendRef.current = null;
             });
-            undo.push(() => sink.input(null));
             // Every size change is told to the shell.
             undo.push(sink.onResize(sendSize));
         })();
@@ -382,6 +408,7 @@ export function TerminalPanel({
             fill={fill}
             menuContainer={menuContainer}
             height={height}
+            links={links}
         >
             {failure ? (
                 <FailureNote

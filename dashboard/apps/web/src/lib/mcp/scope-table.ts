@@ -144,6 +144,9 @@ export const MCP_ONLY_SCOPES = {
     // what it is in a run; a person's key holds them only if ticked.
     "agents.coordinate": { requires: "agents.manage", category: "development", sensitive: true },
     "agents.report": { requires: "agents.read", category: "development" },
+    // Searching the knowledge collections somebody reads, on the permission
+    // that lets them write things down.
+    "knowledge.read": { requires: "notes.use", category: "productivity" },
     "mail.read": { requires: "mail.use", category: "mail" },
     // Sending is its own grant: an assistant that writes to people outside
     // Polaris in the person's name is a different decision from one that reads.

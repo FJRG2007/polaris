@@ -54,12 +54,15 @@ export interface NativeModel {
     readonly name: string;
     /** The provider the tool files it under; empty when it did not say. */
     readonly provider: string;
+    /** Set when the tool has a faster tier for it. */
+    readonly fast?: boolean;
 }
 
 export const nativeModelSchema = z.object({
     id: z.string().min(1).max(200),
     name: z.string().max(200),
-    provider: z.string().max(100)
+    provider: z.string().max(100),
+    fast: z.boolean().optional()
 });
 
 /** A stored list, read back. Anything malformed reads as nothing. */
@@ -399,6 +402,17 @@ export function parseModelCacheRows(text: string): NativeModel[] {
     return text.split("\n").flatMap((line) => (line.trim() ? providerRecords(parseJson(line), "") : []));
 }
 
+/** Codex's faster tier, as it is named in a model's `serviceTiers`. */
+export const CODEX_FAST_TIER = "priority";
+
+/** Whether a model's service tiers, as OpenAI lists them, hold the faster one. */
+export function hasFastTier(tiers: unknown): boolean {
+    return (
+        Array.isArray(tiers) &&
+        tiers.some((tier) => (tier as { id?: unknown } | null)?.id === CODEX_FAST_TIER)
+    );
+}
+
 const codexListSchema = z.object({
     id: z.literal(2),
     result: z.object({
@@ -408,7 +422,8 @@ const codexListSchema = z.object({
                 model: z.string().optional(),
                 displayName: z.string().optional(),
                 hidden: z.boolean().optional(),
-                isDefault: z.boolean().optional()
+                isDefault: z.boolean().optional(),
+                serviceTiers: z.array(z.object({ id: z.string() })).nullish()
             })
         )
     })
@@ -426,7 +441,12 @@ export function parseCodexModelList(text: string): NativeModel[] {
             const id = (entry.id || entry.model || "").trim();
             if (!id || entry.hidden) continue;
             const at = id.indexOf("/");
-            models.push({ id, name: entry.displayName?.trim() || id, provider: at > 0 ? id.slice(0, at) : "" });
+            models.push({
+                id,
+                name: entry.displayName?.trim() || id,
+                provider: at > 0 ? id.slice(0, at) : "",
+                ...(hasFastTier(entry.serviceTiers) ? { fast: true } : {})
+            });
         }
         return models;
     }
@@ -444,8 +464,9 @@ export function normalize(models: readonly NativeModel[]): NativeModel[] {
         const name = (model.name.trim() || id).slice(0, 200);
         const provider = model.provider.trim().slice(0, 100);
         const previous = byId.get(id);
+        const fast = previous?.fast || model.fast ? { fast: true } : {};
         if (!previous) {
-            byId.set(id, { id, name, provider });
+            byId.set(id, { id, name, provider, ...fast });
             continue;
         }
         // A bare id (or its part after the provider) is no name: a later
@@ -454,7 +475,8 @@ export function normalize(models: readonly NativeModel[]): NativeModel[] {
         byId.set(id, {
             id,
             name: bare && name !== id && name !== previous.name ? name : previous.name,
-            provider: previous.provider || provider
+            provider: previous.provider || provider,
+            ...fast
         });
     }
     return [...byId.values()];

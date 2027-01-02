@@ -383,7 +383,9 @@
                 "cli": "Command line",
                 "terminal": "Terminal",
                 "streamdeck": "Stream Deck",
-                "tv": "TV"
+                "tv": "TV",
+                "watch": "Watch",
+                "vscode": "VS Code"
             },
             "appVersion": "{app} {version}",
             "reported": "Reported by its apps: {facts}",

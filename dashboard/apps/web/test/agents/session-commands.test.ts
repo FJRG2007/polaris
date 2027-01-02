@@ -133,8 +133,9 @@ describe("the boot script", () => {
         const setup = commands.LAUNCH_SCRIPT;
         expect(setup).toContain('if [ "$POLARIS_AGENT_CONFIG" = "claude" ]; then');
         expect(setup).toContain(
-            '--settings \\"$POLARIS_STATE_DIR/settings.json\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\"'
+            '--settings \\"$s\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\"'
         );
+        expect(setup).toContain('s="$POLARIS_STATE_DIR/settings.json"');
         // Never echoed: the launch line is shown in the terminal.
         expect(setup).not.toContain('echo "polaris: starting $POLARIS_LAUNCH"');
     });
@@ -526,7 +527,9 @@ describe("the boot script for an enrolled server", () => {
 
     it("closes every conditional it opens, which filtering one script into another did not", () => {
         const lines = host.split("\n").map((line) => line.trim());
-        expect(lines.filter((line) => line.startsWith("if ")).length).toBe(
+        // One written on a single line closes itself.
+        const opened = lines.filter((line) => line.startsWith("if ") && !line.endsWith("; fi"));
+        expect(opened.length).toBe(
             lines.filter((line) => line === "fi").length
         );
         expect(lines.filter((line) => line === "fi").length).toBeGreaterThan(0);
@@ -931,7 +934,7 @@ describe("finding the address a login printed", () => {
 describe("the directories a server's session names", () => {
     it("expands a stored $HOME prefix the way the agent's hook command will", () => {
         const lines = commands.SESSION_SETUP.split("\n").filter((line) =>
-            line.startsWith('case "$POLARIS_')
+            /^case "\$POLARIS_(WORKDIR|STATE_DIR)"/.test(line)
         );
         expect(lines).toHaveLength(2);
         const result = spawnSync(

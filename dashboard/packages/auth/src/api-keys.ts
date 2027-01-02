@@ -81,11 +81,11 @@ export interface ApiKeyView {
  * revocable and narrowed to its owner the same way; the kind only says where it
  * came from, so the list can label it and the CLI can end its own sign-in.
  */
-export type ApiKeyKind = "key" | "cli" | "streamdeck" | "tv" | "terminal";
+export type ApiKeyKind = "key" | "cli" | "streamdeck" | "tv" | "watch" | "terminal" | "vscode";
 
 /** The kind a stored row names, with anything unknown read as an ordinary key. */
 export function apiKeyKindOf(stored: string): ApiKeyKind {
-    return stored === "cli" || stored === "streamdeck" || stored === "tv" || stored === "terminal"
+    return stored === "cli" || stored === "streamdeck" || stored === "tv" || stored === "watch" || stored === "terminal" || stored === "vscode"
         ? stored
         : "key";
 }

@@ -13,6 +13,7 @@
  */
 
 import { z } from "zod";
+import { CODEX_FAST_TIER } from "../native-models";
 import type * as core from "@polaris/core";
 import type { PermissionStatus } from "../session-permissions";
 
@@ -73,17 +74,36 @@ export const MODE_SETTINGS: Readonly<
         }
     >
 > = {
-    ask: { approvalPolicy: "on-request", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } },
-    edits: { approvalPolicy: "on-request", sandbox: "workspace-write", sandboxPolicy: { type: "workspaceWrite" } },
+    ask: {
+        approvalPolicy: "on-request",
+        sandbox: "read-only",
+        sandboxPolicy: { type: "readOnly" }
+    },
+    edits: {
+        approvalPolicy: "on-request",
+        sandbox: "workspace-write",
+        sandboxPolicy: { type: "workspaceWrite" }
+    },
     plan: { approvalPolicy: "never", sandbox: "read-only", sandboxPolicy: { type: "readOnly" } },
-    full: { approvalPolicy: "never", sandbox: "danger-full-access", sandboxPolicy: { type: "dangerFullAccess" } },
+    full: {
+        approvalPolicy: "never",
+        sandbox: "danger-full-access",
+        sandboxPolicy: { type: "dangerFullAccess" }
+    },
     // Codex's own "auto": works inside the checkout without asking and asks
     // before anything that would leave it (the network, outside writes).
-    auto: { approvalPolicy: "on-request", sandbox: "workspace-write", sandboxPolicy: { type: "workspaceWrite" } }
+    auto: {
+        approvalPolicy: "on-request",
+        sandbox: "workspace-write",
+        sandboxPolicy: { type: "workspaceWrite" }
+    }
 };
 
 /** The server->client requests that are an approval Polaris asks the person. */
-export const APPROVAL_METHODS = ["item/commandExecution/requestApproval", "item/fileChange/requestApproval"] as const;
+export const APPROVAL_METHODS = [
+    "item/commandExecution/requestApproval",
+    "item/fileChange/requestApproval"
+] as const;
 export type ApprovalMethod = (typeof APPROVAL_METHODS)[number];
 
 export function isApprovalMethod(method: string): method is ApprovalMethod {
@@ -110,7 +130,10 @@ export type ApprovalParams = z.infer<typeof approvalParamsSchema>;
  * becomes `acceptForSession` where the request offers it and falls back to a
  * once-only `accept`, never the other way round. Pure.
  */
-export function decisionFor(status: PermissionStatus, offered: readonly unknown[] | null | undefined): string {
+export function decisionFor(
+    status: PermissionStatus,
+    offered: readonly unknown[] | null | undefined
+): string {
     const allowed = (decision: string) => !offered || offered.includes(decision);
     if (status === "always" && allowed("acceptForSession")) return "acceptForSession";
     if ((status === "always" || status === "allow") && allowed("accept")) return "accept";
@@ -118,14 +141,75 @@ export function decisionFor(status: PermissionStatus, offered: readonly unknown[
     return "cancel";
 }
 
+/** What the person is asked. `input` is a tool server's call, as sent. */
+export interface ApprovalPrompt {
+    readonly tool: string;
+    readonly detail: string;
+    readonly command: string | null;
+    readonly inside: boolean;
+    readonly input?: Record<string, unknown>;
+}
+
+/** Codex asking whether a tool server's tool may run: a question of its own
+ *  kind sent as a form (codex-rs/protocol, `mcp_approval_meta.rs`). */
+export const MCP_ASK_METHOD = "mcpServer/elicitation/request";
+const mcpAskSchema = z.object({
+    serverName: text(200),
+    message: text(4_000).catch(""),
+    _meta: z.object({
+        codex_approval_kind: z.literal("mcp_tool_call"),
+        tool_name: text(200).optional(),
+        tool_params: z.record(z.unknown()).nullish().catch(null),
+        persist: z.unknown().optional()
+    })
+});
+export type McpAsk = z.infer<typeof mcpAskSchema>;
+
+/** The tool approval a form request is, or null for any other form. Pure. */
+export function readMcpAsk(params: unknown): McpAsk | null {
+    const parsed = mcpAskSchema.safeParse(params);
+    return parsed.success ? parsed.data : null;
+}
+
+/** The prompt for it, the tool named as every agent's tool server call is. Pure. */
+export function mcpAskPrompt(ask: McpAsk): ApprovalPrompt {
+    const input = ask._meta.tool_params ?? {};
+    return {
+        tool: `mcp__${ask.serverName}__${ask._meta.tool_name ?? "tool"}`.slice(0, 80),
+        detail: (Object.keys(input).length > 0 ? JSON.stringify(input) : ask.message).slice(0, 400),
+        command: null,
+        inside: false,
+        input
+    };
+}
+
+/** The answer to it; "always" holds for the session where Codex offers that,
+ *  and no answer ends the turn as a refused command's does. Pure. */
+export function mcpAskAnswer(ask: McpAsk, status: PermissionStatus): Record<string, unknown> {
+    if (status === "deny") return { action: "decline", content: null, _meta: null };
+    if (status !== "allow" && status !== "always") return { action: "cancel", content: null, _meta: null };
+    const keeps = [ask._meta.persist].flat().includes("session");
+    return { action: "accept", content: {}, _meta: status === "always" && keeps ? { persist: "session" } : null };
+}
+
 /** What the prompt names: the command, else the files' root, else the kind. Pure. */
-export function approvalPrompt(method: ApprovalMethod, params: ApprovalParams): { tool: string; detail: string } {
+export function approvalPrompt(
+    method: ApprovalMethod,
+    params: ApprovalParams
+): ApprovalPrompt {
     if (method === "item/commandExecution/requestApproval") {
         const detail = [params.command, params.reason].filter(Boolean).join("\n");
-        return { tool: "shell", detail: detail.slice(0, 400) };
+        const command = params.command ?? null;
+        return { tool: "shell", detail: detail.slice(0, 400), command, inside: false };
     }
     const detail = [params.grantRoot, params.reason].filter(Boolean).join("\n");
-    return { tool: "apply_patch", detail: detail.slice(0, 400) };
+    return {
+        tool: "apply_patch",
+        detail: detail.slice(0, 400),
+        command: null,
+        // Codex names a root only for a change outside the checkout.
+        inside: !params.grantRoot
+    };
 }
 
 export const threadResultSchema = z.object({ thread: z.object({ id: text(256) }) });
@@ -145,6 +229,8 @@ export const turnCompletedSchema = z.object({
 export const itemDeltaSchema = z.object({
     threadId: text(256).optional(),
     itemId: text(256),
+    /** Which titled part of a reasoning summary it adds to. */
+    summaryIndex: z.number().int().optional(),
     delta: z.string()
 });
 
@@ -152,9 +238,18 @@ const textInput = z.object({ type: z.string(), text: z.string().optional() });
 
 /** The `ThreadItem` kinds a history row is made from. Any other kind is skipped. */
 export const threadItemSchema = z.discriminatedUnion("type", [
-    z.object({ type: z.literal("userMessage"), id: text(256), content: z.array(textInput).max(256) }),
+    z.object({
+        type: z.literal("userMessage"),
+        id: text(256),
+        content: z.array(textInput).max(256)
+    }),
     z.object({ type: z.literal("agentMessage"), id: text(256), text: z.string() }),
     z.object({ type: z.literal("plan"), id: text(256), text: z.string() }),
+    z.object({
+        type: z.literal("reasoning"),
+        id: text(256),
+        summary: z.array(z.string()).max(256).optional()
+    }),
     z.object({
         type: z.literal("commandExecution"),
         id: text(256),
@@ -188,3 +283,26 @@ export const itemEventSchema = z.object({
     threadId: text(256).optional(),
     item: z.object({ type: z.string(), id: text(256) }).passthrough()
 });
+
+/** What `serviceTier` is called on the wire: Codex's `fast` setting is the
+ *  `priority` tier, and `default` is the standard one, said out loud
+ *  (`ServiceTier::request_value`, codex-rs/protocol/src/config_types.rs). */
+export const FAST_TIER = CODEX_FAST_TIER;
+export const STANDARD_TIER = "default";
+
+const modelListSchema = z.object({
+    data: z.array(
+        z.object({
+            id: z.string().optional(),
+            model: z.string().optional(),
+            isDefault: z.boolean().optional()
+        })
+    )
+});
+
+/** The default model in an answer to `model/list`, or null. Pure. */
+export function defaultModelOf(answer: unknown): string | null {
+    const parsed = modelListSchema.safeParse(answer);
+    const entry = parsed.success ? parsed.data.data.find((each) => each.isDefault) : undefined;
+    return entry?.model || entry?.id || null;
+}

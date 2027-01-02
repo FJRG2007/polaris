@@ -169,7 +169,8 @@ describe("Polar Code's keys", () => {
     it("lists every action under Code, movable, on keys a browser hands a page", () => {
         expect(code.map((definition) => definition.id)).toContain("code.interrupt");
         for (const definition of code) {
-            expect(keys.isRebindable(definition), definition.id).toBe(true);
+            // Going to the first nine by number is one action with nine fixed keys.
+            expect(keys.isRebindable(definition) || Boolean(definition.fixed?.length), definition.id).toBe(true);
             for (const binding of definition.defaults) expect(keys.isBindable(binding), binding).toBe(true);
         }
     });
@@ -184,6 +185,16 @@ describe("Polar Code's keys", () => {
         );
         // A dead key with no Alt is still nothing (an accent being typed).
         expect(keys.bindingOfEvent(press("Dead", {}, "Quote"))).toBeNull();
+    });
+
+    it("tells a number with Alt from the same number with Alt and Shift", () => {
+        const both = ["code.goToTab", "code.goToSession"];
+        expect(keys.shortcutMatching(resolved, press("2", { alt: true }, "Digit2"), both)).toBe("code.goToTab");
+        expect(keys.shortcutMatching(resolved, press("@", { alt: true, shift: true }, "Digit2"), both)).toBe(
+            "code.goToSession"
+        );
+        // A French keyboard types a digit with Shift: it is that digit, no more.
+        expect(keys.bindingOfEvent(press("2", { shift: true }, "Digit2"))).toBe("2");
     });
 
     it("answers the symbol typed, whatever the layout put it under", () => {

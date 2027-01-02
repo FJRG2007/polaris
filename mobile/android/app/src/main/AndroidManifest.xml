@@ -306,5 +306,6 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:theme="@style/Theme.Polaris.Link" />
+        <receiver android:name=".PermissionAnswer" android:exported="false" />
     </application>
 </manifest>

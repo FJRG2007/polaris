@@ -19,7 +19,9 @@
 import { z } from "zod";
 import * as facts from "@/lib/agents/session-pr-facts";
 import type * as status from "@/lib/agents/session-status";
+import { jobOf } from "@/lib/agents/pull-lifecycle";
 import { COMMENT_MAX } from "@/lib/agents/pr-reply-quote";
+import { REACTIONS, type Reaction } from "@/lib/agents/pull-reactions";
 
 const GRAPHQL_URL = "https://api.github.com/graphql";
 const FETCH_TIMEOUT_MS = 10_000;
@@ -37,10 +39,11 @@ const TIMELINE_QUERY = `query($owner:String!,$repo:String!,$number:Int!){
   repository(owner:$owner,name:$repo){
     pullRequest(number:$number){${facts.PULL_FIELDS}
       title
+      autoMergeRequest{ enabledAt }
       commitList: commits(last:${COMMIT_LIMIT}){ totalCount nodes{ commit{ oid messageHeadline committedDate url author{ name user{ login } } } } }
-      conversation: comments(last:${CONVERSATION_LIMIT}){ totalCount nodes{ id body url createdAt author{ login __typename } } }
-      reviewSummaries: reviews(last:${REVIEW_LIMIT}, states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED]){ nodes{ id state url submittedAt body author{ login __typename } } }
-      threads: reviewThreads(last:${THREAD_LIMIT}){ nodes{ id isResolved path line comments(first:${THREAD_REPLY_LIMIT}){ totalCount nodes{ id body url createdAt author{ login __typename } } } } }
+      conversation: comments(last:${CONVERSATION_LIMIT}){ totalCount nodes{ id body url createdAt author{ login __typename } viewerCanUpdate viewerCanDelete reactionGroups{ content viewerHasReacted reactors{ totalCount } } } }
+      reviewSummaries: reviews(last:${REVIEW_LIMIT}, states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED]){ nodes{ id state url submittedAt body author{ login __typename } viewerCanUpdate reactionGroups{ content viewerHasReacted reactors{ totalCount } } } }
+      threads: reviewThreads(last:${THREAD_LIMIT}){ nodes{ id isResolved path line comments(first:${THREAD_REPLY_LIMIT}){ totalCount nodes{ id body url createdAt author{ login __typename } viewerCanUpdate viewerCanDelete reactionGroups{ content viewerHasReacted reactors{ totalCount } } } } } }
     }
   }
 }`;
@@ -54,7 +57,22 @@ const optShort = short.nullish();
 const body = z.string().max(BODY_MAX).nullish();
 const author = z.object({ login: optShort, __typename: optShort }).nullish();
 
-const commentNode = z.object({
+const saidNode = z.object({
+    viewerCanUpdate: z.boolean().nullish(),
+    viewerCanDelete: z.boolean().nullish(),
+    reactionGroups: z
+        .array(
+            z.object({
+                content: short,
+                viewerHasReacted: z.boolean().nullish(),
+                reactors: z.object({ totalCount: z.number().int().nonnegative() }).nullish()
+            })
+        )
+        .max(50)
+        .nullish()
+});
+
+const commentNode = saidNode.extend({
     id: short,
     body,
     url: optShort,
@@ -64,6 +82,7 @@ const commentNode = z.object({
 
 const timelineNode = facts.pullNode.extend({
     title: z.string().max(1_000).nullish(),
+    autoMergeRequest: z.object({ enabledAt: optShort }).nullish(),
     commitList: z
         .object({
             totalCount: z.number().int().nonnegative().nullish(),
@@ -99,8 +118,8 @@ const timelineNode = facts.pullNode.extend({
         .object({
             nodes: z
                 .array(
-                    z
-                        .object({
+                    saidNode
+                        .extend({
                             id: short,
                             state: optShort,
                             url: optShort,
@@ -160,6 +179,17 @@ export interface TimelineComment {
     author: TimelineAuthor;
     body: string;
     url: string | null;
+    /** Absent when the host did not say, and then none is offered. */
+    reactions?: TimelineReaction[];
+    /** Whether whoever reads it may change its words, or take it away. */
+    canEdit?: boolean;
+    canDelete?: boolean;
+}
+
+export interface TimelineReaction {
+    content: Reaction;
+    count: number;
+    mine: boolean;
 }
 
 export type ReviewState = "approved" | "changes_requested" | "commented" | "dismissed";
@@ -186,6 +216,8 @@ export interface TimelineCheck {
     name: string;
     state: CheckState;
     url: string | null;
+    /** The GitHub Actions job behind it, whose log can be read here. */
+    job?: number;
 }
 
 export interface PullTimeline {
@@ -201,6 +233,8 @@ export interface PullTimeline {
     mergeable: status.Mergeability;
     /** GitHub's own merge state, upper case (`CLEAN`, `BLOCKED`, ...), or "". */
     mergeState: string;
+    /** GitHub merges it by itself once everything it waits for is met. */
+    autoMerge: boolean;
     checks: {
         verdict: status.CiState;
         passed: number;
@@ -239,8 +273,41 @@ function commentOf(node: z.infer<typeof commentNode>): TimelineComment {
         at: node.createdAt ?? "",
         author: loginOf(node.author),
         body: clip(node.body),
-        url: safeUrl(node.url)
+        url: safeUrl(node.url),
+        ...(node.reactionGroups ? { reactions: reactionsOf(node.reactionGroups) } : {}),
+        // Saving words that were cut here would cut them there.
+        ...(node.viewerCanUpdate && (node.body ?? "").length <= BODY_SHOWN ? { canEdit: true } : {}),
+        ...(node.viewerCanDelete ? { canDelete: true } : {})
     };
+}
+
+function reactionsOf(
+    groups: NonNullable<z.infer<typeof saidNode>["reactionGroups"]>
+): TimelineReaction[] {
+    return groups.flatMap((group) => {
+        const count = group.reactors?.totalCount ?? 0;
+        return count > 0 && group.content in REACTIONS
+            ? [{ content: group.content as Reaction, count, mine: group.viewerHasReacted === true }]
+            : [];
+    });
+}
+
+export type SaidKind = "comment" | "review" | "threadComment";
+
+/** What on this pull request an id names, or null when nothing here has it. */
+export function saidOn(
+    timeline: PullTimeline,
+    id: string
+): { kind: SaidKind; comment: TimelineComment } | null {
+    for (const entry of timeline.entries) {
+        if (entry.kind === "thread") {
+            const comment = entry.comments.find((one) => one.id === id);
+            if (comment) return { kind: "threadComment", comment };
+        } else if (entry.kind !== "commit" && entry.id === id) {
+            return { kind: entry.kind, comment: entry };
+        }
+    }
+    return null;
 }
 
 function reviewState(value: string | null | undefined): ReviewState | null {
@@ -294,11 +361,16 @@ export function timelineFrom(pull: TimelineNode): PullTimeline {
     const contexts = facts.latestCheckRuns(
         (rollup?.contexts?.nodes ?? []).filter((node): node is facts.ContextNode => node !== null)
     );
-    const list: TimelineCheck[] = contexts.map((node) => ({
-        name: (node.__typename === "StatusContext" ? node.context : node.name) || "?",
-        state: checkState(node),
-        url: safeUrl(node.__typename === "StatusContext" ? node.targetUrl : node.detailsUrl)
-    }));
+    const list: TimelineCheck[] = contexts.map((node) => {
+        const url = safeUrl(node.__typename === "StatusContext" ? node.targetUrl : node.detailsUrl);
+        const job = jobOf(url);
+        return {
+            name: (node.__typename === "StatusContext" ? node.context : node.name) || "?",
+            state: checkState(node),
+            url,
+            ...(job ? { job } : {})
+        };
+    });
     const passed = list.filter((check) => check.state === "passed").length;
 
     const entries: TimelineEntry[] = [];
@@ -324,7 +396,7 @@ export function timelineFrom(pull: TimelineNode): PullTimeline {
         entries.push({
             kind: "review",
             state,
-            ...commentOf({ id: node.id, body: node.body, url: node.url, createdAt: node.submittedAt, author: node.author })
+            ...commentOf({ ...node, createdAt: node.submittedAt })
         });
     }
     for (const node of pull.conversation?.nodes ?? []) {
@@ -360,6 +432,7 @@ export function timelineFrom(pull: TimelineNode): PullTimeline {
         review: observation.review,
         mergeable: observation.mergeable,
         mergeState: (pull.mergeStateStatus ?? "").trim().toUpperCase(),
+        autoMerge: Boolean(pull.autoMergeRequest),
         checks: {
             verdict: observation.checks,
             passed,
@@ -473,6 +546,32 @@ export async function replyToReviewThread(
     if (!parsed.success || errors.length > 0 || res.status < 200 || res.status >= 300)
         return { ok: false, reason: "failed", message };
     if (!parsed.data.data?.addPullRequestReviewThreadReply?.comment?.id)
+        return { ok: false, reason: "failed", message };
+    return { ok: true };
+}
+
+/** Marks a review thread resolved, or opens it again. Never throws. */
+export async function setThreadResolved(
+    threadId: string,
+    resolved: boolean,
+    token: string,
+    fetchImpl: typeof fetch = fetch
+): Promise<ReplyOutcome> {
+    const name = resolved ? "resolveReviewThread" : "unresolveReviewThread";
+    const res = await graphql(
+        token,
+        `mutation($threadId:ID!){ ${name}(input:{threadId:$threadId}){ thread{ id } } }`,
+        { threadId },
+        fetchImpl
+    );
+    if (!res) return { ok: false, reason: "failed", message: "" };
+    if (res.limited) return { ok: false, reason: "limited", message: "" };
+    const errors =
+        (res.body as { errors?: { type?: string; message?: string }[] } | null)?.errors ?? [];
+    const message = String(errors[0]?.message ?? "").slice(0, 500);
+    if (res.status === 401 || res.status === 403 || errors.some((error) => error.type === "FORBIDDEN"))
+        return { ok: false, reason: "notAllowed", message };
+    if (errors.length > 0 || res.status < 200 || res.status >= 300)
         return { ok: false, reason: "failed", message };
     return { ok: true };
 }

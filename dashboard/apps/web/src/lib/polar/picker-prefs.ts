@@ -8,12 +8,17 @@
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import {
+    favoritesSchema,
     rankRecent,
     sourceOrderSchema,
     type PickerPrefs,
     type RecentPick
 } from "@/lib/polar/picker-order";
-import { accountSourceKey, machineSourceKey, polarSourceKey } from "@/lib/polar/agents/code-sources";
+import {
+    accountSourceKey,
+    machineSourceKey,
+    polarSourceKey
+} from "@/lib/polar/agents/code-sources";
 
 /** How far back "Recent" reads, in rows of each kind: bounded by the
  *  (userId, createdAt) indexes both tables carry. */
@@ -48,7 +53,12 @@ async function recentFor(userId: string): Promise<RecentPick[]> {
     const uses: (RecentPick & { at: Date })[] = [];
     for (const row of usage) {
         if (!row.provider || !row.model) continue;
-        uses.push({ source: polarSourceKey(row.provider), provider: row.provider, model: row.model, at: row.createdAt });
+        uses.push({
+            source: polarSourceKey(row.provider),
+            provider: row.provider,
+            model: row.model,
+            at: row.createdAt
+        });
     }
     for (const row of sessions) {
         const provider = row.modelProvider ?? core.agentCliById(row.cli)?.model?.provider ?? "";
@@ -68,21 +78,33 @@ async function recentFor(userId: string): Promise<RecentPick[]> {
 export async function pickerPrefsFor(userId: string): Promise<PickerPrefs> {
     const [row, recent] = await Promise.all([
         prisma.polarPreference
-            .findUnique({ where: { userId }, select: { sourceOrder: true } })
+            .findUnique({ where: { userId }, select: { sourceOrder: true, favoriteModels: true } })
             .catch(() => null),
         recentFor(userId)
     ]);
     const order = sourceOrderSchema.safeParse(row?.sourceOrder ?? []);
-    return { order: order.success ? order.data : [], recent };
+    const favorites = favoritesSchema.safeParse(row?.favoriteModels ?? []);
+    return {
+        order: order.success ? order.data : [],
+        recent,
+        favorites: favorites.success ? favorites.data : []
+    };
 }
 
-/** Stores the order, already validated, and answers it. */
-export async function setPickerOrder(userId: string, order: readonly string[]): Promise<readonly string[]> {
+/** Stores what was sent, already validated, and answers what is kept. */
+export async function savePickerPrefs(
+    userId: string,
+    { order, favorites }: { order?: readonly string[]; favorites?: readonly string[] }
+): Promise<Pick<PickerPrefs, "order" | "favorites">> {
+    const data = {
+        ...(order ? { sourceOrder: [...order] } : {}),
+        ...(favorites ? { favoriteModels: [...favorites] } : {})
+    };
     const row = await prisma.polarPreference.upsert({
         where: { userId },
-        create: { userId, sourceOrder: [...order] },
-        update: { sourceOrder: [...order] },
-        select: { sourceOrder: true }
+        create: { userId, ...data },
+        update: data,
+        select: { sourceOrder: true, favoriteModels: true }
     });
-    return row.sourceOrder;
+    return { order: row.sourceOrder, favorites: row.favoriteModels };
 }

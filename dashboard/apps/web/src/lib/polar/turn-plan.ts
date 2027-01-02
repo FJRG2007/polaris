@@ -38,6 +38,8 @@ export interface TurnPlan {
     choice: ModelChoice;
     /** The model asked for when it no longer exists and the first usable one stood in. */
     fellBackFrom: string | null;
+    /** Set when the model asked for is one the company rules do not allow. */
+    fellBackWhy?: "not_allowed";
     /** A model picked by hand that nothing else may answer for
      *  (`pinnedFallsBack` off): a refusal says so and where to change it. */
     keptToPick: boolean;
@@ -73,7 +75,7 @@ export async function planPolarTurn(
     let choice: ModelChoice = tries[0] ?? picked;
     let resolved = await resolve(choice);
     for (const next of tries.slice(1)) {
-        if (typeof resolved !== "string") break;
+        if (typeof resolved !== "string" || resolved === "group_limit") break;
         const attempt = await resolve(next);
         if (typeof attempt !== "string") {
             choice = next;
@@ -81,6 +83,16 @@ export async function planPolarTurn(
         }
     }
     let fellBackFrom: string | null = null;
+    let fellBackWhy: "not_allowed" | undefined;
+    if (resolved === "model_not_allowed") {
+        const attempt = await resolve(automaticChoice(choice.intelligence));
+        if (typeof attempt !== "string") {
+            fellBackFrom = choice.model;
+            fellBackWhy = "not_allowed";
+            choice = automaticChoice(choice.intelligence);
+            resolved = attempt;
+        }
+    }
     if (resolved === "unknown_model" && !keepsToList) {
         const first = (await polarModelOptions(userId, access))[0]?.models[0];
         if (first) {
@@ -95,6 +107,11 @@ export async function planPolarTurn(
         }
     }
     if (typeof resolved === "string") return resolved;
+    // A model group is its own list: nothing outside it stands in, so its
+    // monthly limit holds.
+    if (!resolved.automatic && resolved.routed?.steps[0]?.groupId) {
+        return { resolved, choice, fellBackFrom, keptToPick: false };
+    }
     const routing = pinnedByHand(picked, choice) ? await polarRouting(userId) : null;
     const later = turnStandIns(
         picked,
@@ -122,7 +139,7 @@ export async function planPolarTurn(
         const stand = await resolve(automaticChoice(choice.intelligence));
         if (typeof stand !== "string") whenBusy.push(stand);
     }
-    return { resolved: followedBy(userId, resolved, others, whenBusy), choice, fellBackFrom, keptToPick };
+    return { resolved: followedBy(userId, resolved, others, whenBusy), choice, fellBackFrom, fellBackWhy, keptToPick };
 }
 
 /**

@@ -129,6 +129,32 @@ describe("remote input", () => {
         ]);
     });
 
+    it("keeps the page, colors it and copies from it through the container", () => {
+        const sent = (input: unknown) => protocol.inputToCdp(protocol.browserInputSchema.parse(input));
+        expect(sent({ kind: "keep", what: "pdf" })).toEqual([{ method: "Polaris.keep", params: { what: "pdf" } }]);
+        expect(sent({ kind: "scheme", scheme: "" })).toEqual([{ method: "Polaris.scheme", params: { scheme: "" } }]);
+        expect(sent({ kind: "copy" })).toEqual([{ method: "Polaris.copy", params: {} }]);
+        expect(protocol.browserInputSchema.safeParse({ kind: "keep", what: "cookies" }).success).toBe(false);
+    });
+
+    it("answers a page's question, and a site's sign-in with its two fields", () => {
+        const answer = (input: object) =>
+            protocol.inputToCdp(parse({ kind: "dialog", ...input }));
+        expect(answer({ accept: true })).toEqual([
+            { method: "Polaris.dialog", params: { accept: true, text: "" } }
+        ]);
+        expect(answer({ accept: true, text: "fixture-pass", user: "ada" })).toEqual([
+            {
+                method: "Polaris.dialog",
+                params: { accept: true, text: "fixture-pass", user: "ada" }
+            }
+        ]);
+        for (const type of ["signin", "certificate"]) {
+            const dialog = { type, message: "example.com", prompt: "" };
+            expect(protocol.browserStateSchema.parse({ status: "ready", dialog }).dialog).toEqual(dialog);
+        }
+    });
+
     it("only ever produces a method the container relays", () => {
         const samples: unknown[] = [
             { kind: "pointer", phase: "up", x: 0.1, y: 0.1, button: "right" },

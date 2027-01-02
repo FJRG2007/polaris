@@ -88,6 +88,11 @@ export function shownSessionBranch(
 }
 
 /** The branch a new session is stored with: none without a repository. */
-export function createdSessionBranch(sessionId: string, repoId: string | null, title: string): string {
-    return repoId ? core.sessionBranchName(sessionId, title) : "";
+export function createdSessionBranch(
+    sessionId: string,
+    repoId: string | null,
+    title: string,
+    prefix = ""
+): string {
+    return repoId ? core.sessionBranchName(sessionId, title, prefix) : "";
 }

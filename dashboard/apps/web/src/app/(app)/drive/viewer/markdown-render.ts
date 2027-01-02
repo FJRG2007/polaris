@@ -32,9 +32,13 @@ function escapeHtml(text: string): string {
  * and only the languages this document actually fences are loaded. The sanitizer
  * is deliberately strict: style/link/iframe/script/form/object and inline `style`
  * attributes are stripped, so a document can never inject CSS, exfiltrate, or run
- * script - only formatting, links, and images survive. All same-origin.
+ * script - only formatting, links, and images survive. All same-origin. Without
+ * `images` nothing in it is loaded from anywhere.
  */
-export async function renderMarkdown(markdown: string): Promise<string> {
+export async function renderMarkdown(
+    markdown: string,
+    { images = true }: { images?: boolean } = {}
+): Promise<string> {
     const fenced = [...markdown.matchAll(FENCE)].map((match) => match[1] ?? "");
     const [{ Marked }, purifyModule, highlight] = await Promise.all([
         import("marked"),
@@ -83,7 +87,8 @@ export async function renderMarkdown(markdown: string): Promise<string> {
             "meta",
             "base",
             "object",
-            "embed"
+            "embed",
+            ...(images ? [] : ["img", "picture", "source", "video", "audio", "svg", "image"])
         ],
         FORBID_ATTR: ["style", "srcset", "onerror", "onload"],
         ADD_ATTR: ["target", "rel"]

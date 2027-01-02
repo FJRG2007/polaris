@@ -2,7 +2,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { hookScript } from "@/lib/agents/session-hooks";
 import {
     ACP_LAUNCH_SCRIPT,
     ACP_READ_BYTES,
@@ -12,6 +13,7 @@ import {
     acpReadCommand,
     acpSignalCommand,
     acpWriteCommand,
+    CLAUDE_CHAT_SCRIPT,
     conversationHandBackCommand,
     HAND_BACK_INTERACTIVE,
     parseAcpRead,
@@ -36,6 +38,55 @@ describe("acpLaunchCommand", () => {
         expect(command).toContain(`-n ${ACP_WINDOW}`);
         // The old generation goes before the window is replaced.
         expect(command.indexOf('rm -f "$a/generation"')).toBeLessThan(command.indexOf("tmux kill-window"));
+    });
+
+    it("writes the script Claude Code runs through in Chat beside it", () => {
+        const command = acpLaunchCommand(STATE, ["agent"]);
+        expect(decoded(command, "claude-chat.sh")).toBe(CLAUDE_CHAT_SCRIPT);
+        expect(command).toContain('chmod 0755 "$a/claude-chat.sh"');
+    });
+
+    // The adapter starts Claude Code itself and passes neither `--settings` nor
+    // `--mcp-config`: in Chat a repository's rules were not checked, and the
+    // agent had none of Polaris's tools.
+    it.runIf(hasSh())("gives Claude Code in Chat the session's rules, tools and words", () => {
+        const dir = mkdtempSync(join(tmpdir(), "polaris-claude-chat-"));
+        const claude = join(dir, "claude");
+        writeFileSync(
+            claude,
+            '#!/bin/sh\necho "chat=$POLARIS_HOOK_CHAT"\nfor a in "$@"; do echo "$a"; done\n'
+        );
+        chmodSync(claude, 0o755);
+        const script = join(dir, "claude-chat.sh");
+        writeFileSync(script, CLAUDE_CHAT_SCRIPT);
+        writeFileSync(join(dir, "settings.json"), "{}");
+        writeFileSync(join(dir, "mcp.json"), "{}");
+        writeFileSync(join(dir, "git-identity"), "");
+        const run = (...args: string[]) =>
+            execFileSync("sh", [script, ...args], {
+                encoding: "utf8",
+                env: { ...process.env, POLARIS_STATE_DIR: dir, POLARIS_CLAUDE_BIN: claude }
+            })
+                .trim()
+                .split("\n");
+
+        // A hook script from before Chat was told apart would record each step twice.
+        writeFileSync(join(dir, "hook.sh"), "curl https://x/events");
+        expect(run("--input-format", "stream-json")).not.toContain("--settings");
+        // Unless it holds the repository's rules, which come first.
+        writeFileSync(join(dir, "hook.sh"), "curl https://x/permission?guard=1");
+        expect(run("--input-format", "stream-json")).toContain("--settings");
+
+        writeFileSync(join(dir, "hook.sh"), hookScript("https://x/events", "token"));
+        const said = run("--input-format", "stream-json", "--resume", "a b");
+        expect(said[0]).toBe("chat=1");
+        expect(said).toContain("a b");
+        expect(said[said.indexOf("--settings") + 1]).toBe(`${dir}/settings.json`);
+        expect(said[said.indexOf("--mcp-config") + 1]).toBe(`${dir}/mcp.json`);
+        expect(said).toContain("--append-system-prompt");
+        // Anything that is not a conversation goes through untouched.
+        expect(run("--version")).toEqual(["chat=", "--version"]);
+        rmSync(dir, { recursive: true, force: true });
     });
 
     it("refuses an empty, unprintable or overlong launch line", () => {

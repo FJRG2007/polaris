@@ -115,7 +115,9 @@
         "tvUpdateReport": "That is not an update report.",
         "tvUpdateStale": "That update request is no longer current.",
         "terminalSignInAsk": "Send the computer's name, and only scopes Polaris Terminal may ask for.",
-        "terminalNotASignIn": "This key was not handed to Polaris Terminal by its sign-in, so it cannot sign itself out here. Revoke it on the API keys screen."
+        "terminalNotASignIn": "This key was not handed to Polaris Terminal by its sign-in, so it cannot sign itself out here. Revoke it on the API keys screen.",
+        "vscodeSignInAsk": "Send the computer's name, and only scopes Polaris for VS Code may ask for.",
+        "vscodeNotASignIn": "This key was not handed to Polaris for VS Code by its sign-in, so it cannot sign itself out here. Revoke it on the API keys screen."
     },
     "refusals": {
         "session": {
@@ -295,7 +297,17 @@
             "yes": "Yes",
             "no": "No"
         },
+        "agents": {
+            "waiting": "{count, plural, one {# waiting} other {# waiting}}",
+            "nothing": "No agent is waiting.",
+            "gone": "That request is no longer open.",
+            "changed": "This is another request. Read it and press again."
+        },
         "actions": {
+            "agents_status": "Agents working",
+            "agents_approve": "Allow what an agent asks",
+            "agents_decline": "Decline what an agent asks",
+            "agents_open": "Talk to Polar",
             "chat_send": "Send a message",
             "chat_unread": "Unread messages",
             "chat_open": "Open Chat",

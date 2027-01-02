@@ -8,7 +8,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const PLAN = "0190c6a0-0000-7000-8000-0000000000a1";
 
-const state = vi.hoisted(() => ({ startedWith: null as unknown, agents: true }));
+const state = vi.hoisted(() => ({
+    startedWith: null as unknown,
+    agents: true,
+    finish: vi.fn(async () => undefined)
+}));
 
 vi.mock("@/lib/session", () => ({
     requireUser: async () => ({ id: "u1", isAdmin: false }),
@@ -43,6 +47,20 @@ vi.mock("@/components/agents/sessions/actions", () => ({
         return { id: "started" };
     }
 }));
+
+// Reading and setting up repositories is test/agents/reachable-repos.test.ts.
+vi.mock("@/lib/agents/reachable-repos", () => ({}));
+vi.mock("@/lib/agents/pick-repo", () => ({
+    pickedRepo: async (_owner: string, ref: string) =>
+        ref === "github:acme/new"
+            ? { id: "44444444-4444-4444-8444-444444444444" }
+            : ref === "github:acme/closed"
+              ? { error: "GitHub says no" }
+              : ref === BODY.repoId
+                ? { id: ref }
+                : null
+}));
+vi.mock("@/lib/agents/session-finish", () => ({ startFinish: state.finish }));
 
 // The rest of Tasks' server graph is not reached here.
 for (const path of [
@@ -84,6 +102,7 @@ const BODY = {
 
 beforeEach(() => {
     state.startedWith = null;
+    state.finish.mockClear();
 });
 
 describe("handTaskToAgentAction", () => {
@@ -105,9 +124,27 @@ describe("handTaskToAgentAction", () => {
         expect(state.startedWith).not.toHaveProperty("pick");
     });
 
+    it("starts on a repository that was never set up, and says why one cannot be", async () => {
+        const pick = { source: `account:${PLAN}`, provider: "anthropic", model: null };
+        expect(await handTaskToAgentAction({ ...BODY, pick, repoId: "github:acme/new" })).toEqual({
+            id: "started"
+        });
+        expect(state.startedWith).toMatchObject({ repoId: "44444444-4444-4444-8444-444444444444" });
+        state.startedWith = null;
+        expect(await handTaskToAgentAction({ ...BODY, pick, repoId: "github:acme/closed" })).toEqual({
+            error: "GitHub says no"
+        });
+        expect(
+            await handTaskToAgentAction({ ...BODY, pick, repoId: "55555555-5555-4555-8555-555555555555" })
+        ).toEqual({ error: "t:errors.agentRunNoRepo" });
+        expect(state.startedWith).toBeNull();
+    });
+
     it("refuses an account without Agents, in Tasks' words, starting nothing", async () => {
         state.agents = false;
-        expect(await handTaskToAgentAction({ ...BODY, pick: null })).toEqual({ error: "t:errors.agentRunNotAllowed" });
+        expect(await handTaskToAgentAction({ ...BODY, pick: null })).toEqual({
+            error: "t:errors.agentRunNotAllowed"
+        });
         state.agents = true;
         expect(state.startedWith).toBeNull();
     });
@@ -120,5 +157,16 @@ describe("handTaskToAgentAction", () => {
             error: "t:code.noSource"
         });
         expect(state.startedWith).toBeNull();
+    });
+
+    it("leaves the session to finish on its own when asked, and never on a value it does not know", async () => {
+        const pick = { source: `account:${PLAN}`, provider: "anthropic", model: null };
+        await handTaskToAgentAction({ ...BODY, pick, finish: "merge" });
+        expect(state.finish).toHaveBeenCalledExactlyOnceWith("started", "merge", "Fix it");
+        expect(state.startedWith).not.toHaveProperty("finish");
+        state.finish.mockClear();
+        await handTaskToAgentAction({ ...BODY, pick, finish: null });
+        await handTaskToAgentAction({ ...BODY, pick, finish: "force-push" });
+        expect(state.finish).not.toHaveBeenCalled();
     });
 });

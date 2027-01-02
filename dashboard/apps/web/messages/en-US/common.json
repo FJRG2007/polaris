@@ -1,7 +1,22 @@
 {
+    "schedule": {
+        "minutes": "{count, plural, one {Every minute} other {Every # minutes}}",
+        "hours": "Every {count} hours",
+        "hourly": "Every hour",
+        "hourlyAt": "Every hour at minute {minute}",
+        "at": "{days} at {times}",
+        "on": "{often}, {days}",
+        "everyDay": "every day",
+        "workdays": "Monday to Friday",
+        "each": "every {days}",
+        "monthDays": "{count, plural, one {day {days} of each month} other {days {days} of each month}}"
+    },
     "actions": {
+        "showMore": "Show more",
+        "showLess": "Show less",
         "save": "Save",
         "saving": "Saving...",
+        "close": "Close",
         "cancel": "Cancel"
     },
     "optimistic": {
@@ -120,6 +135,8 @@
             "analytics.site": "a site's visitor numbers",
             "telemetry.project": "a telemetry project's issues",
             "backup.plan": "a backup plan",
+            "data.connection": "a saved database",
+            "polar.knowledge": "a knowledge collection",
             "note.note": "a note",
             "dns.filter": "the network filter's statistics",
             "agents.session": "an agent session",
@@ -216,6 +233,7 @@
             "exitFullscreen": "Leave full screen",
             "find": "Find in output"
         },
+        "hideImage": "Hide {name}",
         "menu": {
             "copy": "Copy",
             "paste": "Paste",
@@ -226,7 +244,15 @@
             "copied": "Copied",
             "copyFailed": "Could not copy",
             "pasteBlocked": "The browser blocked reading the clipboard. Press Ctrl+V in the terminal instead.",
-            "find": "Find"
+            "find": "Find",
+            "split": "Split terminal",
+            "reset": "Reset",
+            "larger": "Larger text",
+            "smaller": "Smaller text",
+            "commands": "Saved commands",
+            "copyId": "Copy session ID",
+            "settings": "Terminal settings",
+            "fork": "Fork session"
         },
         "polar": {
             "aboutSelection": "This is from my terminal on {place}. What does it mean, and what should I do?",
@@ -236,6 +262,8 @@
         "find": {
             "label": "Find in terminal",
             "placeholder": "Find",
+            "wholeWord": "Whole word",
+            "regex": "Regular expression",
             "matchCase": "Match case",
             "previous": "Previous match",
             "next": "Next match",
@@ -243,6 +271,74 @@
             "count": "{current} of {total}",
             "none": "No matches",
             "tooMany": "Over {limit}"
+        },
+        "phone": {
+            "more": "More terminal actions",
+            "history": "Command history",
+            "editKeys": "My keys",
+            "fit": "Fit to screen width",
+            "wide": "Keep 80 columns",
+            "textSize": "Text size",
+            "smaller": "Smaller text",
+            "larger": "Larger text",
+            "searchHistory": "Search commands",
+            "noHistory": "Commands you send show here.",
+            "noMatch": "No command matches.",
+            "clearHistory": "Clear history",
+            "nothing": "Nothing to copy yet.",
+            "keyName": "Name on the key",
+            "keyText": "Text it types",
+            "keyLetter": "One letter",
+            "withCtrl": "Hold Ctrl",
+            "thenEnter": "Press Enter after",
+            "noKeys": "Add a key for what you type most.",
+            "addKey": "Add key",
+            "earlier": "Move {name} earlier",
+            "later": "Move {name} later",
+            "edit": "Edit {name}",
+            "remove": "Remove {name}",
+            "bottom": "Go to the latest line"
+        },
+        "programCopied": "A program copied {count, plural, one {# character} other {# characters}}",
+        "programCopyOff": "A program tried to copy. Allow it in Terminal settings.",
+        "settings": {
+            "title": "Terminal settings",
+            "hint": "{surface, select, app {Kept in this app.} other {Kept on this browser.}} Programs can never read your clipboard.",
+            "family": "Font",
+            "cursor": "Cursor shape",
+            "lineHeight": "Line height",
+            "scrollback": "Scrollback",
+            "lines": "{count} lines",
+            "blink": "Blinking cursor",
+            "copyOnSelect": "Copy what is selected",
+            "trimCopy": "Trim indentation when copying",
+            "rightClickPaste": "Right click copies or pastes",
+            "optionIsMeta": "Use Option as Alt on a Mac",
+            "programCopy": "Let programs copy to the clipboard",
+            "families": {
+                "system": "System",
+                "menlo": "Menlo",
+                "consolas": "Consolas",
+                "courier": "Courier"
+            },
+            "cursors": {
+                "block": "Block",
+                "bar": "Bar",
+                "underline": "Underline"
+            },
+            "import": "Colors from another terminal",
+            "importHint": "Paste a theme from Ghostty, Kitty, Alacritty or Windows Terminal",
+            "importUse": "Use these colors",
+            "importFailed": "No background color was found in that text.",
+            "themeDark": "Dark mode theme",
+            "themeLight": "Light mode theme",
+            "themes": {
+                "polaris": "Polaris",
+                "black": "Black",
+                "light": "White",
+                "own": "Yours",
+                "paper": "Paper"
+            }
         }
     },
     "storage": {

@@ -19,7 +19,8 @@
  */
 
 export interface ProviderEndpoint {
-    api: "openai" | "anthropic" | "mistral";
+    /** `responses` is the OpenAI Responses API. */
+    api: "openai" | "anthropic" | "mistral" | "responses";
     baseUrl: string;
 }
 
@@ -107,12 +108,63 @@ export const PROVIDER_ENDPOINTS: Readonly<Record<string, ProviderEndpoint>> = {
     aihubmix: { api: "openai", baseUrl: "https://aihubmix.com/v1" },
     meta: { api: "openai", baseUrl: "https://api.meta.ai/v1" },
     infer: { api: "openai", baseUrl: "https://infer.flow7.org/v1" },
+    // Perplexity's Agent API, which serves its own and other labs' models with
+    // tools; its older chat API takes none (docs.perplexity.ai, 2026-12-31).
+    "perplexity-agent": { api: "responses", baseUrl: "https://api.perplexity.ai/v1" },
+    // Each from its own documentation, read 2027-01-01.
+    concentrate: { api: "openai", baseUrl: "https://api.concentrate.ai/v1" },
+    "merge-gateway": { api: "openai", baseUrl: "https://api-gateway.merge.dev/v1/openai" },
+    neosmith: { api: "openai", baseUrl: "https://router.neosmith.ai/v1" },
+    vivgrid: { api: "openai", baseUrl: "https://api.vivgrid.com/v1" },
+    "salad-cloud": { api: "openai", baseUrl: "https://ai.salad.cloud/v1" },
+    zenifra: { api: "openai", baseUrl: "https://ai.zenifra.com/v1" },
+    ppio: { api: "openai", baseUrl: "https://api.ppio.com/openai/v1" },
+    eurouter: { api: "openai", baseUrl: "https://api.eurouter.ai/v1" },
+    publicai: { api: "openai", baseUrl: "https://api.publicai.co/v1" },
+    kyma: { api: "openai", baseUrl: "https://kymaapi.com/v1" },
+    libertai: { api: "openai", baseUrl: "https://api.libertai.io/v1" },
+    celeris: { api: "openai", baseUrl: "https://inference.celeris.ai/celeris-1/v1" },
+    cometapi: { api: "openai", baseUrl: "https://api.cometapi.com/v1" },
+    parasail: { api: "openai", baseUrl: "https://api.parasail.io/v1" },
+    routerplex: { api: "openai", baseUrl: "https://api.routerplex.com/v1" },
+    sail: { api: "openai", baseUrl: "https://api.sailresearch.com/v1" },
+    neosantara: { api: "openai", baseUrl: "https://api.neosantara.xyz/v1" },
+    prism: { api: "openai", baseUrl: "https://api.prisminference.com/v1" },
+    onysoft: { api: "openai", baseUrl: "https://api.onysoft.com/v1" },
     // The account is filled in from the key (`endpointForKey`); the template
     // is kept here so the table names every provider Polar can call.
     "cloudflare-workers-ai": {
         api: "openai",
         baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1"
-    }
+    },
+    hicap: { api: "openai", baseUrl: "https://api.hicap.ai/v1" },
+    asksage: { api: "openai", baseUrl: "https://api.asksage.ai/server/openai/v1" },
+    qwencloud: { api: "openai", baseUrl: "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1" },
+    ai21: { api: "openai", baseUrl: "https://api.ai21.com/studio/v1" },
+    alayanew: { api: "openai", baseUrl: "https://token.alayanew.com/v1" },
+    apertis: { api: "openai", baseUrl: "https://api.apertis.ai/v1" },
+    avian: { api: "openai", baseUrl: "https://api.avian.io/v1" },
+    clfaigateway: { api: "openai", baseUrl: "https://api.clfaigateway.dev/v1" },
+    darkbloom: { api: "openai", baseUrl: "https://api.darkbloom.dev/v1" },
+    featherless: { api: "openai", baseUrl: "https://api.featherless.ai/v1" },
+    gondola: { api: "openai", baseUrl: "https://api.gondola-ai.com/v1" },
+    hyperbolic: { api: "openai", baseUrl: "https://api.hyperbolic.ai/inference/v1" },
+    kindo: { api: "openai", baseUrl: "https://api.kindo.ai/v1" },
+    levanto: { api: "openai", baseUrl: "https://api.levanto.ai/v1" },
+    nscale: { api: "openai", baseUrl: "https://inference.api.nscale.com/v1" },
+    ocoolai: { api: "openai", baseUrl: "https://one.ocoolai.com/v1" },
+    "perplexity-orchestrator": { api: "openai", baseUrl: "https://api.perplexity.ai/orchestrator/v1" },
+    pleumrouter: { api: "openai", baseUrl: "https://apirouter.pleum.ai/v1" },
+    relace: { api: "openai", baseUrl: "https://models.relace.ai/v1" },
+    resetdata: { api: "openai", baseUrl: "https://api.resetdata.ai/api/v1" },
+    "ramp-router": { api: "openai", baseUrl: "https://api.router.com/v1" },
+    sophnet: { api: "openai", baseUrl: "https://www.sophnet.com/api/open-apis/v1" },
+    telnyx: { api: "openai", baseUrl: "https://api.telnyx.com/v2/ai/openai" },
+    tensormesh: { api: "openai", baseUrl: "https://serverless.tensormesh.ai/v1" },
+    tetrate: { api: "openai", baseUrl: "https://api.router.tetrate.ai/v1" },
+    tokendance: { api: "openai", baseUrl: "https://tokendance.space/gateway/v1" },
+    unbound: { api: "openai", baseUrl: "https://api.getunbound.ai/v1" },
+    "xfyun-coding-plan": { api: "openai", baseUrl: "https://maas-coding-api.cn-huabei-1.xf-yun.com/v2" }
 };
 
 /** A Cloudflare account id: 32 hex characters. */

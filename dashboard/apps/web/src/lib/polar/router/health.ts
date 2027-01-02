@@ -27,7 +27,9 @@
 import { prisma } from "@polaris/db";
 import { isPlanProvider } from "@/lib/polar/chatgpt-plan/accounts";
 import * as spent from "@/lib/agents/out-of-credits";
-import { callError, usageLimitOf, type FailureKind } from "@/lib/polar/provider-failure";
+import { usageLimitOf, type FailureKind } from "@/lib/polar/provider-failure";
+import { retryAfterMs } from "@/lib/polar/router/retry-after";
+export { retryAfterMs, RETRY_AFTER_MOST } from "@/lib/polar/router/retry-after";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -47,58 +49,8 @@ export const COOLING_MS = {
     model: 24 * HOUR
 } as const satisfies Partial<Record<FailureKind, number>>;
 
-/** Longest a provider's own `Retry-After` is believed. */
-export const RETRY_AFTER_MOST = HOUR;
-
 /** The refusals written on the key row. */
 const PERSISTED: ReadonlySet<FailureKind> = new Set(["key", "credit", "paid"]);
-
-/** The headers an error carries, whatever shape the SDK gave it. */
-function headersOf(error: unknown): Record<string, string> {
-    const found = callError(error) as { responseHeaders?: unknown } | null;
-    const raw = found?.responseHeaders;
-    if (!raw || typeof raw !== "object") return {};
-    const headers: Record<string, string> = {};
-    for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
-        if (typeof value === "string") headers[name.toLowerCase()] = value;
-    }
-    return headers;
-}
-
-/**
- * The wait a refusal asks for, in milliseconds: `retry-after-ms`, or
- * `retry-after` as seconds or an HTTP date (RFC 9110 section 10.2.3). Null
- * when it names none or names nonsense. Pure.
- */
-export function retryAfterMs(error: unknown, now = Date.now()): number | null {
-    const headers = headersOf(error);
-    const ms = Number(headers["retry-after-ms"]);
-    if (headers["retry-after-ms"] && Number.isFinite(ms) && ms >= 0) {
-        return Math.min(ms, RETRY_AFTER_MOST);
-    }
-    const value = headers["retry-after"]?.trim();
-    if (!value) return resetAtMs(headers["x-ratelimit-reset"], now);
-    if (/^\d+(\.\d+)?$/.test(value)) return Math.min(Number(value) * SECOND, RETRY_AFTER_MOST);
-    const at = Date.parse(value);
-    if (Number.isNaN(at)) return null;
-    return Math.min(Math.max(0, at - now), RETRY_AFTER_MOST);
-}
-
-/**
- * The wait an `X-RateLimit-Reset` names, read only when no Retry-After came.
- * OpenRouter's free-model and key 429s carry it in milliseconds since the
- * epoch and send Retry-After only when every provider it tried sent one
- * (https://openrouter.ai/docs/api-reference/limits); other APIs write seconds
- * since the epoch. A duration ("1s") or a moment already past says nothing.
- */
-function resetAtMs(value: string | undefined, now: number): number | null {
-    const raw = value?.trim();
-    if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return null;
-    const number = Number(raw);
-    const at = number >= 1e12 ? number : number >= 1e9 ? number * SECOND : null;
-    if (at === null || at <= now) return null;
-    return Math.min(at - now, RETRY_AFTER_MOST);
-}
 
 /**
  * Providers whose free use is a daily allowance that resets at 00:00 UTC. Out
@@ -201,10 +153,10 @@ export function coolingOf(
     if (subject.keyId) {
         const whole = out(`K:${subject.keyId}`, now);
         if (whole) causes.push({ ...whole, scope: "key" });
-        const narrow = out(`k:${subject.keyId} ${subject.model}`, now);
+        const narrow = out(`k:${subject.keyId}\0${subject.model}`, now);
         if (narrow) causes.push({ ...narrow, scope: "key" });
     }
-    const busy = out(`m:${subject.provider} ${subject.model}`, now);
+    const busy = out(`m:${subject.provider}\0${subject.model}`, now);
     if (busy) causes.push({ ...busy, scope: "model" });
     const down = out(`p:${subject.provider}`, now);
     if (down) causes.push({ ...down, scope: "provider" });
@@ -280,7 +232,12 @@ export async function noteRefusal(
                     AND: [
                         { OR: [{ coolingUntil: null }, { coolingUntil: { lt: until } }] },
                         // A refused sign-in stands.
-                        { OR: [{ coolingReason: null }, { coolingReason: { notIn: ["key", "signin"] } }] }
+                        {
+                            OR: [
+                                { coolingReason: null },
+                                { coolingReason: { notIn: ["key", "signin"] } }
+                            ]
+                        }
                     ]
                 },
                 data: { coolingUntil: until, coolingReason: spent.OUT_OF_CREDITS_REASON }
@@ -293,14 +250,14 @@ export async function noteRefusal(
     const until = now + ms;
     if (free && subject.keyId && CREDIT_ONLY.has(kind))
         remember(`F:${subject.keyId}`, until, kind, now);
-    if (kind === "busy") remember(`m:${subject.provider} ${subject.model}`, until, kind, now);
+    if (kind === "busy") remember(`m:${subject.provider}\0${subject.model}`, until, kind, now);
     else if (kind === "down") remember(`p:${subject.provider}`, until, kind, now);
     else if (subject.keyId && (kind === "rate" || kind === "model")) {
-        remember(`k:${subject.keyId} ${subject.model}`, until, kind, now);
+        remember(`k:${subject.keyId}\0${subject.model}`, until, kind, now);
     } else if (kind === "model") {
         // A credential with no row (the deployment's key, a login): the
         // provider does not serve the model to it either.
-        remember(`m:${subject.provider} ${subject.model}`, until, kind, now);
+        remember(`m:${subject.provider}\0${subject.model}`, until, kind, now);
     }
     // A plan sign-in's own state (expired, renewing) is `planAccess`'s to write.
     if (!subject.keyId || !PERSISTED.has(kind) || isPlanProvider(subject.provider)) return;

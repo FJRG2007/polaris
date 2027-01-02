@@ -3,6 +3,9 @@
 export interface ModelReads {
     inputs: readonly string[];
     attachment: boolean;
+    /** Not in the catalog, so neither says anything: a picture is sent, and a
+     *  model that refuses it is asked again without (`provider-request.ts`). */
+    unlisted?: boolean;
 }
 
 /**
@@ -13,7 +16,8 @@ export interface ModelReads {
  */
 export function fileRoute(mediaType: string, reads: ModelReads): "file" | "text" {
     if (mediaType.startsWith("image/")) {
-        return reads.inputs.includes("image") || (reads.inputs.length === 0 && reads.attachment)
+        return reads.inputs.includes("image") ||
+            (reads.inputs.length === 0 && (reads.attachment || reads.unlisted))
             ? "file"
             : "text";
     }

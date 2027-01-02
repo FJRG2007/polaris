@@ -50,6 +50,10 @@ vi.mock("@polaris/db", () => ({
             )
         },
         gitlabReviewRun: {
+            updateMany: vi.fn(async () => ({ count: 0 })),
+            deleteMany: vi.fn(async () => ({ count: 0 })),
+            findFirst: vi.fn(async () => null),
+            findMany: vi.fn(async () => []),
             count: vi.fn(
                 async ({ where }: { where: { repoId: string; mrIid: number; trigger: string } }) =>
                     db.runs.filter(
@@ -85,6 +89,17 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
+vi.mock("@/lib/code-review/review-memory", () => ({
+    gitlabRepoKey: (id: number) => `gitlab:${id}`,
+    dismissalsFor: async () => ({ dismissed: [], allowed: [] }),
+    guidanceInstructions: async () => "",
+    recordFindings: async () => undefined,
+    recordReply: async () => undefined
+}));
+vi.mock(
+    "@polaris/agent-runtime/shared",
+    async () => await import("../../../../packages/agent-runtime/utils/reviewGuard")
+);
 vi.mock("@/lib/domain-service", () => ({
     publicAppUrl: async () => "https://polaris.example.test"
 }));
@@ -143,9 +158,6 @@ function deliver(
     ).then((response) => response.json() as Promise<{ started: number }>);
 }
 
-/** Let the review that runs behind the answer finish. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 beforeEach(() => {
     vi.clearAllMocks();
     db.repos = [
@@ -164,7 +176,10 @@ beforeEach(() => {
     defaults.pullRequests = null;
     defaults.review = {};
     ask.mockResolvedValue({
-        text: "Looks right; one null check is missing in export.ts.",
+        text: JSON.stringify({
+            summary: "Looks right; one null check is missing in export.ts.",
+            findings: []
+        }),
         steps: 1,
         model: "m"
     });
@@ -186,6 +201,10 @@ beforeEach(() => {
             });
         if (url.endsWith("/merge_requests/7/notes") && init?.method === "POST")
             return Response.json({ id: 1 });
+        if (url.endsWith("/merge_requests/7")) return Response.json({ diff_refs: null });
+        if (url.includes("/merge_requests/7/discussions")) return Response.json([]);
+        if (url.endsWith("/user")) return Response.json({ id: 1, username: "dana" });
+        if (url.includes("/statuses/")) return Response.json({});
         return new Response(null, { status: 404 });
     });
 });
@@ -193,8 +212,9 @@ beforeEach(() => {
 describe("the GitLab webhook", () => {
     it("reviews an opened merge request and posts the review on it", async () => {
         expect(await deliver()).toEqual({ started: 1 });
-        await settle();
-        await settle();
+        await vi.waitFor(() =>
+            expect(db.updates).toContainEqual({ state: "succeeded", error: null })
+        );
         const note = fetchMock.mock.calls.find(([url]) => String(url).endsWith("/notes"));
         expect(note?.[0]).toBe("https://gitlab.com/api/v4/projects/42/merge_requests/7/notes");
         expect(JSON.parse(String(note?.[1]?.body)).body).toContain("one null check is missing");

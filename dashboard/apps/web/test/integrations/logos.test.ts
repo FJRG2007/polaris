@@ -25,7 +25,6 @@ import { SPEECH_PROVIDER_SEEDS } from "@/lib/integrations/speech-providers";
 import { INDEX_MONOGRAMS, PROVIDER_LOGO_FILES } from "@/components/provider-logo-files";
 import { vendorKey } from "@/components/model-keys/connection-hub";
 import { KEYLESS_PROVIDERS } from "@/lib/polar/keyless";
-import { marketLogoCandidates } from "@/lib/marketplace/logo";
 import { marketLogoSlug } from "@/components/polar/model-market-card";
 
 describe("integration logos", () => {
@@ -94,6 +93,16 @@ describe("provider and agent logos", () => {
     it.each(AGENT_CLIS.map((cli) => [cli.id, cli.label]))("agent %s", (id, label) => {
         const markup = renderToStaticMarkup(createElement(AgentLogo, { id, label }));
         expect(isMonogram(markup)).toBe(MONOGRAM_AGENTS.includes(id));
+    });
+
+    it.each([
+        "claude-subscription",
+        "claude-subscription.0190c6a0",
+        "chatgpt-plan",
+        "opencode-free"
+    ])("draws %s with its vendor's mark", (slug) => {
+        const markup = renderToStaticMarkup(createElement(IntegrationLogo, { slug, name: "Mine" }));
+        expect(isMonogram(markup)).toBe(false);
     });
 
     it("lists only slugs that exist", () => {

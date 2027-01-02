@@ -30,6 +30,8 @@
         "unpublishedShort": "Corre en otro servidor y no está publicada en un puerto, así que Polaris no llega a ella desde aquí.",
         "redisCluster": "Un clúster de Redis reparte sus claves entre varios maestros, y el explorador lee un servidor cada vez, así que no puede abrirlo.",
         "noSuchName": "Aquí no hay nada con ese nombre.",
+        "sharedLogin": "Esta conexión compartida entra con un usuario administrador, así que solo se abren sus tablas. Su dueño puede guardarla con un usuario de solo lectura para permitir consultas.",
+        "sharedCommand": "Una conexión compartida solo ejecuta órdenes que leen sus datos.",
         "noSuchDatabase": "En este servidor no hay ninguna base de datos con ese nombre.",
         "noStoredKey": "Esta conexión no tiene una clave SSH propia que mostrar.",
         "notEditable": "Los valores de este tipo de base de datos no se editan desde la tabla.",
@@ -311,7 +313,8 @@
         "homes": {
             "polaris": "El propio Polaris",
             "managed": "De Polaris",
-            "external": "Externa"
+            "external": "Externa",
+            "shared": "De"
         },
         "status": {
             "reachable": "Accesible",
@@ -331,6 +334,7 @@
         "test": "Probar la conexión",
         "testNamed": "Probar {name}",
         "edit": "Editar",
+        "share": "Compartir...",
         "save": "Guardarla como conexión",
         "actionsNamed": "Acciones de {name}"
     },

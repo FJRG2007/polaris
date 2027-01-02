@@ -141,6 +141,9 @@ export function readFacts(info: unknown, config: unknown = null): ModelFacts | n
     };
 }
 
+/** The context the cards and the machine's orders estimate at. */
+export const PLANNED_CONTEXT = 8192;
+
 /** The quantization a GGUF build of a full-precision model is rated at when none is published. */
 export const BUILD_QUANT = "Q4_K_M";
 
@@ -161,6 +164,10 @@ export interface TargetFit {
     readonly maxContext: number;
     /** The runtime it answers fastest on there: the one handed more of the machine's cards. */
     readonly engine: FitEngine;
+    /** Every published file is one Polaris cannot download. */
+    readonly unloadable?: true;
+    /** The publisher asks for a sign-in before the files can be downloaded. */
+    readonly gated?: true;
 }
 
 /**
@@ -188,7 +195,13 @@ export function fitOn(
         );
         const chosen = recommendQuant(facts.quants, estimates) ?? facts.quants[0]!.quant;
         const estimate = estimates.find((entry) => entry.quant === chosen)!;
-        return { ...pick(estimate), build: false, engine: engineFor(hardware) };
+        return {
+            ...pick(estimate),
+            ...(facts.quants.every((quant) => quant.blocked) ? { unloadable: true as const } : {}),
+            ...(facts.gated ? { gated: true as const } : {}),
+            build: false,
+            engine: engineFor(hardware)
+        };
     }
     if (!facts.paramsB) return null;
     const sizeBytes = Math.round((facts.paramsB * 1e9 * hf.quantBits(BUILD_QUANT)) / 8);
@@ -199,10 +212,17 @@ export function fitOn(
         context,
         kvCacheType
     );
-    return { ...pick(estimate), build: true, engine: engineFor(hardware) };
+    return {
+        ...pick(estimate),
+        ...(facts.gated ? { gated: true as const } : {}),
+        build: true,
+        engine: engineFor(hardware)
+    };
 }
 
-function pick(estimate: ReturnType<typeof estimateQuant>): Omit<TargetFit, "build" | "engine"> {
+function pick(
+    estimate: ReturnType<typeof estimateQuant>
+): Omit<TargetFit, "build" | "engine" | "unloadable" | "gated"> {
     return {
         quant: estimate.quant,
         verdict: estimate.verdict,

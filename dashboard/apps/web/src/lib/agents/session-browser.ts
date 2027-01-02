@@ -54,39 +54,108 @@ export async function openBrowserStream(sessionId: string, signal: AbortSignal):
     return Readable.toWeb(sent.response) as ReadableStream<Uint8Array>;
 }
 
+/** One call to the container's listener, its answer read whole up to `most`. */
+async function call(
+    sessionId: string,
+    method: "GET" | "POST",
+    path: string,
+    body: string | null,
+    signal: AbortSignal,
+    most: number
+): Promise<{ status: number; text: string }> {
+    const sent = await requestSession(sessionId, protocol.BROWSER_STREAM_PORT, {
+        method,
+        path,
+        headers: headers(
+            sessionId,
+            body === null
+                ? {}
+                : { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)) }
+        ),
+        body: body === null ? null : Readable.from([body]),
+        signal
+    }).catch((error: unknown) => {
+        throw new BrowserError(failureOf(error));
+    });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const text = await new Promise<string>((resolve) => {
+        const done = () => resolve(Buffer.concat(chunks).toString("utf8"));
+        sent.response.on("data", (chunk: Buffer) => {
+            size += chunk.length;
+            if (size <= most) chunks.push(chunk);
+        });
+        sent.response.on("end", done);
+        sent.response.on("error", done);
+    });
+    sent.done();
+    return { status: sent.response.statusCode ?? 0, text };
+}
+
+/** The page's console and requests. */
+export async function readBrowserLog(sessionId: string, signal: AbortSignal): Promise<protocol.BrowserLog> {
+    const answer = await call(sessionId, "GET", "/log", null, signal, 1 << 20);
+    const parsed = answer.status === 200 ? protocol.browserLogSchema.safeParse(safeJson(answer.text)) : null;
+    if (!parsed?.success) throw new BrowserError("unreachable");
+    return parsed.data;
+}
+
+/** Hands files to the page's file field that is waiting for them. */
+export async function uploadToBrowser(
+    sessionId: string,
+    upload: protocol.BrowserUpload,
+    signal: AbortSignal
+): Promise<void> {
+    const answer = await call(sessionId, "POST", "/upload", JSON.stringify({ ...upload, at: upload.at && protocol.pagePoint(upload.at) }), signal, 1024);
+    if (answer.status !== 200) throw new BrowserError(inputFailure(answer.status, answer.text));
+}
+
+/** One file the page downloaded, streamed out of the container. */
+export async function openBrowserDownload(
+    sessionId: string,
+    id: string,
+    signal: AbortSignal
+): Promise<{ stream: ReadableStream<Uint8Array>; size: string; name: string }> {
+    const sent = await requestSession(sessionId, protocol.BROWSER_STREAM_PORT, {
+        method: "GET",
+        path: `/download?id=${encodeURIComponent(id)}`,
+        headers: headers(sessionId),
+        body: null,
+        signal
+    }).catch((error: unknown) => {
+        throw new BrowserError(failureOf(error));
+    });
+    if (sent.response.statusCode !== 200) {
+        sent.response.resume();
+        throw new BrowserError("gone");
+    }
+    return {
+        stream: Readable.toWeb(sent.response) as ReadableStream<Uint8Array>,
+        size: String(sent.response.headers["content-length"] ?? ""),
+        // Already percent-encoded by the container; anything else is dropped.
+        name: String(sent.response.headers["x-file-name"] ?? "").replace(/[^A-Za-z0-9%._~!*()-]/g, "") || "download"
+    };
+}
+
+function safeJson(text: string): unknown {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}
+
 /** Relays one input event from the person, mapped to CDP here. */
 export async function sendBrowserInput(
     sessionId: string,
     input: protocol.BrowserInput,
     signal: AbortSignal
-): Promise<void> {
+): Promise<unknown> {
     const commands = protocol.inputToCdp(input);
     if (!commands) throw new BrowserError("refused");
-    const body = JSON.stringify({ commands });
-    const sent = await requestSession(sessionId, protocol.BROWSER_STREAM_PORT, {
-        method: "POST",
-        path: "/input",
-        headers: headers(sessionId, {
-            "content-type": "application/json",
-            "content-length": String(Buffer.byteLength(body))
-        }),
-        body: Readable.from([body]),
-        signal
-    }).catch((error: unknown) => {
-        throw new BrowserError(failureOf(error));
-    });
-    const status = sent.response.statusCode ?? 0;
-    const text = await new Promise<string>((resolve) => {
-        let collected = "";
-        sent.response.on("data", (chunk: Buffer) => {
-            collected = (collected + chunk.toString("utf8")).slice(0, 1024);
-        });
-        sent.response.on("end", () => resolve(collected));
-        sent.response.on("error", () => resolve(collected));
-    });
-    sent.done();
-    if (status === 200) return;
-    throw new BrowserError(inputFailure(status, text));
+    const answer = await call(sessionId, "POST", "/input", JSON.stringify({ commands }), signal, 1 << 18);
+    if (answer.status !== 200) throw new BrowserError(inputFailure(answer.status, answer.text));
+    return (safeJson(answer.text) as { result?: unknown } | null)?.result ?? null;
 }
 
 /** What the container's answer to an input means for the person. */

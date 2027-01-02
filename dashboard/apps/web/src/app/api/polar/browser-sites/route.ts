@@ -10,7 +10,14 @@ import { NextResponse } from "next/server";
 import { polarCaller } from "@/lib/polar/access";
 import { browserSite } from "@polaris/core/browser-agent";
 import { readCappedBody } from "@/lib/request-body";
-import { browserPresent, grantedSites, runInBrowser } from "@/lib/polar/browser-relay";
+import { blockedSitesFor } from "@/lib/polar/company/load";
+import {
+    neverSites,
+    signInSites,
+    runInBrowser,
+    grantedSites,
+    browserPresent
+} from "@/lib/polar/browser-relay";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +27,13 @@ export async function GET(): Promise<Response> {
     const user = await polarCaller();
     if (user instanceof NextResponse) return user;
     return NextResponse.json(
-        { connected: browserPresent(user.id), sites: grantedSites(user.id) },
+        {
+            connected: browserPresent(user.id),
+            sites: grantedSites(user.id),
+            signIns: signInSites(user.id),
+            never: neverSites(user.id),
+            organization: await blockedSitesFor(user.id).catch(() => [])
+        },
         { headers: { "cache-control": "no-store" } }
     );
 }

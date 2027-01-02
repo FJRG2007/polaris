@@ -26,12 +26,12 @@ export interface TestOutcome {
 
 /** Where a database lives, as the reader tells them apart; each one's name is
  *  `list.homes.<home>` in the `databases` catalog. */
-export type ConnectionHome = "polaris" | "managed" | "external";
+export type ConnectionHome = "polaris" | "managed" | "external" | "shared";
 
 /** A saved connection that points at a database Polaris runs is still that
  *  database, so it is filed with the managed ones rather than as an outside host. */
 export function homeOf(connection: DataConnectionView): ConnectionHome {
-    if (connection.origin === "polaris") return "polaris";
+    if (connection.origin === "polaris" || connection.origin === "shared") return connection.origin;
     return connection.managedDatabaseId ? "managed" : "external";
 }
 
@@ -92,7 +92,8 @@ export function enginesIn(
 const ENGLISH_HOMES: Record<ConnectionHome, string> = {
     polaris: "Polaris itself", // i18n-ignore fallback
     managed: "Run by Polaris", // i18n-ignore fallback
-    external: "External" // i18n-ignore fallback
+    external: "External", // i18n-ignore fallback
+    shared: "Shared by" // i18n-ignore fallback
 };
 
 export function filterConnections(
@@ -134,7 +135,7 @@ export function transferTargets(
     connections: readonly DataConnectionView[]
 ): DataConnectionView[] {
     return connections.filter((entry) => {
-        if (entry.id === source.id || entry.origin === "polaris") return false;
+        if (entry.id === source.id || entry.origin === "polaris" || entry.origin === "shared") return false;
         if (entry.managedDatabaseId && entry.managedDatabaseId === source.managedDatabaseId)
             return false;
         if (family(entry.engine) !== family(source.engine)) return false;

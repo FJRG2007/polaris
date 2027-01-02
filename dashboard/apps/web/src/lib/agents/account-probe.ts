@@ -19,6 +19,7 @@
  * Server-only.
  */
 
+import { keyHeaders } from "@/lib/integrations/key-header";
 import { signinEnv } from "@/lib/agents/agent-signins";
 import type { KeyQuota } from "@/lib/agents/key-limits";
 import { copilotUrls } from "@/lib/agents/signin-copilot";
@@ -141,12 +142,14 @@ async function bedrock(secret: string): Promise<AccountVerdict> {
     }
 }
 
-/** One request to a key's provider, guarded: some addresses are not ours. */
+/** One request to a key's provider, guarded: some addresses are not ours. One an
+ *  administrator added (`local`) may be on the local network. */
 async function call(
     url: string,
-    init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string }
+    init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string },
+    local = false
 ): Promise<{ status: number; body: string; headers: Record<string, string> }> {
-    const response = await configuredRequest(url, { ...init, timeoutMs: TIMEOUT_MS }, { allowPrivate: false });
+    const response = await configuredRequest(url, { ...init, timeoutMs: TIMEOUT_MS }, { allowPrivate: local });
     const bytes = await readAtMost(response as unknown as Parameters<typeof readAtMost>[0], BODY_MOST);
     const type = response.headers?.get("x-amzn-errortype");
     return {
@@ -192,16 +195,21 @@ async function completion(provider: string, secret: string): Promise<AccountVerd
     if (!endpoint || !slug || !secret.trim()) return UNSUPPORTED;
     const model = slug.startsWith(`${provider}/`) ? slug.slice(provider.length + 1) : slug;
     const anthropic = endpoint.api === "anthropic";
-    const answer = await call(`${endpoint.baseUrl.replace(/\/+$/, "")}/${anthropic ? "messages" : "chat/completions"}`, {
+    const responses = endpoint.api === "responses";
+    const answer = await call(`${endpoint.baseUrl.replace(/\/+$/, "")}/${anthropic ? "messages" : responses ? "responses" : "chat/completions"}`, {
         method: "POST",
         headers: {
             "content-type": "application/json",
             ...(anthropic
                 ? { "x-api-key": secret.trim(), "anthropic-version": "2023-06-01" }
-                : { authorization: `Bearer ${secret.trim()}` })
+                : keyHeaders(provider, secret.trim()))
         },
-        body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] })
-    });
+        body: JSON.stringify(
+            responses
+                ? { model, max_output_tokens: 16, input: "hi", store: false }
+                : { model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] }
+        )
+    }, catalogProvider(provider)?.source === "custom");
     if (answer.status >= 200 && answer.status < 300) return { kind: "ready", paid: true };
     return verdictOfFailure(answer.status, answer.body, answer.headers);
 }

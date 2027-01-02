@@ -41,7 +41,8 @@ const STATUS: Record<string, number> = {
     failed: 502,
     no_key: 409,
     unknown_model: 409,
-    unsupported_kind: 409
+    unsupported_kind: 409,
+    group_limit: 409
 };
 
 export async function POST(request: Request, { params }: Params): Promise<Response> {

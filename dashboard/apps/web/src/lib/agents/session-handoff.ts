@@ -92,6 +92,8 @@ export interface HandoffInput {
     readonly originalTask: string;
     /** Every turn known, oldest first; the builder decides what fits. */
     readonly turns: readonly HandoffTurn[];
+    /** The files the conversation wrote (`changedFiles`). */
+    readonly files?: readonly string[];
     /** Where the whole conversation is, or empty when it was not written. */
     readonly fullHistoryPath: string;
     readonly maxChars?: number;
@@ -115,7 +117,9 @@ export function handoffTurns(messages: readonly HandoffMessage[]): HandoffTurn[]
     const turns: Array<{ userRequest: string; agentResponse: string }> = [];
     for (const message of messages) {
         if (message.kind !== "text") continue;
-        const body = message.body.trim();
+        // The note of an earlier switch comes back from the agent's transcript
+        // as something the person typed; quoted again it would nest.
+        const body = (message.role === "user" ? withoutHandoff(message.body) : message.body).trim();
         if (!body) continue;
         if (message.role === "user") turns.push({ userRequest: body, agentResponse: "" });
         else if (message.role === "agent") {
@@ -125,6 +129,36 @@ export function handoffTurns(messages: readonly HandoffMessage[]): HandoffTurn[]
         }
     }
     return turns;
+}
+
+/** The most files a note names. */
+const CHANGED_FILES_MOST = 40;
+
+/** The names the agents' tools that write a file go by. */
+const WRITING_TOOL = /^(edit|write|multi_?edit|notebook_?edit|str_?replace|replace|create|apply_?patch)(_?file)?$/i;
+
+const PATCHED_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm;
+
+/**
+ * The files the conversation's tool calls wrote, latest change last: a path a
+ * writing tool named, or one a patch names. What a command changed by itself is
+ * not here, which is why the note says the workspace is the truth.
+ */
+export function changedFiles(messages: readonly HandoffMessage[]): string[] {
+    const files = new Set<string>();
+    const add = (path: string) => {
+        const named = oneLine(path);
+        if (!named || named.startsWith("{")) return;
+        files.delete(named);
+        files.add(named);
+    };
+    for (const message of messages) {
+        if (message.kind !== "tool") continue;
+        const patched = [...message.body.matchAll(PATCHED_FILE)];
+        if (patched.length > 0) for (const match of patched) add(match[1] ?? "");
+        else if (WRITING_TOOL.test(message.subject) && !message.body.includes("\n")) add(message.body);
+    }
+    return [...files].slice(-CHANGED_FILES_MOST);
 }
 
 /**
@@ -137,7 +171,8 @@ export function conversationFile(
     maxBytes = HANDOFF_FILE_MAX_BYTES
 ): string {
     const head = `# Conversation: ${oneLine(input.title)}\n\nAgent: ${oneLine(input.sourceAgent)}\n`;
-    const blocks = messages.map((message) => {
+    const said = messages.filter((message) => message.kind !== "thinking");
+    const blocks = said.map((message) => {
         const who =
             message.role === "user"
                 ? "User"
@@ -203,6 +238,11 @@ function render(input: HandoffInput, older: readonly HandoffTurn[], recent: read
     field(lines, "Repository", input.repository);
     field(lines, "Git branch", input.branch);
     field(lines, input.kind === "switch" ? "Handed off at" : "Restored at", input.at.toISOString());
+
+    if (input.files?.length) {
+        lines.push("", "## Files changed in this conversation");
+        for (const file of input.files) lines.push(`- ${quoteLine(file, FIELD_CAP)}`);
+    }
 
     const task = input.originalTask.trim();
     if (task && !taskShownInFull(task, recent)) {
@@ -344,10 +384,12 @@ export interface SwitchingSession {
  *  machine to stop and is canceled instead. */
 export function switchRefusal(session: SwitchingSession, target: SwitchTarget | null): string | null {
     if (core.isSessionQueued(session.state)) return "session.switch.errors.notRunning";
-    // Its work is saved to its branch and the new agent clones it; a server's
-    // or a computer's worktree stays where it is, out of the new one's reach.
+    // A server's or a computer's worktree stays where it is, out of the new
+    // one's reach.
     if (session.place !== "local") return "session.switch.errors.place";
-    if (!session.repoId) return "session.switch.errors.noRepo";
+    // A running workspace takes another agent where it is. An ended one has no
+    // branch a new machine could start from.
+    if (!session.repoId && core.isSessionOver(session.state)) return "session.switch.errors.noRepo";
     if (
         target &&
         target.cli === session.cli &&

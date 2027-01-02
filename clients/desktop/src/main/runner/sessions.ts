@@ -75,6 +75,9 @@ const ENDED_KEPT = 32;
 /** Quiet after the agent's first output before a queued prompt is typed. */
 const SETTLE_MS = 1500;
 
+/** An agent told to reopen a conversation that ends this soon does not have it. */
+const RESUME_REFUSED_MS = 20_000;
+
 interface Held {
     readonly id: string;
     readonly cli: string;
@@ -88,6 +91,9 @@ interface Held {
     ready: boolean;
     settle: unknown;
     stopped: boolean;
+    /** What was typed into an agent that may still turn out not to have the
+     *  conversation it was told to reopen; null once that is settled. */
+    typed: string[] | null;
     /** The checkout and the toolchain's environment, once in place. */
     checkout: Checkout | null;
 }
@@ -110,6 +116,15 @@ export class SessionHost {
      *  this computer does not hold or that is not in place yet. */
     checkout(sessionId: string): Checkout | null {
         return this.#held.get(sessionId)?.checkout ?? this.#ended.get(sessionId) ?? null;
+    }
+
+    /** The worktree a session's work is in, also one this app no longer holds
+     *  because it was restarted since. */
+    workplace(sessionId: string, env: Record<string, string>): Checkout | null {
+        const held = this.checkout(sessionId);
+        if (held) return held;
+        const workdir = `${this.deps.root}/sessions/${sessionId}`;
+        return /^[0-9a-f-]{36}$/i.test(sessionId) && this.deps.exists(`${workdir}/.git`) ? { workdir, env } : null;
     }
 
     /** Keep an ended session's checkout readable for a while. */
@@ -222,6 +237,7 @@ export class SessionHost {
             ready: false,
             settle: null,
             stopped: false,
+            typed: null,
             checkout: null
         };
         this.#held.set(start.sessionId, held);
@@ -253,6 +269,7 @@ export class SessionHost {
             const settingsFile = `${stateDir}/claude-settings.json`;
             if (start.cli === "claude") await deps.writeFile(settingsFile, JSON.stringify(launch.claudeRunnerSettings(start.workflowSize ?? null)));
             let cli: { command: string; args: string[]; env: Record<string, string>; };
+            let fresh: typeof cli | null = null;
             if (start.cli === native.NATIVE_CLI) {
                 if (!start.native || !deps.nativeBundle) return fail("native:launch");
                 const bundle = await deps.nativeBundle(start.native.bundle);
@@ -261,30 +278,58 @@ export class SessionHost {
                 // Its MCP registration, read from the state folder as in a
                 // container; it holds the session's token, so only for its owner.
                 await deps.writeFile(`${stateDir}/mcp.json`, JSON.stringify(native.nativeMcpConfig(start.native)), 0o600);
-                const answer = native.nativeLaunch(start, bundle.file, prepared.env, deps.platform, deps.exists, deps.nodeFallback ?? null, {
-                    workdir: plan.workspace.workdir,
-                    stateDir
-                });
+                const command = (resume: string | undefined) =>
+                    native.nativeLaunch({ ...start, resume }, bundle.file, prepared.env, deps.platform, deps.exists, deps.nodeFallback ?? null, {
+                        workdir: plan.workspace.workdir,
+                        stateDir
+                    });
+                const answer = command(start.resume);
                 if (!answer.ok) return fail(`native:${answer.reason}`);
                 cli = answer;
+                const again = start.resume ? command(undefined) : null;
+                if (again?.ok) fresh = again;
             } else {
-                const answer = launch.cliLaunch(start, prepared.env, deps.platform, deps.exists, settingsFile);
+                const command = (resume: string | undefined) => launch.cliLaunch({ ...start, resume }, prepared.env, deps.platform, deps.exists, settingsFile);
+                const answer = command(start.resume);
                 if (!answer.ok) return fail(`cli:${answer.reason}`);
                 cli = answer;
+                const again = start.resume ? command(undefined) : null;
+                if (again?.ok) fresh = again;
             }
             if (held.stopped) return;
 
-            const terminal = deps.spawnTerminal(cli.command, cli.args, { cwd: plan.workspace.workdir, env: cli.env, cols: start.cols, rows: start.rows });
-            held.terminal = terminal;
-            terminal.onData((data) => this.#output(held, data));
-            terminal.onExit(({ exitCode }) => {
-                if (held.stopped) return;
+            const run = (launched: typeof cli, instead: typeof cli | null) => {
+                const terminal = deps.spawnTerminal(launched.command, launched.args, { cwd: plan.workspace.workdir, env: launched.env, cols: start.cols, rows: start.rows });
+                const startedAt = Date.now();
+                held.terminal = terminal;
+                held.typed = instead ? [] : null;
+                terminal.onData((data) => this.#output(held, data));
+                terminal.onExit(({ exitCode }) => {
+                    if (held.stopped) return;
+                    // A tool that does not have the conversation exits at once:
+                    // it starts on a new one, with what it had been told.
+                    if (instead && Date.now() - startedAt < RESUME_REFUSED_MS) {
+                        held.queue.unshift(...(held.typed ?? []));
+                        held.ready = false;
+                        held.terminal = null;
+                        try {
+                            return run(instead, null);
+                        } catch (error) {
+                            deps.log?.(`runner: session ${held.id} failed to start again: ${String(error)}`);
+                            return fail("start");
+                        }
+                    }
+                    ended(exitCode);
+                });
+            };
+            const ended = (exitCode: number) => {
                 this.#flush(held);
                 held.stopped = true;
                 this.#held.delete(held.id);
                 this.#keepReadable(held);
                 deps.send({ type: "session.ended", sessionId: held.id, reason: "exited", exitCode });
-            });
+            };
+            run(cli, fresh);
             deps.send({
                 type: "session.started",
                 sessionId: start.sessionId,
@@ -302,7 +347,12 @@ export class SessionHost {
         const held = this.#held.get(sessionId);
         if (!held) return;
         if (!held.ready || !held.terminal) held.queue.push(text);
-        else held.terminal.write(launch.promptKeys(text));
+        else this.#type(held, text);
+    }
+
+    #type(held: Held, text: string): void {
+        held.typed?.push(text);
+        held.terminal?.write(launch.promptKeys(text));
     }
 
     #output(held: Held, data: string): void {
@@ -317,7 +367,7 @@ export class SessionHost {
                         if (held.stopped) return;
                         held.ready = true;
                         const queued = held.queue.splice(0);
-                        for (const text of queued) held.terminal?.write(launch.promptKeys(text));
+                        for (const text of queued) this.#type(held, text);
                     }, SETTLE_MS);
                 held.settle = arm();
             }

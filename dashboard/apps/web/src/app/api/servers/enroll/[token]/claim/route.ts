@@ -8,7 +8,7 @@
  * the payload says about where the machine lives.
  */
 
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { clientIp } from "@/lib/request-context";
 import { setUpNewServer } from "@/lib/deploy/server-edge";
 import { claimEnrollmentSchema } from "@polaris/core";
@@ -44,7 +44,7 @@ export async function POST(
     // After the answer, because the script on the machine is waiting for it and
     // setting the server up takes minutes. Its outcome lands on the server's page.
     if (setup) {
-        after(async () =>
+        afterResponse(async () =>
             noteEnrollmentSetup(
                 setup.enrollmentId,
                 await setUpNewServer(setup.hostId, setup.ownerId, setup.name)

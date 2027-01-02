@@ -36,6 +36,21 @@ describe("stored logins", () => {
         expect(readOAuthSecret(written[0])?.access).toBe("new");
     });
 
+    it("takes the login another process renewed instead of spending the old token", async () => {
+        const request = vi.fn<LoginRequest>(async () => ({ status: 400, json: { error: "invalid_grant" } }));
+        const persist = vi.fn(async (_secret: string) => undefined);
+        const old = { kind: "oauth" as const, access: "old", refresh: "r1", expires: 1000 };
+        const renewed = { kind: "oauth" as const, access: "new", refresh: "r2", expires: 10 ** 12 };
+        // Renewed before this one was asked.
+        expect(await freshLogin("p", "xai", old, persist, request, 0, async () => renewed)).toEqual(renewed);
+        expect(request).not.toHaveBeenCalled();
+        // Renewed while this one was being refused.
+        let reads = 0;
+        const raced = async () => (reads++ === 0 ? old : renewed);
+        expect(await freshLogin("q", "xai", old, persist, request, 0, raced)).toEqual(renewed);
+        expect(persist).not.toHaveBeenCalled();
+    });
+
     it("leaves a login with time left, a Copilot token, and a failed renewal alone", async () => {
         const request = vi.fn<LoginRequest>(async () => ({ status: 500, json: null }));
         const persist = vi.fn(async (_secret: string) => undefined);

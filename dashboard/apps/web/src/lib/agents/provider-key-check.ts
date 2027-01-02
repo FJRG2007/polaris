@@ -15,6 +15,7 @@
  * to the provider must not be a deployment where nobody can add a key.
  */
 
+import { keyHeaderOf } from "@/lib/integrations/key-header";
 import { readerWords } from "@/lib/i18n/reader-words";
 import {
     GATEWAY_SLUG,
@@ -62,6 +63,8 @@ interface Probe {
     /** An address the catalog store holds (the index's, an operator's own)
      *  rather than one written here: asked through the guarded fetch. */
     guarded?: boolean;
+    /** An administrator added it, so it may be on the local network. */
+    local?: boolean;
     /** Anything else the vendor requires for the call to be understood. */
     extraHeaders?: Record<string, string>;
     /** The part of a stored key that is sent, for a key that carries more
@@ -169,14 +172,17 @@ function probeFor(provider: string): Probe | undefined {
             header: "x-api-key",
             prefix: null,
             extraHeaders: { "anthropic-version": "2023-06-01" },
-            guarded: row.source !== "seed"
+            guarded: row.source !== "seed",
+            local: row.source === "custom"
         };
+    const named = keyHeaderOf(provider);
     return {
         endpoint: row.probe,
         method: "GET",
-        header: "Authorization",
-        prefix: "Bearer ",
-        guarded: row.source !== "seed"
+        header: named ?? "Authorization",
+        prefix: named ? null : "Bearer ",
+        guarded: row.source !== "seed",
+        local: row.source === "custom"
     };
 }
 
@@ -287,12 +293,13 @@ async function probeKey(
             headers: { [probe.header]: credential, ...probe.extraHeaders, ...workspace }
         };
         // A stored address is checked where it resolves, at the moment of
-        // asking: a name that now points inside the network is refused.
+        // asking: a name that now points inside the network is refused, unless an
+        // administrator added the provider.
         response = probe.guarded
             ? await configuredRequest(
                   probe.endpoint,
                   { ...init, timeoutMs: TIMEOUT_MS },
-                  { allowPrivate: false }
+                  { allowPrivate: probe.local === true }
               )
             : await fetch(probe.endpoint, {
                   ...init,

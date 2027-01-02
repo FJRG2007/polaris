@@ -193,7 +193,8 @@ describe("the crews", () => {
             quality: "medium"
         });
         shooter.near = [];
-        for (let i = 0; i < 8; i++) shooter.spawnCrew({ x: 0, y: 0, z: 0 });
+        // The place is picked at random, and now and then there is none to be had.
+        for (let i = 0; i < 200 && shooter.crew.length < 8; i++) shooter.spawnCrew({ x: 0, y: 0, z: 0 });
         expect(shooter.crew.length).toBe(8);
         const onGround = () => {
             for (const m of shooter.crew) {

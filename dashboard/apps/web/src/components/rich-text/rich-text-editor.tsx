@@ -32,7 +32,7 @@ import { findFillIn } from "./fill-in";
 import { sendAction } from "@/lib/poll-fetch";
 import { mentionExtension, popupOpen, seededPeople, type KnownPerson } from "./suggestion";
 import { EditorMenu, type ListAction } from "./editor-menu";
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode, useImperativeHandle, type MutableRefObject } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import type { CustomEmojiEntry } from "./custom-emoji";
 import { withCustomEmojiNodes } from "./custom-emoji-doc";
@@ -41,7 +41,16 @@ import type { searchMentionsAction } from "@/app/(app)/mention-actions";
 import { resolveReferencesAction } from "@/app/(app)/mention-actions";
 import { enterBreaksLine, enterKeyHint } from "@/lib/enter-key";
 
+/** What a screen may read of the selection, and put back over it. */
+export interface RichTextHandle {
+    /** The selected stretch as Markdown; empty text when there is only a caret. */
+    selection(): { from: number; to: number; text: string; plain: string } | null;
+    /** Puts Markdown over that stretch; false when it no longer reads the same. */
+    replace(at: { from: number; to: number; plain: string }, markdown: string): boolean;
+}
+
 export interface RichTextEditorProps {
+    handle?: MutableRefObject<RichTextHandle | null>;
     /** The stored Markdown. */
     value: string;
     /** Told on every keystroke, for a caller that keeps the draft itself. */
@@ -305,7 +314,8 @@ export function RichTextEditor({
     className,
     foldableHeadings = false,
     noteLinks = false,
-    blockHandles = false
+    blockHandles = false,
+    handle
 }: RichTextEditorProps) {
     // Held in a ref rather than in the dependency list: the editor is built once
     // and these change with every render of the parent.
@@ -521,6 +531,38 @@ export function RichTextEditor({
 
     const editorRef = useRef<Editor | null>(null);
     editorRef.current = editor;
+
+    useImperativeHandle(
+        handle,
+        () => ({
+            selection() {
+                if (!editor || editor.isDestroyed) return null;
+                const { from, to } = editor.state.selection;
+                const doc = editor.state.doc;
+                return {
+                    from,
+                    to,
+                    plain: doc.textBetween(from, to, "\n"),
+                    text: from === to ? "" : md.docToMarkdown(doc.cut(from, to).toJSON())
+                };
+            },
+            replace(at, markdown) {
+                if (!editor || editor.isDestroyed || !editor.isEditable) return false;
+                const doc = editor.state.doc;
+                if (at.to > doc.content.size) return false;
+                if (doc.textBetween(at.from, at.to, "\n") !== at.plain) return false;
+                const parsed = md.markdownToDoc(markdown, origin()).content ?? [];
+                // One paragraph goes in as its words, so a phrase stays in its line.
+                const only = parsed.length === 1 && parsed[0]?.type === "paragraph" ? parsed[0] : null;
+                return editor
+                    .chain()
+                    .focus()
+                    .insertContentAt({ from: at.from, to: at.to }, only ? (only.content ?? []) : parsed)
+                    .run();
+            }
+        }),
+        [editor]
+    );
 
     // Validity changes while somebody types, and the attributes above are read
     // once, when the editor is built.

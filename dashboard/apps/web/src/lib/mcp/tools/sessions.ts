@@ -16,6 +16,7 @@
 import { z } from "zod";
 import * as core from "@polaris/core";
 import { McpRefusal, type McpCaller, type McpTool } from "../protocol";
+import { SESSION_MACHINE_TOOLS } from "./session-machine";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import * as queue from "@/lib/agents/session-queue";
@@ -203,6 +204,12 @@ const startInput = z.object({
         .default("")
         .describe(
             'A Code environment by id or name, or "none". Empty takes the one kept for the repository, else the default. Started from a session, it always runs in that session\'s environment.'
+        ),
+    finish: z
+        .enum(["branch", "pull", "merge"])
+        .optional()
+        .describe(
+            "Only when the person asked for the work to be finished without them: it never stops to ask, goes on until it is done, then pushes its branch, opens a pull request, or merges that once its checks pass."
         )
 });
 
@@ -264,5 +271,6 @@ export const SESSION_TOOLS = [
     getSessionTool,
     promptSessionTool,
     stopSessionTool,
-    startSessionTool
+    startSessionTool,
+    ...SESSION_MACHINE_TOOLS
 ] as unknown as McpTool<never>[];

@@ -54,7 +54,7 @@ import {
 import { keyLimitsOf, type KeyLimits, type KeyProbeView } from "@/lib/agents/key-limits";
 import { probeViewOf } from "@/lib/agents/key-probe-view";
 import { keyStrategyFor, orderByStrategy } from "@/lib/agents/key-strategy";
-import { enabledKeyless, keylessSecret } from "@/lib/polar/keyless";
+import { keylessProviders, keylessSecret } from "@/lib/polar/keyless";
 import { keyHint } from "@/lib/agents/key-hint";
 import { readOAuthSecret, spendableSecret } from "@/lib/agents/provider-oauth";
 import {
@@ -1024,7 +1024,7 @@ export async function keySourcesFor(
     }
     // The keyless providers an administrator switched on cover a provider no
     // key does, as the deployment's (`polar/keyless.ts`).
-    for (const provider of await enabledKeyless()) {
+    for (const provider of await keylessProviders()) {
         if (!sources.has(provider)) sources.set(provider, "instance");
     }
     return sources;
@@ -1332,6 +1332,13 @@ export async function unwrapLogin(
             where: { id: row.id },
             data: envelope(rotated, row.provider, parseConfig(row.config))
         });
+    }, undefined, undefined, async () => {
+        const latest = await prisma.userModelKey.findUnique({
+            where: { id: row.id },
+            select: { encryptedSecret: true, secretNonce: true, secretKeyId: true }
+        });
+        const read = latest ? readSecret({ ...row, ...latest }) : null;
+        return read ? readOAuthSecret(read) : null;
     });
     return { secret: fresh.access, oauth: fresh.metadata ?? {} };
 }

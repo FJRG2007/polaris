@@ -8,7 +8,7 @@
 
 import { prisma } from "@polaris/db";
 import { z } from "zod";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -519,7 +519,7 @@ const EDGE_RESTART_DELAY_MS = 1_500;
  * that worked as a failure.
  */
 function restartEdgeAfterAnswer(): void {
-    after(async () => {
+    afterResponse(async () => {
         await new Promise((resolve) => setTimeout(resolve, EDGE_RESTART_DELAY_MS));
         await restartEdge().catch((error) =>
             console.error("polaris: could not restart the edge:", error)

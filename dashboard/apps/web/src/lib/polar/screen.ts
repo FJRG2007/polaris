@@ -109,6 +109,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/router/equipment/[id]/connections", kind: "router equipment", id: "id" },
     { route: "/automations/runs/[runId]", kind: "automation run", id: "runId" },
     { route: "/automations/[id]", kind: "automation", id: "id" },
+    { route: "/polar/settings/knowledge/[id]", kind: "knowledge document", id: "id" },
     { route: "/chat/c/[channelId]/settings/[[...section]]", kind: "chat channel", id: "channelId" },
     { route: "/chat/c/[channelId]/[messageId]", kind: "chat message", id: "messageId" },
     { route: "/chat/c/[channelId]/[[...section]]", kind: "chat channel", id: "channelId" },

@@ -379,7 +379,7 @@ export async function historyPage(
     sessionId: string,
     { before, limit = HISTORY_PAGE }: { before?: string; limit?: number } = {}
 ): Promise<{ messages: HistoryMessage[]; older: boolean }> {
-    let where: object = { sessionId };
+    let where: object = { sessionId, kind: { not: "thinking" } };
     if (before) {
         const anchor = await prisma.agentSessionMessage.findFirst({
             where: { id: before, sessionId },
@@ -388,6 +388,7 @@ export async function historyPage(
         if (!anchor) return { messages: [], older: false };
         where = {
             sessionId,
+            kind: { not: "thinking" },
             OR: [
                 { createdAt: { lt: anchor.createdAt } },
                 { createdAt: anchor.createdAt, id: { lt: anchor.id } }

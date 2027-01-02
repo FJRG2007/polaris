@@ -46,6 +46,63 @@ import {
 /** Where compose files and volume data live on a managed remote server. */
 const REMOTE_DEPLOY_ROOT = "/var/lib/polaris/deploy";
 const REMOTE_VOLUME_ROOT = "/var/lib/polaris/volumes";
+/**
+ * A command's output as it comes, read no faster than it is taken. A non-zero
+ * exit ends it with an error, so half a file never looks like a whole one.
+ */
+export function streamExec(
+    client: Client,
+    command: string,
+    what: string
+): Promise<ReadableStream<Uint8Array>> {
+    return new Promise<ReadableStream<Uint8Array>>((resolve, reject) => {
+        client.exec(command, (error, channel) => {
+            if (error || !channel) {
+                reject(error ?? new Error("could not open the exec channel"));
+                return;
+            }
+            let stderr = "";
+            channel.stderr.on("data", (chunk: Buffer) => {
+                // Bounded: this is a reason to show, not an output to keep.
+                if (stderr.length < 2000) stderr += chunk.toString("utf8");
+            });
+            const web = new ReadableStream<Uint8Array>({
+                start(controller) {
+                    // Read no faster than whoever asked: a volume sent on to a
+                    // slower machine would otherwise pile up in memory here.
+                    channel.on("data", (chunk: Buffer) => {
+                        controller.enqueue(new Uint8Array(chunk));
+                        if ((controller.desiredSize ?? 1) <= 0) channel.pause();
+                    });
+                    channel.on("close", (code: number) => {
+                        if (code === 0) {
+                            controller.close();
+                            return;
+                        }
+                        controller.error(
+                            new Error(
+                                `reading ${what} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ""}`
+                            )
+                        );
+                    });
+                    channel.on("error", (channelError: Error) =>
+                        controller.error(channelError)
+                    );
+                },
+                pull() {
+                    channel.resume();
+                },
+                cancel() {
+                    // Paused, it would never read as far as its own close.
+                    channel.resume();
+                    channel.close();
+                }
+            });
+            resolve(web);
+        });
+    });
+}
+
 /** Where storage connections (NAS/UNAS) are mounted on the host; nas-backed binds
  *  resolve under it. Matches the local daemon's mount root. */
 const REMOTE_MOUNT_ROOT = "/mnt/polaris";
@@ -797,52 +854,7 @@ export class SshPorts implements RuntimePorts {
     ): Promise<ReadableStream<Uint8Array>> {
         const command = `docker exec ${quoteArg(container)} ${argv.map(quoteArg).join(" ")}`;
         const client = await this.connect();
-        return new Promise<ReadableStream<Uint8Array>>((resolve, reject) => {
-            client.exec(command, (error, channel) => {
-                if (error || !channel) {
-                    reject(error ?? new Error("could not open the exec channel"));
-                    return;
-                }
-                let stderr = "";
-                channel.stderr.on("data", (chunk: Buffer) => {
-                    // Bounded: this is a reason to show, not an output to keep.
-                    if (stderr.length < 2000) stderr += chunk.toString("utf8");
-                });
-                const web = new ReadableStream<Uint8Array>({
-                    start(controller) {
-                        // Read no faster than whoever asked: a volume sent on to a
-                        // slower machine would otherwise pile up in memory here.
-                        channel.on("data", (chunk: Buffer) => {
-                            controller.enqueue(new Uint8Array(chunk));
-                            if ((controller.desiredSize ?? 1) <= 0) channel.pause();
-                        });
-                        channel.on("close", (code: number) => {
-                            if (code === 0) {
-                                controller.close();
-                                return;
-                            }
-                            controller.error(
-                                new Error(
-                                    `reading ${what} exited with code ${code}${stderr ? `: ${stderr.trim()}` : ""}`
-                                )
-                            );
-                        });
-                        channel.on("error", (channelError: Error) =>
-                            controller.error(channelError)
-                        );
-                    },
-                    pull() {
-                        channel.resume();
-                    },
-                    cancel() {
-                        // Paused, it would never read as far as its own close.
-                        channel.resume();
-                        channel.close();
-                    }
-                });
-                resolve(web);
-            });
-        });
+        return streamExec(client, command, what);
     }
 
     /**

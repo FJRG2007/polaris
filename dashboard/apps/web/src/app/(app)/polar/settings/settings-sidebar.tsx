@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
     Brain,
     Database,
@@ -24,6 +24,7 @@ import {
     Plug,
     ScrollText,
     ShieldCheck,
+    ShieldAlert,
     Shuffle,
     Sparkles,
     SquareTerminal,
@@ -35,7 +36,10 @@ import {
     Cpu,
     Container,
     Cable,
-    Store
+    Store,
+    UsersRound,
+    BookOpen,
+    Layers
 } from "lucide-react";
 import { SettingsBack } from "./settings-back";
 import { useWide } from "@/components/polar/use-wide";
@@ -52,11 +56,14 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     agents: Bot,
     hooks: Webhook,
     permissions: ShieldCheck,
+    rules: ShieldAlert,
+    access: UsersRound,
     browser: Globe,
     display: MessageSquare,
     extras: Sparkles,
     writing: PenLine,
     providers: KeyRound,
+    "model-groups": Layers,
     marketplace: Store,
     routing: Shuffle,
     quality: Combine,
@@ -65,13 +72,14 @@ const ICONS: Record<PolarSettingsSection, ComponentType<{ className?: string }>>
     "coding-tools": SquareTerminal,
     environments: Container,
     usage: Gauge,
-    data: Database
+    data: Database,
+    knowledge: BookOpen
 };
 
 /** The pages in groups, so the list reads as a few short ones. */
 type GroupId = "personal" | "abilities" | "models" | "privacy";
 const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] }[] = [
-    { id: "personal", sections: ["memory", "display", "extras", "writing"] },
+    { id: "personal", sections: ["memory", "knowledge", "display", "extras", "writing"] },
     {
         id: "abilities",
         sections: [
@@ -87,9 +95,9 @@ const GROUPS: readonly { id: GroupId; sections: readonly PolarSettingsSection[] 
     },
     {
         id: "models",
-        sections: ["providers", "marketplace", "routing", "quality", "local-models", "api", "usage"]
+        sections: ["providers", "model-groups", "marketplace", "routing", "quality", "local-models", "api", "usage"]
     },
-    { id: "privacy", sections: ["permissions", "data"] }
+    { id: "privacy", sections: ["permissions", "rules", "access", "data"] }
 ];
 
 function SettingsNav({
@@ -103,12 +111,15 @@ function SettingsNav({
     const pathname = usePathname();
     const labels: Record<PolarSettingsSection, string> = {
         memory: t("settings.memory.title"),
+        knowledge: t("knowledge.title"),
         tools: t("settings.tools.title"),
         connectors: t("settings.nav.connectors"),
         skills: t("settings.nav.skills"),
         agents: t("settings.nav.agents"),
         hooks: t("settings.nav.hooks"),
         permissions: t("settings.nav.permissions"),
+        rules: t("rules.nav"),
+        access: t("access.nav"),
         browser: t("settings.browserSites.title"),
         display: t("settings.opening.nav"),
         extras: t("settings.helper.title"),
@@ -120,11 +131,23 @@ function SettingsNav({
         "coding-tools": t("settings.nav.codingTools"),
         environments: t("environments.nav"),
         providers: t("settings.nav.providers"),
+        "model-groups": t("modelGroups.title"),
         marketplace: t("settings.nav.marketplace"),
         usage: t("settings.nav.usage"),
         data: t("settings.data.title")
     };
     const Close = close.icon;
+    // The page that is open is in sight, however far down the list it is.
+    const list = useRef<HTMLElement | null>(null);
+    useEffect(() => {
+        const nav = list.current;
+        const open = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (!nav || !open) return;
+        const box = nav.getBoundingClientRect();
+        const row = open.getBoundingClientRect();
+        if (row.top < box.top || row.bottom > box.bottom)
+            nav.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    }, [pathname]);
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-w-0 items-center gap-2 px-3 pb-2 pt-3">
@@ -146,6 +169,7 @@ function SettingsNav({
                 </Button>
             </div>
             <nav
+                ref={list}
                 aria-label={t("settings.title")}
                 className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 pb-3"
             >

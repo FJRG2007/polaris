@@ -18,6 +18,7 @@
  */
 
 import { cn } from "../lib/cn";
+import { MENU_SEPARATOR } from "../lib/menu-separator";
 import { FLOATING_MOTION } from "../lib/motion";
 import { useUiStrings } from "../lib/ui-strings";
 import { Check, ChevronDown } from "lucide-react";
@@ -145,7 +146,7 @@ export const SelectSeparator = forwardRef<
 >(({ className, ...props }, ref) => (
     <RadixSelect.Separator
         ref={ref}
-        className={cn("-mx-1 my-1 h-px bg-border", className)}
+        className={cn(MENU_SEPARATOR, className)}
         {...props}
     />
 ));

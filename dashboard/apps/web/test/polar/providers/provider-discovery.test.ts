@@ -250,13 +250,12 @@ describe("discoverProvider", () => {
         expect(asked.map((call) => call.url).some((url) => url.includes("169.254"))).toBe(false);
     });
 
-    it("refuses a private or plain-http address without asking anything", async () => {
+    it("refuses plain http on the internet and link-local addresses without asking anything", async () => {
         const request = vi.fn<ProbeRequest>();
         for (const address of [
-            "https://localhost",
-            "https://10.0.0.5/v1",
+            "http://169.254.169.254/latest",
+            "http://metadata.google.internal",
             "http://api.acme.test",
-            "https://router.lan",
             "https://[::1]"
         ]) {
             expect(await discoverProvider(address, undefined, request)).toEqual({
@@ -286,6 +285,50 @@ describe("discoverProvider", () => {
         const found = await discoverProvider("https://quiet.acme.test", undefined, request);
         expect(found).toMatchObject({ state: "unknown", auth: "unknown" });
         expect(asked.length).toBeLessThanOrEqual(PROBE_BUDGET);
+    });
+
+    it("finds a real model server on this machine through its own request", async () => {
+        const { createServer } = await import("node:http");
+        const asked: string[] = [];
+        const web = createServer((req, res) => {
+            asked.push(req.url ?? "");
+            res.setHeader("content-type", "application/json");
+            if (req.url !== "/v1/models") {
+                res.statusCode = 404;
+                return res.end("{}");
+            }
+            res.end(JSON.stringify({ object: "list", data: [{ id: "house-model" }] }));
+        });
+        await new Promise<void>((done) => web.listen(0, "127.0.0.1", done));
+        try {
+            const port = (web.address() as { port: number }).port;
+            const found = await discoverProvider(`http://127.0.0.1:${port}`);
+            expect(found).toMatchObject({
+                state: "found",
+                baseUrl: `http://127.0.0.1:${port}/v1`,
+                models: ["house-model"]
+            });
+            expect(asked).toContain("/v1/models");
+        } finally {
+            web.close();
+        }
+    });
+
+    it("never follows an answer to another address on the local network", async () => {
+        const urls: string[] = [];
+        const request: ProbeRequest = async (url) => {
+            urls.push(url);
+            return new Response("{}", {
+                status: 401,
+                headers: {
+                    "www-authenticate":
+                        'Bearer resource_metadata="http://192.168.1.1/.well-known/oauth-protected-resource"'
+                }
+            });
+        };
+        await discoverProvider("http://10.0.0.5:8000", undefined, request);
+        expect(urls.length).toBeGreaterThan(0);
+        expect(urls.every((url) => url.startsWith("http://10.0.0.5:8000/"))).toBe(true);
     });
 
     it("treats a guarded-fetch refusal as a refused address", async () => {

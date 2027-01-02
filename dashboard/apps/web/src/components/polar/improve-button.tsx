@@ -29,17 +29,14 @@ interface Rewrite {
 }
 
 export function ImproveButton({
-    value,
-    onChange,
-    purpose,
-    subject,
-    orgId = null,
-    spaceId = null,
-    onBusyChange,
-    disabled = false,
     size = "icon-sm",
-    className
-}: {
+    className,
+    ...options
+}: ImproveOptions & { size?: "icon-sm" | "icon"; className?: string }) {
+    return <ImproveControl improve={useImprove(options)} size={size} className={className} />;
+}
+
+export interface ImproveOptions {
     value: string;
     onChange: (next: string) => void;
     purpose: ImproveFor;
@@ -52,9 +49,19 @@ export function ImproveButton({
     /** Told when a rewrite starts and ends, for the field's `AiRewriting`. */
     onBusyChange?: (busy: boolean) => void;
     disabled?: boolean;
-    size?: "icon-sm" | "icon";
-    className?: string;
-}) {
+}
+
+/** The rewrite and its undo, for a control drawn somewhere other than the wand. */
+export function useImprove({
+    value,
+    onChange,
+    purpose,
+    subject,
+    orgId = null,
+    spaceId = null,
+    onBusyChange,
+    disabled = false
+}: ImproveOptions) {
     const t = useTranslations("components");
     const toast = useToast();
     const [busy, setBusy] = useState(false);
@@ -104,30 +111,46 @@ export function ImproveButton({
         return t("improve.failed");
     }
 
+    const undo = () => {
+        if (!rewrite) return;
+        onChange(rewrite.before);
+        setRewrite(null);
+    };
+    const label = undoable
+        ? t("improve.undo")
+        : busy
+          ? t("improve.working")
+          : empty
+            ? t("improve.empty")
+            : t(`improve.${purpose}`);
+    return { busy, undoable, off: empty || disabled, label, run: () => void improve(), undo };
+}
+
+export function ImproveControl({
+    improve: { busy, undoable, off, label, run, undo },
+    size = "icon-sm",
+    className
+}: {
+    improve: ReturnType<typeof useImprove>;
+    size?: "icon-sm" | "icon";
+    className?: string;
+}) {
     if (undoable) {
         return (
             <Button
                 type="button"
                 variant="ghost"
                 size={size}
-                aria-label={t("improve.undo")}
-                title={t("improve.undo")}
+                aria-label={label}
+                title={label}
                 className={className}
-                onClick={() => {
-                    onChange(rewrite.before);
-                    setRewrite(null);
-                }}
+                onClick={undo}
             >
                 <Undo2 className="size-4 shrink-0" aria-hidden />
             </Button>
         );
     }
 
-    const label = busy
-        ? t("improve.working")
-        : empty
-          ? t("improve.empty")
-          : t(`improve.${purpose}`);
     return (
         <Button
             type="button"
@@ -136,10 +159,10 @@ export function ImproveButton({
             aria-label={label}
             title={label}
             // aria-disabled, so the reason stays readable on hover and focus.
-            aria-disabled={busy || empty || disabled}
+            aria-disabled={busy || off}
             aria-busy={busy}
-            className={cn((empty || disabled) && "opacity-50", className)}
-            onClick={() => void improve()}
+            className={cn(off && "opacity-50", className)}
+            onClick={run}
         >
             {busy ? (
                 <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />

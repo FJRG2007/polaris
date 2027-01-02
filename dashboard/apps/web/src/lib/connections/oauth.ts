@@ -157,8 +157,8 @@ interface ProviderOAuth {
 
 const ADAPTERS: Record<string, ProviderOAuth> = {
     github: {
-        callbackUrl: githubLinkCallbackUrl,
-        client: getGithubUserAuth,
+        callbackUrl: (baseUrl) => githubLinkCallbackUrl(baseUrl),
+        client: () => getGithubUserAuth(),
         authorizeUrl: (client, redirectUri, state) => {
             // No scopes: a GitHub App's user token carries the permissions the app
             // was granted, and asking for more would only add a line to the consent

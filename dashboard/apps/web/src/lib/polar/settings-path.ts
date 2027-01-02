@@ -7,6 +7,7 @@ export const POLAR_SETTINGS_PATH = "/polar/settings";
 /** In the order the sidebar groups them (`settings-sidebar.tsx`). */
 export const POLAR_SETTINGS_SECTIONS = [
     "memory",
+    "knowledge",
     "display",
     "extras",
     "writing",
@@ -19,6 +20,7 @@ export const POLAR_SETTINGS_SECTIONS = [
     "coding-tools",
     "environments",
     "providers",
+    "model-groups",
     "marketplace",
     "routing",
     "quality",
@@ -26,6 +28,8 @@ export const POLAR_SETTINGS_SECTIONS = [
     "api",
     "usage",
     "permissions",
+    "rules",
+    "access",
     "data"
 ] as const;
 

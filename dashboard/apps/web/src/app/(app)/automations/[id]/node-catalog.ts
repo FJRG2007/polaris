@@ -71,7 +71,10 @@ export const EVENT_PRESETS = {
     codePullRequestMerged: { name: "code.pull-request-merged", outcomes: [] },
     codeReviewRequested: { name: "code.review-requested", outcomes: [] },
     codeReviewSubmitted: { name: "code.review-submitted", outcomes: [] },
-    codeChecksFailed: { name: "code.checks-failed", outcomes: [] }
+    codeChecksFailed: { name: "code.checks-failed", outcomes: [] },
+    codePullRequestConflicts: { name: "code.pull-request-conflicts", outcomes: [] },
+    codePushed: { name: "code.pushed", outcomes: [] },
+    codeWorkflowFailed: { name: "code.workflow-failed", outcomes: [] }
 } as const satisfies Record<string, { name: string; outcomes: readonly never[] }>;
 export type PresetKey = keyof typeof EVENT_PRESETS;
 
@@ -147,12 +150,15 @@ const APP_EVENT_PRESETS: Readonly<Record<core.AppEventApp, readonly PresetKey[]>
         "codePullRequestOpened",
         "codePullRequestUpdated",
         "codePullRequestMerged",
+        "codePullRequestConflicts",
         "codeReviewRequested",
         "codeReviewSubmitted",
         "codeChecksFailed",
         "codeIssueOpened",
         "codeIssueLabeled",
-        "codeMentioned"
+        "codeMentioned",
+        "codePushed",
+        "codeWorkflowFailed"
     ]
 };
 
@@ -429,8 +435,11 @@ export const SEARCH_WORDS: Readonly<Record<string, string>> = {
     "core.onEvent#codePullRequestOpened": "pr merge request github propuesta cambio",
     "core.onEvent#codePullRequestUpdated": "pr merge request github propuesta cambio actualizada",
     "core.onEvent#codePullRequestMerged": "pr merge request github fusionada",
+    "core.onEvent#codePullRequestConflicts": "pr merge conflict github conflicto fusion",
     "core.onEvent#codeReviewRequested": "pr review github revision pedida",
     "core.onEvent#codeReviewSubmitted": "pr review github revision enviada",
+    "core.onEvent#codePushed": "push commit branch github subir rama",
+    "core.onEvent#codeWorkflowFailed": "workflow action failed github flujo fallo",
     "core.onEvent#codeChecksFailed": "failed failure ci build tests pipeline github fallo pruebas",
     "core.schedule#daily": "every day morning evening cada dia manana noche hora",
     "core.schedule#weekdays": "monday friday workday week lunes viernes laborable semana",

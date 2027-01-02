@@ -262,6 +262,7 @@ vi.mock("@/app/(app)/apps/servers/servers-polls", () => ({
 }));
 
 vi.mock("@/components/agents/sessions/sessions-polls", () => ({
+    sessionDiff: forward(() => import("@/components/agents/sessions/actions"), "sessionFileDiffAction", 1),
     sessionScreen: forward(
         () => import("@/components/agents/sessions/actions"),
         "sessionScreenAction",

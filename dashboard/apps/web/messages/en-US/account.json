@@ -1118,6 +1118,34 @@
                 },
                 "getAppsConnections": {
                     "summary": "List what an AI app may use"
+                },
+                "getSessionsByIdPermission": {
+                    "summary": "Read what a session is waiting on",
+                    "description": "A tool call to allow, a plan or questions; request is null when nothing waits. Needs agents.read.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postSessionsByIdPermission": {
+                    "summary": "Answer what a session is waiting on",
+                    "description": "Allow, deny or always allow; a question takes its answers. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "getSessionsByIdPorts": {
+                    "summary": "List what listens on a session's machine",
+                    "description": "The TCP ports of the web servers running there. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "postSessionsByIdCopy": {
+                    "summary": "Copy a session's machine",
+                    "description": "Starts up to five sessions on copies of this one's machine, each with the task given. Answers before they start; one that fails is said on this session. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
                 }
             }
         },
@@ -2167,14 +2195,22 @@
                 "entra": "Entra ID app",
                 "service-account": "Service account",
                 "pat": "Access token",
-                "oauth": "Sign in"
+                "oauth": "Sign in",
+                "service-principal": "Service principal",
+                "service-key": "Service key"
             },
             "about": {
                 "amazon-bedrock": "An IAM access key, or a Bedrock API key, and the region your models are enabled in.",
                 "azure": "Your Azure OpenAI or AI Foundry resource, with its key or an Entra ID app registration.",
                 "google-vertex": "A service account key file with access to Vertex AI, and where to run.",
                 "snowflake-cortex": "Your account identifier and a programmatic access token.",
-                "digitalocean": "Sign in to DigitalOcean, or paste a model access key."
+                "digitalocean": "Sign in to DigitalOcean, or paste a model access key.",
+                "databricks": "Your workspace address, with an access token or a service principal.",
+                "watsonx": "An IBM Cloud API key, and the project and region your models run in.",
+                "cloudflare-ai-gateway": "Your account and gateway, and an API token allowed to run AI Gateway.",
+                "sap-ai-core": "A service key of your AI Core instance, with an orchestration deployment running.",
+                "neon": "The AI Gateway address and token from Connect in the Neon console.",
+                "infomaniak": "The ID of your AI Tools product, and an API token with access to it."
             },
             "docs": "How to get these",
             "fields": {
@@ -2192,7 +2228,16 @@
                 "project": "Project ID",
                 "location": "Location",
                 "account": "Account identifier",
-                "token": "Token"
+                "token": "Token",
+                "host": "Workspace address",
+                "ibmRegion": "Region",
+                "projectId": "Project ID",
+                "accountId": "Account ID",
+                "gatewayId": "Gateway ID",
+                "serviceKey": "Service key (JSON)",
+                "resourceGroup": "Resource group",
+                "gatewayHost": "Gateway address",
+                "productId": "Product ID"
             },
             "fieldInvalid": {
                 "accessKeyId": "Starts with AKIA or ASIA.",
@@ -2209,7 +2254,16 @@
                 "project": "A project ID like my-project.",
                 "location": "global, us, eu or a region.",
                 "account": "Like myorg-myaccount.",
-                "token": "Check the token."
+                "token": "Check the token.",
+                "host": "A Databricks workspace address.",
+                "ibmRegion": "us-south, eu-de, eu-gb, jp-tok, au-syd or ca-tor.",
+                "projectId": "A project ID (GUID).",
+                "accountId": "32 letters and digits.",
+                "gatewayId": "Letters, digits, dashes.",
+                "serviceKey": "Paste the whole service key.",
+                "resourceGroup": "Letters, digits, dots, dashes.",
+                "gatewayHost": "The address Neon shows, ending in neon.tech.",
+                "productId": "Digits only."
             },
             "optional": "optional",
             "deploymentsHint": "Separate with commas. Listed from the resource when it allows it.",
@@ -2230,7 +2284,8 @@
             "denied": "The sign-in was canceled.",
             "gone": "That sign-in has expired. Start again.",
             "invalid": "Some details are missing or not valid.",
-            "keepStored": "Leave blank to keep"
+            "keepStored": "Leave blank to keep",
+            "noOrchestration": "No orchestration deployment is running in that resource group."
         }
     },
     "dns": {
@@ -3879,6 +3934,83 @@
             "router": "The network could not be reached. Ask for a new code and try again.",
             "invite": "Your account has no invitation to this network that is open now. Ask whoever runs it.",
             "rules": "Your account's network rules do not allow signing in from this network."
+        }
+    },
+    "watch": {
+        "title": "Connect {device}",
+        "code": "Code {code}",
+        "system": "System",
+        "version": "App version",
+        "askedFrom": "Asked from",
+        "on": "On",
+        "unknown": "Unknown",
+        "asksTo": "It will see",
+        "working": "Working",
+        "page": {
+            "title": "Add a watch",
+            "intro": "Open Polaris on your watch and type the code it shows. Nothing is added until you say so.",
+            "address": "Your watch asks for this address: {address}"
+        },
+        "seesAgents": "Your agents, their answers and your plan usage",
+        "answers": "Answer, allow, stop and start tasks for you",
+        "talks": "Talk with Polar",
+        "consent": "Saying yes lets this watch do these things as you, for a year. It opens nothing else in your account.",
+        "approve": "Add it",
+        "deny": "Turn it away",
+        "signedIn": "Added.",
+        "signedInHint": "Your watch carries on by itself. You can remove it under <link>Sessions</link>.",
+        "turnedAway": "Turned away.",
+        "turnedAwayHint": "Nothing was handed over.",
+        "codeLabel": "The code your watch is showing",
+        "looking": "Looking",
+        "find": "Find it",
+        "errors": {
+            "tooMany": "Too many codes tried. Wait a few minutes.",
+            "notACode": "That is not a code from a watch.",
+            "nothingWaiting": "Nothing is waiting on that code. Ask for a new one on the watch.",
+            "cannotAnswer": "That request cannot be answered.",
+            "noScopes": "Your account cannot add a watch.",
+            "newDevice": "This sign-in is too new to add a device. Try again later."
+        },
+        "list": {
+            "title": "Your watches",
+            "none": "No watch added yet.",
+            "remove": "Remove",
+            "removeName": "Remove {name}",
+            "addPaired": "Add the watch paired with this phone",
+            "sent": "Sent. Open Polaris on your watch."
+        }
+    },
+    "vscode": {
+        "page": {
+            "title": "Sign in VS Code",
+            "intro": "Type the code your editor is showing. Nothing is signed in until you say so."
+        },
+        "title": "Sign in {device}",
+        "code": "Code {code}",
+        "system": "System",
+        "version": "Extension version",
+        "askedFrom": "Asked from",
+        "on": "On",
+        "unknown": "Unknown",
+        "asksTo": "It is asking to",
+        "consent": "Saying yes gives Polaris for VS Code on this computer a key that acts for your account for a year, limited to what is listed above. It is listed under Sessions as this computer, where you can sign it out.",
+        "working": "Working",
+        "approve": "Sign it in",
+        "deny": "Turn it away",
+        "signedIn": "Signed in.",
+        "signedInHint": "Go back to your editor; it carries on by itself. It is listed under <link>Sessions</link>.",
+        "turnedAway": "Turned away.",
+        "turnedAwayHint": "Nothing was handed over. The editor says so and stops.",
+        "codeLabel": "The code the editor is showing",
+        "looking": "Looking",
+        "find": "Find it",
+        "errors": {
+            "tooMany": "Too many codes tried. Wait a few minutes.",
+            "notACode": "That is not a code from your editor.",
+            "nothingWaiting": "Nothing is waiting on that code. Sign in from the editor again for a new one.",
+            "cannotAnswer": "That request cannot be answered.",
+            "noScopes": "Your account has no access to Polar or agent sessions, so the editor could do nothing."
         }
     }
 }

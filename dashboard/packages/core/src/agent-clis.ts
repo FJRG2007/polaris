@@ -824,10 +824,13 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         autonomyArgs: ["--yolo"],
         autonomyEnv: {},
         // The theme is what its first screen asks on a blank home (`ui.theme`,
-        // left alone once somebody picked one). Folder trust is off by
-        // default, so nothing to answer there.
+        // left alone once somebody picked one). Then whether it trusts the
+        // folder (`security.folderTrust`, on by default in newer versions): the
+        // first prompt was typed at that question and lost, and an untrusted
+        // folder turns `--yolo` and the hooks off. It is the folder Polaris made.
         firstRun: [
             { file: ".gemini/settings.json", json: { ui: { theme: "Default" } } },
+            { file: ".gemini/trustedFolders.json", assert: { [FIRST_RUN_WORKDIR]: "TRUST_FOLDER" } },
             { file: ".gemini/settings.json", assert: geminiHooks() }
         ],
         model: {
@@ -951,7 +954,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         label: "Aider",
         vendor: "Aider",
         binaries: ["aider"],
-        install: "python -m pip install aider-install && aider-install",
+        install: "uv tool install --python 3.12 --with pip aider-chat@latest",
         home: ".aider",
         observe: "output",
         docs: "https://aider.chat/docs",
@@ -1086,7 +1089,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         // Python rather than npm, which is why it is spelled out: the machine has
         // to have uv, and a machine that does not gets the "could not be
         // installed" refusal rather than a session that starts without it.
-        install: "uv tool install openhands",
+        install: "uv tool install --python 3.12 openhands",
         home: ".openhands",
         observe: "hooks",
         docs: "https://docs.all-hands.dev",
@@ -1314,7 +1317,7 @@ export const AGENT_CLIS: readonly AgentCli[] = [
         label: "Mistral Vibe",
         vendor: "Mistral AI",
         binaries: ["vibe"],
-        install: "uv tool install mistral-vibe",
+        install: "uv tool install --python 3.12 mistral-vibe",
         home: ".vibe",
         observe: "hooks",
         docs: "https://github.com/mistralai/mistral-vibe",
@@ -1889,6 +1892,20 @@ export function polarisAppliesAutonomy(
     enigmaActive: boolean
 ): boolean {
     return !enigmaActive && agentRunsUnattended(place, chosen);
+}
+
+/**
+ * The tools whose approvals Enigma settles ("bypass" in its settings). It says
+ * nothing about any other, so there Polaris's own rule stands: a Gemini session
+ * with Enigma in it was started without `--yolo` and waited all night on its
+ * first command.
+ */
+const ENIGMA_SETTLES: readonly string[] = ["claude", "codex", "opencode", "kimi"];
+
+/** Whether Enigma, where a session has it, decides what this tool may run
+ *  without asking. */
+export function enigmaSettlesAutonomy(cliId: string): boolean {
+    return ENIGMA_SETTLES.includes(cliId);
 }
 
 /**

@@ -1948,7 +1948,10 @@ export async function listRepoTags(
                 cache: "no-store"
             });
             if (!res.ok) return null;
-            const data = (await res.json()) as Array<{ name?: unknown; commit?: { sha?: unknown } }>;
+            const data = (await res.json()) as Array<{
+                name?: unknown;
+                commit?: { sha?: unknown };
+            }>;
             if (!Array.isArray(data)) return null;
             for (const tag of data) {
                 if (typeof tag.name === "string" && typeof tag.commit?.sha === "string")
@@ -2071,6 +2074,36 @@ export async function readIssue(
     }
 }
 
+/** The title and state of an issue or a pull request by its number, or null. */
+export async function readIssueRef(
+    owner: string,
+    repo: string,
+    number: number,
+    token: string | null
+): Promise<{ title: string; state: "open" | "closed" | "merged"; pull: boolean } | null> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/issues/${number}`, {
+            headers: optionalAuthHeaders(token),
+            cache: "no-store"
+        });
+        if (!res.ok) return null;
+        const row = (await res.json()) as {
+            title?: unknown;
+            state?: unknown;
+            pull_request?: { merged_at?: unknown };
+        };
+        if (typeof row.title !== "string") return null;
+        const closed = row.state === "closed" ? "closed" : "open";
+        return {
+            title: row.title.slice(0, 300),
+            state: row.pull_request?.merged_at ? "merged" : closed,
+            pull: Boolean(row.pull_request)
+        };
+    } catch {
+        return null;
+    }
+}
+
 /** The branch a repository's pull requests go to by default, or null. */
 export async function repoDefaultBranch(
     owner: string,
@@ -2109,7 +2142,7 @@ export function createPullFailure(message: string): "exists" | "noChanges" | "mi
 export async function createPullRequest(
     owner: string,
     repo: string,
-    input: { head: string; base: string; title: string; body: string },
+    input: { head: string; base: string; title: string; body: string; draft?: boolean },
     token: string
 ): Promise<CreatePullResult> {
     try {
@@ -2130,6 +2163,43 @@ export async function createPullRequest(
     } catch {
         return { ok: false, reason: "refused" };
     }
+}
+
+/** Where GitHub itself looks for a pull request template. */
+const PULL_TEMPLATE_PATHS = [
+    ".github/pull_request_template.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "pull_request_template.md",
+    "docs/pull_request_template.md"
+];
+/** The most of a template put into a description. */
+const PULL_TEMPLATE_MAX = 20_000;
+
+/** The repository's pull request template on a branch, or "" when it has none
+ *  or GitHub would not say. */
+export async function readPullTemplate(
+    owner: string,
+    repo: string,
+    ref: string,
+    token: string
+): Promise<string> {
+    for (const path of PULL_TEMPLATE_PATHS) {
+        try {
+            const res = await fetch(
+                `${repoPath(owner, repo)}/contents/${path}?ref=${encodeURIComponent(ref)}`,
+                {
+                    headers: { ...apiHeaders(token), Accept: "application/vnd.github.raw+json" },
+                    cache: "no-store",
+                    signal: AbortSignal.timeout(10_000)
+                }
+            );
+            if (res.ok) return (await res.text()).trim().slice(0, PULL_TEMPLATE_MAX);
+            if (res.status !== 404) return "";
+        } catch {
+            return "";
+        }
+    }
+    return "";
 }
 
 /** Post a comment on an issue or pull request. False when GitHub refused it or
@@ -2321,6 +2391,37 @@ export async function mergePullRequest(
         return { ok: false, reason, message };
     } catch {
         return { ok: false, reason: "failed", message: "" };
+    }
+}
+
+/** Whether GitHub took a branch update; "later" is worth asking again. */
+export type BranchUpdate = "updated" | "refused" | "later";
+
+/** Bring a pull request's branch up to date with its base, only while its head
+ *  is still `sha`. PUT /repos/{o}/{r}/pulls/{n}/update-branch
+ *  (docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch). */
+export async function updatePullRequestBranch(
+    owner: string,
+    repo: string,
+    number: number,
+    sha: string,
+    token: string
+): Promise<BranchUpdate> {
+    try {
+        const res = await fetch(`${repoPath(owner, repo)}/pulls/${number}/update-branch`, {
+            method: "PUT",
+            headers: { ...apiHeaders(token), "Content-Type": "application/json" },
+            body: JSON.stringify({ expected_head_sha: sha }),
+            cache: "no-store"
+        });
+        if (res.ok) return "updated";
+        const limited =
+            res.headers.has("retry-after") || res.headers.get("x-ratelimit-remaining") === "0";
+        if (limited || res.status === 429 || res.status >= 500) return "later";
+        // A head that moved since it was read is decided on again, not refused.
+        return /head sha|head ref/i.test(await res.text()) ? "later" : "refused";
+    } catch {
+        return "later";
     }
 }
 
@@ -2532,7 +2633,7 @@ export async function publishCheck(input: {
     name: string;
     status: "queued" | "in_progress" | "completed";
     /** Only on a completed one, and required there. */
-    conclusion?: "success" | "failure" | "cancelled";
+    conclusion?: "success" | "neutral" | "failure" | "cancelled";
     /** The sentence beside the name, which is the whole of what most people
      *  read: "Deployment has completed". */
     summary: string;
@@ -2546,6 +2647,8 @@ export async function publishCheck(input: {
     /** Update the one already on the commit, and write nothing when there is
      *  none - for closing a row an earlier state opened. */
     onlyExisting?: boolean;
+    /** Open a new one instead of writing over one already completed. */
+    freshWhenDone?: boolean;
 }): Promise<AnnounceResult> {
     try {
         const base = `${API}/repos/${input.owner}/${input.repo}/check-runs`;
@@ -2560,7 +2663,10 @@ export async function publishCheck(input: {
                   }
                 : { started_at: new Date().toISOString() }),
             ...(input.detailsUrl ? { details_url: input.detailsUrl } : {}),
-            output: { title: input.title ?? shortDescription(input.summary), summary: input.summary }
+            output: {
+                title: input.title ?? shortDescription(input.summary),
+                summary: input.summary
+            }
         };
 
         // The one already on this commit, if there is one.
@@ -2568,10 +2674,13 @@ export async function publishCheck(input: {
             `${API}/repos/${input.owner}/${input.repo}/commits/${encodeURIComponent(input.sha)}/check-runs?check_name=${encodeURIComponent(input.name)}&per_page=1`,
             { headers: apiHeaders(input.token), cache: "no-store" }
         ).catch(() => null);
-        const existing =
+        const listed =
             found?.ok === true
-                ? ((await found.json()) as { check_runs?: { id?: number }[] }).check_runs?.[0]?.id
+                ? ((await found.json()) as { check_runs?: { id?: number; status?: string }[] })
+                      .check_runs?.[0]
                 : undefined;
+        const existing =
+            input.freshWhenDone && listed?.status === "completed" ? undefined : listed?.id;
         if (input.onlyExisting && !existing) return { id: null, status: 204 };
 
         const res = await fetch(existing ? `${base}/${existing}` : base, {

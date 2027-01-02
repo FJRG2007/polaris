@@ -1,4 +1,5 @@
 import * as scoping from "@/lib/github-installation-scope";
+import { githubAppUserTokenFor } from "@/lib/github-access";
 import { githubAppInstallationToken, GitHubStatusError } from "@/lib/github-service";
 
 export class RepositoryTokenRefusal extends Error {
@@ -51,4 +52,27 @@ export async function repositoryToken(
             false
         );
     return token;
+}
+
+/**
+ * The token a session clones with: the installation's, scoped to the one
+ * repository, or the starter's own App sign-in when the installation this
+ * instance knows does not cover it. That sign-in is already what the session
+ * pushes with, so a repository it reaches is not refused at the clone. The
+ * installation's own refusal stands when neither reaches it.
+ */
+export async function sessionRepositoryToken(
+    userId: string | null,
+    repoFullName: string,
+    permissions: scoping.InstallationScope["permissions"]
+): Promise<string> {
+    try {
+        return await repositoryToken(repoFullName, permissions);
+    } catch (error) {
+        const [owner, repo] = repoFullName.split("/");
+        if (!userId || !owner || !repo || !(error instanceof RepositoryTokenRefusal)) throw error;
+        const own = await githubAppUserTokenFor(userId, owner, repo).catch(() => null);
+        if (!own) throw error;
+        return own;
+    }
 }

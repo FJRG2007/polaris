@@ -1,8 +1,23 @@
 {
+    "schedule": {
+        "minutes": "{count, plural, one {Cada minuto} other {Cada # minutos}}",
+        "hours": "Cada {count} horas",
+        "hourly": "Cada hora",
+        "hourlyAt": "Cada hora, minuto {minute}",
+        "at": "{days} a las {times}",
+        "on": "{often}, {days}",
+        "everyDay": "cada día",
+        "workdays": "lunes a viernes",
+        "each": "cada {days}",
+        "monthDays": "{count, plural, one {día {days} de cada mes} other {días {days} de cada mes}}"
+    },
     "actions": {
+        "showMore": "Ver más",
+        "showLess": "Ver menos",
         "save": "Guardar",
         "saving": "Guardando...",
-        "cancel": "Cancelar"
+        "cancel": "Cancelar",
+        "close": "Cerrar"
     },
     "optimistic": {
         "failed": "Ese cambio no se ha guardado. Vuelve a estar como antes.",
@@ -120,6 +135,8 @@
             "analytics.site": "las visitas de un sitio",
             "telemetry.project": "los fallos de un proyecto",
             "backup.plan": "un plan de copias",
+            "data.connection": "una base de datos",
+            "polar.knowledge": "una colección",
             "note.note": "una nota",
             "dns.filter": "las estadísticas del filtro de red",
             "agents.session": "una sesión de agente",
@@ -216,6 +233,7 @@
             "exitFullscreen": "Dejar pantalla total",
             "find": "Buscar en salida"
         },
+        "hideImage": "Ocultar {name}",
         "menu": {
             "copy": "Copiar",
             "paste": "Pegar",
@@ -226,7 +244,15 @@
             "copied": "Copiado",
             "copyFailed": "No se pudo copiar",
             "pasteBlocked": "El navegador no dejó leer el portapapeles. Pulsa Ctrl+V en el terminal.",
-            "find": "Buscar"
+            "find": "Buscar",
+            "split": "Dividir terminal",
+            "reset": "Reinicio",
+            "larger": "Ampliar texto",
+            "smaller": "Reducir texto",
+            "commands": "Comandos guardados",
+            "copyId": "Copiar ID de sesión",
+            "settings": "Ajustes del terminal",
+            "fork": "Bifurcar sesión"
         },
         "polar": {
             "aboutSelection": "Esto es de mi terminal en {place}. ¿Qué significa y qué debo hacer?",
@@ -236,6 +262,8 @@
         "find": {
             "label": "Buscar en terminal",
             "placeholder": "Buscar",
+            "wholeWord": "Palabra",
+            "regex": "Expresión regular",
             "matchCase": "Mayúsculas",
             "previous": "Anterior",
             "next": "Siguiente",
@@ -243,6 +271,74 @@
             "count": "{current} de {total}",
             "none": "Sin resultado",
             "tooMany": "Más de {limit}"
+        },
+        "phone": {
+            "more": "Más acciones",
+            "history": "Historial",
+            "editKeys": "Mis teclas",
+            "fit": "Ajustar al ancho",
+            "wide": "80 columnas",
+            "textSize": "Texto",
+            "smaller": "Reducir",
+            "larger": "Agrandar",
+            "searchHistory": "Buscar comandos",
+            "noHistory": "Aquí salen los comandos que envíes.",
+            "noMatch": "Ningún comando coincide.",
+            "clearHistory": "Borrar historial",
+            "nothing": "Aún no hay nada que copiar.",
+            "keyName": "Nombre de la tecla",
+            "keyText": "Texto que escribe",
+            "keyLetter": "Una letra",
+            "withCtrl": "Con Ctrl",
+            "thenEnter": "Pulsar Intro después",
+            "noKeys": "Añade una tecla para lo que más escribes.",
+            "addKey": "Nueva",
+            "earlier": "Subir {name}",
+            "later": "Bajar {name}",
+            "edit": "Editar {name}",
+            "remove": "Quitar {name}",
+            "bottom": "Ir a la última línea"
+        },
+        "programCopied": "Un programa ha copiado {count, plural, one {# carácter} other {# caracteres}}",
+        "programCopyOff": "Un programa quiso copiar. Permítelo en Ajustes del terminal.",
+        "settings": {
+            "title": "Ajustes del terminal",
+            "hint": "{surface, select, app {Se guardan en esta app.} other {Se guardan en este navegador.}} Ningún programa puede leer tu portapapeles.",
+            "family": "Fuente",
+            "cursor": "Tipo de cursor",
+            "lineHeight": "Interlineado",
+            "scrollback": "Historial",
+            "lines": "{count} líneas",
+            "blink": "Cursor parpadeante",
+            "copyOnSelect": "Copiar al seleccionar",
+            "trimCopy": "Quitar sangría al copiar",
+            "rightClickPaste": "El clic derecho copia o pega",
+            "optionIsMeta": "Usar Opción como Alt en Mac",
+            "programCopy": "Permitir que los programas copien",
+            "families": {
+                "system": "Sistema",
+                "menlo": "Menlo",
+                "consolas": "Consolas",
+                "courier": "Courier"
+            },
+            "cursors": {
+                "block": "Bloque",
+                "bar": "Barra",
+                "underline": "Subrayado"
+            },
+            "import": "Colores de otra terminal",
+            "importHint": "Pega un tema de Ghostty, Kitty, Alacritty o Windows Terminal",
+            "importUse": "Usar estos colores",
+            "importFailed": "Ese texto no tiene color de fondo.",
+            "themeDark": "Tema oscuro",
+            "themeLight": "Tema claro",
+            "themes": {
+                "polaris": "Polaris",
+                "black": "Negro",
+                "light": "Blanco",
+                "own": "El tuyo",
+                "paper": "Papel"
+            }
         }
     },
     "storage": {

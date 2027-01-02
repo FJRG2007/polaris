@@ -30,6 +30,10 @@ vi.mock("@/components/polar/polar-state", () => ({ usePolarAllowed: () => true }
 vi.mock("@/app/(app)/polar/code-review/repos-poll", () => ({
     codeReviewRepos: mocks.gitlab
 }));
+vi.mock("@/app/(app)/polar/code-review/review-memory-actions", () => ({
+    readReviewMemoryAction: vi.fn(),
+    changeReviewMemoryAction: vi.fn()
+}));
 vi.mock("@/app/(app)/polar/code-review/actions", () => ({
     setCodeReviewRepoAction: mocks.toggle,
     saveCodeReviewPreferencesAction: mocks.save,

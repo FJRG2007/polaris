@@ -36,6 +36,7 @@ vi.mock("@polaris/db", () => ({
             findMany: async () => []
         },
         agentEnvironment: { findMany: async () => [] },
+        agentUsageLimit: { findFirst: async () => null },
         organization: { findMany: async () => [] }
     }
 }));

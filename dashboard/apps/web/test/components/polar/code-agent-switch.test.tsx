@@ -93,7 +93,8 @@ describe("canSwitchAgent", () => {
         expect(canSwitchAgent({ ...thread, canManage: false })).toBe(false);
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, place: "host" } })).toBe(false);
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, place: "computer" } })).toBe(false);
-        expect(canSwitchAgent({ ...thread, view: { ...thread.view, repoId: null } })).toBe(false);
+        expect(canSwitchAgent({ ...thread, view: { ...thread.view, repoId: null, state: "stopped" } })).toBe(false);
+        expect(canSwitchAgent({ ...thread, view: { ...thread.view, repoId: null, state: "working" } })).toBe(true);
         expect(canSwitchAgent({ ...thread, view: { ...thread.view, state: "queued" } })).toBe(false);
     });
 

@@ -14,7 +14,7 @@
  */
 
 import { markPlanExpired, planAccess, planAccounts, type PlanAccount } from "@/lib/agents/chatgpt-plan-credential";
-import type { NativeModel } from "@/lib/agents/native-models";
+import { hasFastTier, type NativeModel } from "@/lib/agents/native-models";
 import { loginRequest, type LoginRequest } from "@/lib/agents/provider-login-http";
 import { jwtClaims } from "@/lib/agents/signin-direct";
 import type { ProblemReason } from "@/lib/polar/source-problems";
@@ -61,7 +61,7 @@ const cache = new Map<string, Cached>();
 export function parsePlanModels(json: unknown): NativeModel[] {
     const models = (json as { models?: unknown } | null)?.models;
     if (!Array.isArray(models)) return [];
-    const rows: Array<{ id: string; name: string; priority: number }> = [];
+    const rows: Array<{ id: string; name: string; priority: number; fast: boolean }> = [];
     const seen = new Set<string>();
     for (const entry of models) {
         if (!entry || typeof entry !== "object") continue;
@@ -72,11 +72,17 @@ export function parsePlanModels(json: unknown): NativeModel[] {
         rows.push({
             id: row.slug,
             name: typeof row.display_name === "string" && row.display_name ? row.display_name : row.slug,
-            priority: typeof row.priority === "number" ? row.priority : Number.MAX_SAFE_INTEGER
+            priority: typeof row.priority === "number" ? row.priority : Number.MAX_SAFE_INTEGER,
+            fast: hasFastTier(row.service_tiers)
         });
     }
     rows.sort((left, right) => left.priority - right.priority);
-    return rows.map(({ id, name }) => ({ id, name, provider: "openai" }));
+    return rows.map(({ id, name, fast }) => ({
+        id,
+        name,
+        provider: "openai",
+        ...(fast ? { fast } : {})
+    }));
 }
 
 /** The plan's model list asked with its login: a read that runs no model, and

@@ -11,6 +11,7 @@
  * the list never holds more than the pages somebody asked for.
  */
 
+import { PAGE_COLUMN } from "@/lib/polar/page-column";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import {
@@ -20,10 +21,12 @@ import {
     LayoutGrid,
     ListFilter,
     MessageSquare,
-    Tags
+    Tags,
+    Trash2
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { RowActions } from "@/components/polar/row-actions";
 import { RelativeTime } from "@/components/relative-time";
 import { CodeScreenHeader } from "@/components/polar/session-lifecycle/code-screen-header";
 import { TagEditor } from "@/components/polar/session-lifecycle/tag-editor";
@@ -63,10 +66,11 @@ function queryOf(filters: Filters, after: string | null): Record<string, string>
 
 /** The badge a row's state reads as. Pure. */
 export function rowTone(
-    row: Pick<SessionListRow, "failed" | "live" | "state">
+    row: Pick<SessionListRow, "failed" | "live" | "state" | "paused">
 ): "danger" | "primary" | "warning" | "neutral" {
     if (row.failed) return "danger";
-    if (row.state === "waiting" || row.state === "idle") return "warning";
+    if (row.paused) return "neutral";
+    if (row.state === "waiting") return "warning";
     return row.live ? "primary" : "neutral";
 }
 
@@ -181,6 +185,22 @@ export function SessionsScreen({
         );
     };
 
+    const [purging, setPurging] = useState<SessionListRow | null>(null);
+    const purge = async (row: SessionListRow) => {
+        await removal.remove(
+            row.id,
+            () =>
+                postLifecycle<{ ok: boolean; error?: string }>("/api/polar/code/purge", {
+                    sessionId: row.id
+                }),
+            {
+                failure: t("sessionLifecycle.purge.failed"),
+                onRemoved: () =>
+                    setRows((current) => current?.filter((entry) => entry.id !== row.id) ?? current)
+            }
+        );
+    };
+
     const tagOptions = useMemo(
         () => [
             { value: NO_TAG, label: t("sessionLifecycle.filters.allTags") },
@@ -199,7 +219,7 @@ export function SessionsScreen({
     const narrowed = filters.status !== ALL || filters.tag !== null || filters.q.trim() !== "";
 
     return (
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
+        <div className={PAGE_COLUMN}>
             <CodeScreenHeader icon={<ListFilter />} title={t("sessionLifecycle.sessions.title")}>
                 <ui.Button
                     asChild
@@ -324,22 +344,24 @@ export function SessionsScreen({
                     {removal.items.map((row) => (
                         <li
                             key={row.id}
-                            className="flex min-w-0 flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center"
+                            className="relative flex min-w-0 items-start gap-2 px-3 py-2.5 hover:bg-card-hover sm:items-center"
                         >
                             <div className="flex min-w-0 flex-1 flex-col gap-1">
                                 <Link
                                     href={`/polar?session=${encodeURIComponent(row.id)}`}
                                     prefetch={false}
-                                    className="truncate text-[0.875rem] font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="text-[0.875rem] font-medium after:absolute after:inset-0 hover:underline pointer-coarse:py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     title={row.title}
                                 >
-                                    {row.title}
+                                    <span className="block truncate">{row.title}</span>
                                 </Link>
                                 <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                                     <ui.Badge variant={rowTone(row)}>
                                         {row.failed
                                             ? t("sessionLifecycle.status.failed")
-                                            : row.stateLabel}
+                                            : row.paused
+                                              ? t("machine.state.paused")
+                                              : row.stateLabel}
                                     </ui.Badge>
                                     {row.repo ? (
                                         <span className="max-w-[14rem] truncate" title={row.repo}>
@@ -354,7 +376,7 @@ export function SessionsScreen({
                                             onClick={() =>
                                                 setFilters((current) => ({ ...current, tag }))
                                             }
-                                            className="max-w-[10rem] truncate rounded border border-border px-1 text-[0.6875rem] hover:text-foreground"
+                                            className="relative z-10 max-w-[10rem] truncate rounded border border-border px-1 text-[0.6875rem] hover:text-foreground [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:px-2"
                                             title={t("sessionLifecycle.tags.filterBy", { tag })}
                                         >
                                             {tag}
@@ -363,65 +385,72 @@ export function SessionsScreen({
                                 </div>
                             </div>
                             {canManage ? (
-                                <div className="-ms-1.5 flex shrink-0 items-center gap-1 sm:ms-0">
-                                    <ui.Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className="[@media(pointer:coarse)]:size-11"
-                                        onClick={() => setTagging(row)}
-                                        aria-label={t("sessionLifecycle.tags.edit")}
-                                        title={t("sessionLifecycle.tags.edit")}
-                                    >
-                                        <Tags className="size-4" aria-hidden />
-                                    </ui.Button>
-                                    <ui.Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        className="[@media(pointer:coarse)]:size-11"
-                                        onClick={() => setSending(row)}
-                                        aria-label={t("sessionLifecycle.send.title")}
-                                        title={t("sessionLifecycle.send.title")}
-                                    >
-                                        <MessageSquare className="size-4" aria-hidden />
-                                    </ui.Button>
-                                    {row.archived ? (
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            className="[@media(pointer:coarse)]:size-11"
-                                            onClick={() => void archive(row, false)}
-                                            aria-label={t("sessionLifecycle.archive.unarchive")}
-                                            title={t("sessionLifecycle.archive.unarchive")}
-                                        >
-                                            <ArchiveRestore className="size-4" aria-hidden />
-                                        </ui.Button>
-                                    ) : (
-                                        <ui.Button
-                                            variant="ghost"
-                                            size="icon-sm"
-                                            className="[@media(pointer:coarse)]:size-11"
-                                            onClick={() => void archive(row, true)}
-                                            disabled={row.live}
-                                            aria-label={
-                                                row.live
-                                                    ? t("sessionLifecycle.archive.live")
-                                                    : t("sessionLifecycle.archive.archive")
-                                            }
-                                            title={
-                                                row.live
-                                                    ? t("sessionLifecycle.archive.live")
-                                                    : t("sessionLifecycle.archive.archive")
-                                            }
-                                        >
-                                            <Archive className="size-4" aria-hidden />
-                                        </ui.Button>
-                                    )}
-                                </div>
+                                <RowActions
+                                    moreLabel={t("sessionLifecycle.rowMenu")}
+                                    actions={[
+                                        {
+                                            id: "tags",
+                                            label: t("sessionLifecycle.tags.edit"),
+                                            Icon: Tags,
+                                            onSelect: () => setTagging(row)
+                                        },
+                                        {
+                                            id: "send",
+                                            label: t("sessionLifecycle.send.title"),
+                                            Icon: MessageSquare,
+                                            onSelect: () => setSending(row)
+                                        },
+                                        row.archived
+                                            ? {
+                                                  id: "restore",
+                                                  label: t("sessionLifecycle.archive.unarchive"),
+                                                  Icon: ArchiveRestore,
+                                                  onSelect: () => void archive(row, false)
+                                              }
+                                            : {
+                                                  id: "archive",
+                                                  label: row.live
+                                                      ? t("sessionLifecycle.archive.live")
+                                                      : t("sessionLifecycle.archive.archive"),
+                                                  Icon: Archive,
+                                                  disabled: row.live,
+                                                  onSelect: () => void archive(row, true)
+                                              },
+                                        ...(row.archived
+                                            ? [
+                                                  {
+                                                      id: "purge",
+                                                      label: t("sessionLifecycle.purge.action"),
+                                                      Icon: Trash2,
+                                                      onSelect: () => setPurging(row)
+                                                  }
+                                              ]
+                                            : [])
+                                    ]}
+                                />
                             ) : null}
                         </li>
                     ))}
                 </ul>
             )}
+            {filters.view === "archived" && (rows?.length ?? 0) >= 30 ? (
+                <p className="text-xs text-muted-foreground">{t("sessionLifecycle.purge.many")}</p>
+            ) : null}
+            <ui.ConfirmDeleteDialog
+                open={purging !== null}
+                onOpenChange={(open: boolean) => !open && setPurging(null)}
+                title={t("sessionLifecycle.purge.title")}
+                name={purging?.title ?? ""}
+                kind={t("sessionLifecycle.purge.kind")}
+                requireTyping={false}
+                description={t("sessionLifecycle.purge.body")}
+                confirmLabel={t("sessionLifecycle.purge.action")}
+                onConfirm={async () => {
+                    const row = purging;
+                    setPurging(null);
+                    if (row) await purge(row);
+                }}
+            />
             {next ? (
                 <ui.Button
                     variant="ghost"

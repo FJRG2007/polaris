@@ -1,6 +1,7 @@
 /**
  * Cloud accounts as AI providers: Amazon Bedrock, Azure OpenAI, Google Vertex
- * AI, Snowflake Cortex and DigitalOcean.
+ * AI, Snowflake Cortex, DigitalOcean, Databricks, IBM watsonx.ai, Cloudflare AI
+ * Gateway, SAP AI Core, Neon AI Gateway and Infomaniak.
  *
  * Each needs more than one value (a key and its secret, an endpoint, a project
  * and a location), so none of them is a pasted key. They are kept in the same
@@ -20,7 +21,19 @@
 
 import { z } from "zod";
 
-export const CLOUD_PROVIDERS = ["amazon-bedrock", "azure", "google-vertex", "snowflake-cortex", "digitalocean"] as const;
+export const CLOUD_PROVIDERS = [
+    "amazon-bedrock",
+    "azure",
+    "google-vertex",
+    "snowflake-cortex",
+    "digitalocean",
+    "databricks",
+    "watsonx",
+    "cloudflare-ai-gateway",
+    "sap-ai-core",
+    "neon",
+    "infomaniak"
+] as const;
 export type CloudProvider = (typeof CLOUD_PROVIDERS)[number];
 
 export function isCloudProvider(slug: string): slug is CloudProvider {
@@ -181,13 +194,137 @@ const digitaloceanSchema = z.discriminatedUnion("method", [
     })
 ]);
 
+/** A pasted address cut back to its host, lowercased. */
+function hostOf(value: string): string {
+    return value
+        .trim()
+        .replace(/^https?:\/\//i, "")
+        .replace(/[/?#].*$/, "")
+        .toLowerCase();
+}
+
+/** A Databricks workspace on AWS, Azure or Google Cloud, or their government
+ *  clouds (docs.databricks.com, "workspace details"). */
+const DATABRICKS_HOST =
+    /^[a-z0-9]([a-z0-9.-]{0,100}[a-z0-9])?\.(cloud\.databricks\.com|cloud\.databricks\.us|gcp\.databricks\.com|azuredatabricks\.net|databricks\.azure\.us)$/;
+
+const databricksHostSchema = z.string().transform(hostOf).pipe(z.string().regex(DATABRICKS_HOST));
+
+const databricksSchema = z.discriminatedUnion("method", [
+    z.object({
+        provider: z.literal("databricks"),
+        method: z.literal("pat"),
+        host: databricksHostSchema,
+        token: text(4096)
+    }),
+    z.object({
+        provider: z.literal("databricks"),
+        method: z.literal("service-principal"),
+        host: databricksHostSchema,
+        clientId: z.string().trim().uuid(),
+        clientSecret: text(512)
+    })
+]);
+
+/** The regions IBM serves watsonx.ai from (cloud.ibm.com/apidocs/watsonx-ai). */
+export const WATSONX_REGIONS = ["us-south", "eu-de", "eu-gb", "jp-tok", "au-syd", "ca-tor"] as const;
+
+const watsonxSchema = z.object({
+    provider: z.literal("watsonx"),
+    method: z.literal("key"),
+    ibmRegion: z.string().trim().toLowerCase().pipe(z.enum(WATSONX_REGIONS)),
+    projectId: z.string().trim().toLowerCase().uuid(),
+    apiKey: text(256)
+});
+
+const cloudflareGatewaySchema = z.object({
+    provider: z.literal("cloudflare-ai-gateway"),
+    method: z.literal("pat"),
+    accountId: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .regex(/^[0-9a-f]{32}$/),
+    gatewayId: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/),
+    token: text(512)
+});
+
+/** SAP's own hosts, in every region and in China. */
+const SAP_HOST = /^([a-z0-9-]+\.)+(hana\.ondemand\.com|platform\.sapcloud\.cn)$/;
+
+const sapUrl = z
+    .string()
+    .trim()
+    .refine((value) => {
+        try {
+            const url = new URL(value);
+            return url.protocol === "https:" && !url.port && !url.username && SAP_HOST.test(url.hostname);
+        } catch {
+            return false;
+        }
+    })
+    .transform((value) => `https://${new URL(value).hostname}`);
+
+/** The fields of an SAP AI Core service key that a call needs. */
+export const sapServiceKeySchema = z.object({
+    clientid: text(512),
+    clientsecret: text(512),
+    url: sapUrl,
+    serviceurls: z.object({ AI_API_URL: sapUrl })
+});
+
+const sapSchema = z.object({
+    provider: z.literal("sap-ai-core"),
+    method: z.literal("service-key"),
+    serviceKey: sapServiceKeySchema,
+    resourceGroup: z
+        .string()
+        .trim()
+        .regex(/^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$/)
+        .default("default")
+});
+
+/** The gateway host of a Neon branch, one per region
+ *  (neon.com/docs/ai-gateway/get-started). */
+const NEON_HOST = /^[a-z0-9-]+\.ai\.([a-z0-9-]+\.)+neon\.tech$/;
+
+const neonSchema = z.object({
+    provider: z.literal("neon"),
+    method: z.literal("pat"),
+    gatewayHost: z
+        .string()
+        .transform(hostOf)
+        .pipe(z.string().max(253).regex(NEON_HOST))
+        .transform((host) => `https://${host}`),
+    token: text(512)
+});
+
+const infomaniakSchema = z.object({
+    provider: z.literal("infomaniak"),
+    method: z.literal("pat"),
+    productId: z
+        .string()
+        .trim()
+        .regex(/^\d{1,12}$/),
+    token: text(1024)
+});
+
 /** What somebody types into a cloud account's form, normalized and checked. */
 export const cloudCredentialSchema = z.union([
     bedrockSchema,
     azureSchema,
     vertexSchema,
     snowflakeSchema,
-    digitaloceanSchema
+    digitaloceanSchema,
+    databricksSchema,
+    watsonxSchema,
+    cloudflareGatewaySchema,
+    sapSchema,
+    neonSchema,
+    infomaniakSchema
 ]);
 export type CloudCredential = z.infer<typeof cloudCredentialSchema>;
 
@@ -210,7 +347,15 @@ export function readCloudSecret(secret: string): CloudCredential | null {
 
 /** The form fields that hold a secret: never sent back to a screen, and left
  *  blank on an edit to keep the stored one. */
-export const CLOUD_SECRET_FIELDS = ["apiKey", "secretAccessKey", "sessionToken", "clientSecret", "token", "serviceAccount"] as const;
+export const CLOUD_SECRET_FIELDS = [
+    "apiKey",
+    "secretAccessKey",
+    "sessionToken",
+    "clientSecret",
+    "token",
+    "serviceAccount",
+    "serviceKey"
+] as const;
 
 function isBlank(value: unknown): boolean {
     return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
@@ -290,7 +435,8 @@ export function assertCloudSecretReadable(provider: string, secret: string | und
  * The one value an agent CLI could spend from its own variable
  * (`AWS_BEARER_TOKEN_BEDROCK`, `AZURE_API_KEY`, `SNOWFLAKE_CORTEX_PAT`,
  * `DIGITALOCEAN_ACCESS_TOKEN`), or null when the credential has none: AWS keys,
- * Entra client credentials and a Google service account are not a key.
+ * Entra client credentials and a Google service account are not a key, and
+ * neither is a token that is worth nothing without the address beside it.
  */
 export function cloudBearer(credential: CloudCredential): string | null {
     switch (credential.provider) {
@@ -299,6 +445,12 @@ export function cloudBearer(credential: CloudCredential): string | null {
         case "azure":
             return credential.method === "key" ? credential.apiKey : null;
         case "google-vertex":
+        case "databricks":
+        case "watsonx":
+        case "cloudflare-ai-gateway":
+        case "sap-ai-core":
+        case "neon":
+        case "infomaniak":
             return null;
         case "snowflake-cortex":
         case "digitalocean":
@@ -317,6 +469,10 @@ export function cloudHintSource(credential: CloudCredential): string {
     if (credential.provider === "google-vertex") {
         return credential.serviceAccount.private_key_id || credential.serviceAccount.client_email;
     }
+    if (credential.provider === "sap-ai-core") return credential.serviceKey.clientid;
+    if (credential.provider === "databricks" && credential.method === "service-principal") return credential.clientId;
+    if (credential.provider === "watsonx") return credential.apiKey;
+    if ("token" in credential) return credential.token;
     return "";
 }
 
@@ -330,6 +486,35 @@ export function vertexHost(location: string): string {
 /** Where a Snowflake account's Cortex chat API answers (OpenCode `snowflake-cortex.ts` `endpoint`). */
 export function snowflakeBase(account: string): string {
     return `https://${account}.snowflakecomputing.com/api/v2/cortex/v1`;
+}
+
+/** Where watsonx.ai answers the OpenAI-shaped chat API in a region. */
+export function watsonxBase(region: string): string {
+    return `https://${region}.ml.cloud.ibm.com/ml/v1`;
+}
+
+/** Cloudflare's AI REST API for an account, and the header that names the
+ *  gateway a call goes through (developers.cloudflare.com/ai-gateway/usage/rest-api). */
+export function cloudflareGatewayBase(accountId: string): string {
+    return `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`;
+}
+export const CLOUDFLARE_GATEWAY_HEADER = "cf-aig-gateway-id";
+
+/** Where one Infomaniak AI product answers, as models.dev lists it. */
+export function infomaniakBase(productId: string): string {
+    return `https://api.infomaniak.com/2/ai/${productId}/openai/v1`;
+}
+
+/** The AI Core API a service key names. */
+export function sapApiBase(key: z.infer<typeof sapServiceKeySchema>): string {
+    return `${key.serviceurls.AI_API_URL}/v2`;
+}
+
+/** An Azure resource's Claude deployments answer the Messages API on its
+ *  Foundry host, whichever of its hosts was typed
+ *  (platform.claude.com/docs/en/build-with-claude/claude-in-microsoft-foundry). */
+export function foundryAnthropicBase(endpoint: string): string {
+    return `https://${new URL(endpoint).hostname.split(".")[0]}.services.ai.azure.com/anthropic/v1`;
 }
 
 /** DigitalOcean's serverless inference, as models.dev lists it. */

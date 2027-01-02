@@ -18,7 +18,7 @@
  */
 
 import { z } from "zod";
-import { MAX_FRAME_BYTES } from "../acp/frames";
+import { envelopeOf, MAX_FRAME_BYTES } from "../acp/frames";
 
 const MAX_METHOD_CHARS = 200;
 
@@ -49,7 +49,7 @@ export type CodexFrame = z.infer<typeof codexFrameSchema>;
 
 /** A frame as it is read, or null when it is not a JSON-RPC frame. Pure. */
 export function readCodexFrame(value: unknown): CodexFrame | null {
-    const parsed = codexFrameSchema.safeParse(value);
+    const parsed = codexFrameSchema.safeParse(envelopeOf(value));
     return parsed.success ? parsed.data : null;
 }
 

@@ -34,7 +34,9 @@ function escape(text: string): string {
  */
 export function templatePattern(parts: readonly string[]): RegExp | null {
     if (parts.length === 1) return null;
-    if (!/[A-Za-z]{2}/.test(parts.join(""))) return null;
+    const fixed = parts.join("");
+    // No key holds a line break, and a whole script is too long for a pattern.
+    if (!/[A-Za-z]{2}/.test(fixed) || fixed.includes("\n")) return null;
     // A hole stands for anything but nothing: a segment, several, or an English
     // label used as a key (`labels.${english}` reads "labels.Wall panels").
     return new RegExp(`^${parts.map(escape).join(".+")}$`);

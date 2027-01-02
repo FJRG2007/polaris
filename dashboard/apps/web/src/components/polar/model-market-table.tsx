@@ -23,6 +23,8 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { list, MakerLogo, marketLogoSlug, price } from "@/components/polar/model-market-card";
 import type { MarketSort, MarketSortBy } from "@/lib/marketplace/search";
+import type { PlaceOrderChoice } from "@/components/model-catalog/model-catalog";
+import type { PlaceOrder } from "@/lib/marketplace/place-order";
 import { VirtualTableBody } from "@/components/paged-list/virtual-table-body";
 
 type MarketKey = Parameters<ReturnType<typeof useTranslations<"modelMarket">>>[0];
@@ -62,6 +64,11 @@ export function nextSort(current: MarketSort | null, by: MarketSortBy): MarketSo
     if (!current || current.by !== by) return { by, dir: first };
     if (current.dir === first) return { by, dir: first === "asc" ? "desc" : "asc" };
     return null;
+}
+
+/** What pressing the speed header does on a machine: fastest, best, then back to the default order. Pure. */
+export function nextPlaceOrder(current: PlaceOrder | null): PlaceOrder | null {
+    return current === null ? "fastest" : current === "fastest" ? "best" : null;
 }
 
 /** What `visibleColumns` weighs: the room a column needs, and when it gives way. */
@@ -318,8 +325,11 @@ function SortHeader({
     column,
     label,
     sort,
-    onSort
+    onSort,
+    placeOrder
 }: {
+    /** For the speed column on the list of what can be installed. */
+    placeOrder?: PlaceOrderChoice | null;
     column: Column;
     label: string;
     sort: MarketSort | null;
@@ -327,12 +337,17 @@ function SortHeader({
 }) {
     const t = useTranslations("modelMarket");
     const by = column.sort;
-    const active = by !== null && sort?.by === by;
-    const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+    const order = placeOrder?.value ?? null;
+    const active = placeOrder ? order !== null : by !== null && sort?.by === by;
+    const ascending = !placeOrder && sort?.dir === "asc";
+    const Icon = !active ? ArrowUpDown : ascending ? ArrowUp : ArrowDown;
+    const title = order
+        ? t(`order.${order}`, { machine: placeOrder?.machine ?? "" })
+        : t("table.sortBy", { column: label });
     return (
         <th
             scope="col"
-            aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+            aria-sort={active ? (ascending ? "ascending" : "descending") : undefined}
             className={cn(
                 "whitespace-nowrap px-3 py-2 font-medium normal-case",
                 column.numeric ? "text-end" : "text-start"
@@ -347,8 +362,12 @@ function SortHeader({
                         "inline-flex items-center gap-1 rounded hover:text-foreground",
                         active && "text-foreground"
                     )}
-                    title={t("table.sortBy", { column: label })}
-                    onClick={() => onSort(nextSort(sort, by))}
+                    title={title}
+                    onClick={() =>
+                        placeOrder
+                            ? placeOrder.onChange(nextPlaceOrder(order))
+                            : onSort(nextSort(sort, by))
+                    }
                 >
                     {label}
                     <Icon className={cn("size-3 shrink-0", !active && "opacity-50")} aria-hidden />
@@ -368,8 +387,11 @@ export function ModelTable({
     onMore,
     onOpen,
     renderActions,
-    renderSpeed
+    renderSpeed,
+    placeOrder
 }: {
+    /** On the list of what can be installed, the speed header orders by the machine. */
+    placeOrder?: PlaceOrderChoice | null;
     /** Null while the first answer is on the way: the header shows, the rows are skeletons. */
     items: readonly MarketItem[] | null;
     sort: MarketSort | null;
@@ -427,6 +449,7 @@ export function ModelTable({
                                 label={label(column.id)}
                                 sort={sort}
                                 onSort={onSort}
+                                placeOrder={column.id === "speed" ? placeOrder : null}
                             />
                         ))}
                         {showAdded ? (

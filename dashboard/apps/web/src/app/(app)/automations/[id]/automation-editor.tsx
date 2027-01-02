@@ -132,7 +132,8 @@ import {
     stepFailed
 } from "./editor-state";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
-import { AssistPrepare, PolarAssist, PolarAutomationMenu } from "../polar-assist";
+import { AssistPrepare, PolarAssist } from "../polar-assist";
+import { PolarHere } from "@/components/polar/polar-here";
 import { usePolarChanges } from "@/lib/polar/tool-changes";
 import { usePolarContext } from "@/components/polar/polar-state";
 
@@ -466,14 +467,12 @@ function Loaded({
     const issues = useMemo(
         () => [
             ...core.automationIssues(graph, { automationId: detail.id }),
-            ...appWarnings.map(
-                (warning): core.AutomationIssue => ({
-                    severity: "warning",
-                    code: "appWarning",
-                    text: warning.text,
-                    ...(warning.node ? { node: warning.node } : {})
-                })
-            )
+            ...appWarnings.map((warning): core.AutomationIssue => ({
+                severity: "warning",
+                code: "appWarning",
+                text: warning.text,
+                ...(warning.node ? { node: warning.node } : {})
+            }))
         ],
         [graph, detail.id, appWarnings]
     );
@@ -764,8 +763,13 @@ function Loaded({
                                             <Play aria-hidden="true" />
                                             {t("editor.runNow")}
                                         </Button>
-                                        <PolarAutomationMenu
-                                            automationId={detail.id}
+                                        <PolarHere
+                                            about={{
+                                                kind: "automation",
+                                                id: detail.id,
+                                                name: detail.name
+                                            }}
+                                            prepare={prepare}
                                             disabled={pending}
                                         />
                                         <Button

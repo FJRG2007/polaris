@@ -56,31 +56,59 @@ export function acceptedType(contentType: string | null): string | null {
     return (POLAR_ATTACHMENT_TYPES as readonly string[]).includes(base) ? base : null;
 }
 
-export async function storePolarAttachment(input: {
-    userId: string;
-    name: string;
-    mediaType: string;
-    bytes: Uint8Array;
-}): Promise<PolarAttachmentView> {
+/** A body that did not weigh what its sender announced. */
+export class AttachmentSizeMismatch extends Error {}
+
+/** The bytes passed on as they arrive, never more than `size` of them. */
+function counted(body: ReadableStream<Uint8Array>, size: number, seen: { bytes: number }) {
+    return body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+                seen.bytes += chunk.byteLength;
+                if (seen.bytes > size) controller.error(new AttachmentSizeMismatch());
+                else controller.enqueue(chunk);
+            }
+        })
+    );
+}
+
+export async function storePolarAttachment(
+    input: {
+        userId: string;
+        name: string;
+        mediaType: string;
+    } & ({ bytes: Uint8Array } | { body: ReadableStream<Uint8Array>; size: number })
+): Promise<PolarAttachmentView> {
     const name = safeName(input.name) || "file";
     const folder = `${ROOT}/${input.userId}`;
     const path = `${folder}/${crypto.randomUUID()}${extname(name)}`;
+    const size = "bytes" in input ? input.bytes.byteLength : input.size;
+    const seen = { bytes: 0 };
     const placed = await streamFile({
         target: await chatTarget(),
         localFolder: LOCAL_FOLDER,
         folder,
         path,
-        body: new Blob([input.bytes]).stream(),
+        body:
+            "bytes" in input
+                ? new Blob([input.bytes]).stream()
+                : counted(input.body, size, seen),
         mime: input.mediaType,
-        declared: input.bytes.byteLength,
+        declared: size,
         what: "Polar attachment"
     });
+    // Cut short: half a file is not the file.
+    if ("body" in input && seen.bytes !== size) {
+        const connectionId = placed.targetId === LOCAL_TARGET ? null : placed.targetId;
+        await removeStoredFiles([{ connectionId, path }], LOCAL_FOLDER).catch(() => undefined);
+        throw new AttachmentSizeMismatch();
+    }
     const row = await prisma.polarAttachment.create({
         data: {
             userId: input.userId,
             name,
             mediaType: input.mediaType,
-            size: placed.size || input.bytes.byteLength,
+            size: placed.size || size,
             connectionId: placed.targetId === LOCAL_TARGET ? null : placed.targetId,
             path
         },
@@ -235,6 +263,15 @@ function fenced(text: string): string {
     return text.replace(/<\/(file)/gi, "<\\/$1");
 }
 
+/** What an earlier message says in place of a file that no longer goes: the
+ *  model is told there was one, and the message is never left empty, which
+ *  providers refuse. */
+const LEFT_OUT: Record<UnreadableReason, string> = {
+    type: "this model cannot read it",
+    budget: "there is no room for it in this turn",
+    missing: "it could not be read from storage"
+};
+
 /** Everything the model may read: pictures only, as before this was known. */
 const READS_PICTURES: ModelReads = { inputs: [], attachment: true };
 
@@ -272,6 +309,11 @@ export async function inlinePolarFiles(
             // the answer would otherwise read as if it had been looked at.
             const skip = (reason: UnreadableReason) => {
                 if (message === newest) unreadable.push({ name, reason });
+                else
+                    parts.push({
+                        type: "text",
+                        text: `[The file ${JSON.stringify(name)} attached here is not included: ${LEFT_OUT[reason]}.]`
+                    });
             };
             // Not this person's: reads as a file that does not exist, silently.
             if (!row) continue;
@@ -410,7 +452,12 @@ export async function sweepUnsentPolarAttachments(
     olderThanMs: number = UNSENT_TTL_MS
 ): Promise<{ swept: number }> {
     const stale = await prisma.polarAttachment.findMany({
-        where: { threadId: null, createdAt: { lt: new Date(Date.now() - olderThanMs) } },
+        where: {
+            threadId: null,
+            createdAt: { lt: new Date(Date.now() - olderThanMs) },
+            // Kept while the library holds it (`lib/polar/media`).
+            ...({ media: { is: null } } as object)
+        },
         select: { id: true, connectionId: true, path: true },
         take: 500
     });

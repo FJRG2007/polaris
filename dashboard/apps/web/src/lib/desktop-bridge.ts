@@ -153,6 +153,14 @@ export interface DesktopComputerState {
     readonly runnerId?: string;
 }
 
+/** The computer's screen as the floating Polar's live conversation sees it. */
+export interface ComputerGlance {
+    image: string | null;
+    text: string | null;
+    app: string | null;
+    blocked: "off" | "protected" | "not-allowed" | null;
+}
+
 export interface DesktopComputer {
     state(): Promise<DesktopComputerState | null>;
     pair(code: string): Promise<
@@ -165,6 +173,10 @@ export interface DesktopComputer {
     forget(): Promise<boolean>;
     prepare(): Promise<boolean>;
     onState(listener: (state: DesktopComputerState) => void): () => void;
+    /** This computer's own window for letting Polar use it. Absent on an older app. */
+    openAccess?(): Promise<boolean>;
+    /** Show or hide the floating Polar. Absent on an older app. */
+    toggleBar?(): Promise<boolean>;
     /** The folders a session on this computer may work in. Absent on an older app. */
     folders?(): Promise<readonly string[]>;
     /** Choose one more in the native dialog; null when the person cancels. */
@@ -174,6 +186,13 @@ export interface DesktopComputer {
         | null
     >;
     removeFolder?(folder: string): Promise<readonly string[] | null>;
+    /** The window sent with the shortcut, once. Absent on an older app. */
+    takeWindow?(): Promise<{ image: string | null; text: string; app: string; } | null>;
+    onWindowReady?(listener: () => void): () => void;
+    /** Grows or shrinks the floating Polar, asked by its page. Absent on an older app. */
+    barSize?(expanded: boolean): Promise<void>;
+    /** The screen for a live conversation, in the floating Polar only. Absent on an older app. */
+    glance?(image: boolean): Promise<ComputerGlance | null>;
 }
 
 export interface PolarisDesktop {

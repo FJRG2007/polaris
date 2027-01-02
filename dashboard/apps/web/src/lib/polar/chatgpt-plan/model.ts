@@ -23,6 +23,7 @@ import { planAccess } from "@/lib/agents/chatgpt-plan-credential";
 import type { NativeModel } from "@/lib/agents/native-models";
 import { planCredential } from "@/lib/agents/plan-models";
 import { configuredFetch } from "@/lib/safe-fetch";
+import { statelessResponses } from "@/lib/polar/cloud-gateways";
 import type { PolarProviderOption } from "@/lib/polar/models";
 import {
     CHATGPT_PLAN_PROVIDER,
@@ -149,6 +150,43 @@ function cacheKeyOf(body: unknown): string | null {
 const refused = (status: number, message: string): Response =>
     new Response(JSON.stringify({ error: { message } }), { status, headers: { "content-type": "application/json" } });
 
+/**
+ * The whole answer inside a stream of it. The backend only streams, so a call
+ * that asked for one answer (a title, a summary) is given the response the
+ * stream ends with; its items are taken from the events that closed them when
+ * the last one carries none. The stream's own failure stays a failure. Pure.
+ */
+export function wholeAnswer(stream: string): { status: number; body: unknown } {
+    const items: unknown[] = [];
+    for (const line of stream.split("\n")) {
+        if (!line.startsWith("data:")) continue;
+        let event: { type?: string; item?: unknown; response?: { output?: unknown[]; error?: unknown }; message?: string };
+        try {
+            event = JSON.parse(line.slice(5)) as typeof event;
+        } catch {
+            continue;
+        }
+        if (event.type === "response.output_item.done") items.push(event.item);
+        if (event.type === "response.completed" || event.type === "response.incomplete") {
+            const output = event.response?.output?.length ? event.response.output : items;
+            return { status: 200, body: { ...event.response, output } };
+        }
+        if (event.type === "response.failed" || event.type === "error") {
+            const error = event.response?.error ?? { message: event.message ?? "The provider answered with an error." };
+            return { status: 502, body: { error } };
+        }
+    }
+    return { status: 502, body: { error: { message: "The answer was cut before it ended." } } };
+}
+
+const wantsStream = (body: unknown): boolean => {
+    try {
+        return typeof body !== "string" || (JSON.parse(body) as { stream?: unknown }).stream === true;
+    } catch {
+        return true;
+    }
+};
+
 /** Every request carries the plan's own token and account, read now. A plan
  *  that is gone or lapsed answers 401 without leaving the server, which the
  *  turn reports as a sign-in to renew. */
@@ -169,18 +207,27 @@ export function chatgptPlanFetch(userId: string, account?: string): typeof fetch
         const body = typeof init?.body === "string" ? codexRequestBody(init.body) : init?.body;
         const key = cacheKeyOf(body);
         if (key && !headers.has("session_id")) headers.set("session_id", key);
-        return guarded(input, { ...init, headers, body });
+        const response = await guarded(input, { ...init, headers, body });
+        if (!response.ok || wantsStream(init?.body)) return response;
+        const whole = wholeAnswer(await response.text());
+        return new Response(JSON.stringify(whole.body), {
+            status: whole.status,
+            headers: { "content-type": "application/json" }
+        });
     }) as typeof fetch;
 }
 
 /** A model on one of the person's ChatGPT accounts (`account` is its row id;
  *  absent, the first by priority). */
 export function chatgptPlanLanguageModel(userId: string, model: string, account?: string): LanguageModel {
-    return createOpenAI({
+    // Stateless from the client on: the backend stores nothing, so an earlier
+    // answer goes back whole, never as a reference to a stored item.
+    const client = createOpenAI({
         name: CHATGPT_PLAN_PROVIDER,
         baseURL: CODEX_BASE_URL,
         // The real token is set per request above; this satisfies the client's own check.
         apiKey: "chatgpt-plan",
         fetch: chatgptPlanFetch(userId, account)
-    }).responses(model);
+    });
+    return statelessResponses(client.responses(model));
 }

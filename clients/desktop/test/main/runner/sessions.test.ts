@@ -49,7 +49,7 @@ class FakeTerminal implements Terminal {
     }
 }
 
-function harness(prepared: { ok: true; env: Record<string, string>; } | { ok: false; tool: string; code: string; } = { ok: true, env: { PATH: "/tc/bin" } }) {
+function harness(prepared: { ok: true; env: Record<string, string>; } | { ok: false; tool: string; code: string; } = { ok: true, env: { PATH: "/tc/bin" } }, found: readonly string[] = []) {
     const sent: RunnerFrame[] = [];
     const gitCalls: { args: string[]; cwd: string; }[] = [];
     const spawned: { file: string; args: string[]; cwd: string; env: Record<string, string>; }[] = [];
@@ -77,7 +77,7 @@ function harness(prepared: { ok: true; env: Record<string, string>; } | { ok: fa
             gitCalls.push({ args, cwd: options.cwd });
             return 0;
         },
-        exists: (file) => file === "/tc/bin/claude",
+        exists: (file) => file === "/tc/bin/claude" || found.includes(file),
         mkdir: async () => undefined,
         writeFile: async (file, text) => void files.set(file, text),
         maxSessions: 2,
@@ -185,6 +185,44 @@ describe("runner sessions", () => {
         host.handle({ v: 1, type: "session.stop", sessionId: "5b2f7a52-8a9c-4f0e-9b7d-2c5e6f1a3b4c" });
         expect(sent.at(-1)).toMatchObject({ type: "session.ended", reason: "stopped" });
         expect(terminal.killed).toBe(true);
+    });
+
+    it("starts again in the worktree it has, on the same conversation", async () => {
+        const { host, gitCalls, spawned } = harness(undefined, [join(ROOT, "sessions", SESSION_ID, ".git")]);
+        host.handle({ ...start, resume: "abc-123" });
+        await settle();
+        // Another worktree over the same folder is refused by git, and would
+        // put the branch back to where it began.
+        expect(gitCalls).toEqual([]);
+        expect(spawned[0]!.cwd).toBe(join(ROOT, "sessions", SESSION_ID));
+        expect(spawned[0]!.args.slice(-2)).toEqual(["--resume", "abc-123"]);
+    });
+
+    it("starts a new conversation with what it was told when the old one is gone", async () => {
+        const { host, sent, spawned, terminal, timers } = harness();
+        host.handle({ ...start, resume: "abc-123" });
+        await settle();
+        terminal.data!("No conversation found");
+        for (const run of timers.splice(0)) run();
+        host.handle({ v: 1, type: "prompt", sessionId: SESSION_ID, text: "carry on" });
+        terminal.exit!({ exitCode: 1 });
+        expect(spawned).toHaveLength(2);
+        expect(spawned[1]!.args).not.toContain("--resume");
+        expect(sent.some((frame) => frame.type === "session.ended")).toBe(false);
+        terminal.data!("welcome");
+        for (const run of timers.splice(0)) run();
+        expect(terminal.written).toHaveLength(2);
+        expect(terminal.written[1]).toContain("carry on");
+        // The second one ending is the session ending.
+        terminal.exit!({ exitCode: 1 });
+        expect(sent.at(-1)).toMatchObject({ type: "session.ended", reason: "exited" });
+    });
+
+    it("finds the work of a session it no longer holds", () => {
+        const { host } = harness(undefined, [`${ROOT}/sessions/${SESSION_ID}/.git`]);
+        expect(host.workplace(SESSION_ID, { PATH: "/x" })).toEqual({ workdir: `${ROOT}/sessions/${SESSION_ID}`, env: { PATH: "/x" } });
+        expect(host.workplace("../../etc", {})).toBeNull();
+        expect(host.workplace("5b2f7a52-8a9c-4f0e-9b7d-2c5e6f1a3b4c", {})).toBeNull();
     });
 
     it("refuses an unsafe branch and a folder the person did not pick", async () => {

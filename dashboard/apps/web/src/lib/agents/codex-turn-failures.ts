@@ -19,6 +19,7 @@
  * only sessions in a turn, only an end newer than what put them there).
  */
 
+import { pausedSessionIds } from "./machine/db";
 import { prisma } from "@polaris/db";
 import { runInSession } from "./session-runtime";
 import { handleTurnFailure } from "./account-rotation";
@@ -120,7 +121,10 @@ export async function sweepCodexTurnEnds(
         take: SWEEP_BATCH
     });
     let ended = 0;
+    // A paused one is left asleep: nothing runs in it to have ended.
+    const asleep = await pausedSessionIds(rows.map((row) => row.id));
     for (const row of rows) {
+        if (asleep.has(row.id)) continue;
         const path = row.transcriptPath;
         if (!isCodexRollout(path)) continue;
         const read = await readTranscriptTail(

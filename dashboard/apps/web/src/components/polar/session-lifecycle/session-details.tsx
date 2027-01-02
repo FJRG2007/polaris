@@ -10,11 +10,16 @@
  * a notification to see what a session is doing and steer it.
  */
 
+import { KeepGoing } from "./keep-going";
+import { MachineConsole } from "@/components/polar/machine/machine-console";
+import { SavedMachines } from "@/components/polar/machine/saved-machines";
+import { MachineSection } from "@/components/polar/machine/machine-section";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import {
     Archive,
     ArchiveRestore,
+    ChevronRight,
     ExternalLink,
     MessageSquare,
     PanelTopOpen,
@@ -27,7 +32,8 @@ import {
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAppUrl } from "@/components/app-url";
 import * as core from "@polaris/core";
-import { useTranslations } from "@/components/i18n/i18n-provider";
+import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
+import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 import { appLink } from "@/lib/open-in-app";
 import type { SessionView } from "@/lib/agents/session-service";
 import type { SessionWebhookView } from "@/lib/agents/session-webhooks";
@@ -49,7 +55,14 @@ export function sessionPath(sessionId: string): string {
     return `/polar?session=${encodeURIComponent(sessionId)}`;
 }
 
-export function SessionDetailsButton({ session }: { session: SessionView }) {
+export function SessionDetailsButton({
+    session,
+    stateLabel
+}: {
+    session: SessionView;
+    /** The state in words, as the session's own bar says it. */
+    stateLabel?: string;
+}) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(false);
     return (
@@ -64,24 +77,129 @@ export function SessionDetailsButton({ session }: { session: SessionView }) {
                     <PanelTopOpen className="size-4" />
                 </button>
             </ui.DialogTrigger>
-            {open ? <SessionDetails session={session} onClose={() => setOpen(false)} /> : null}
+            {open ? (
+                <SessionDetails
+                    session={session}
+                    stateLabel={stateLabel}
+                    onClose={() => setOpen(false)}
+                />
+            ) : null}
         </ui.Dialog>
     );
 }
 
-function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
-        <section className="flex min-w-0 flex-col gap-2 border-b border-border pb-4 last:border-b-0">
-            <div className="flex min-w-0 items-center justify-between gap-2">
-                <h3 className="truncate text-[0.8125rem] font-semibold">{title}</h3>
-                {action}
-            </div>
+        <section className="flex min-w-0 flex-col gap-2 border-b border-border pb-4">
+            <h3 className="truncate text-[0.8125rem] font-semibold">{title}</h3>
             {children}
         </section>
     );
 }
 
-function SessionDetails({ session, onClose }: { session: SessionView; onClose: () => void }) {
+const OPEN_KEY = "polar.sessionDetails.open";
+
+function readOpen(): string[] {
+    try {
+        const found: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]");
+        return Array.isArray(found) ? found.filter((id) => typeof id === "string") : [];
+    } catch {
+        return [];
+    }
+}
+
+/** A part of the panel behind its title. What is inside is not read until it is
+ *  opened, and what was left open stays open. */
+function Fold({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+    const [open, setOpen] = useState(() => readOpen().includes(id));
+    const toggle = () => {
+        const next = !open;
+        setOpen(next);
+        try {
+            const rest = readOpen().filter((one) => one !== id);
+            localStorage.setItem(OPEN_KEY, JSON.stringify(next ? [...rest, id] : rest));
+        } catch {
+            // A full or blocked store only forgets which parts were open.
+        }
+    };
+    return (
+        <section className="flex min-w-0 flex-col gap-2 border-b border-border pb-2">
+            <h3>
+                <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={toggle}
+                    className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md text-start text-[0.8125rem] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+                >
+                    <ChevronRight
+                        className={ui.cn(
+                            "size-3.5 shrink-0 text-muted-foreground rtl:rotate-180",
+                            open && "rotate-90 rtl:rotate-90"
+                        )}
+                        aria-hidden
+                    />
+                    <span className="min-w-0 truncate">{title}</span>
+                </button>
+            </h3>
+            {open ? <div className="flex min-w-0 flex-col gap-2 pb-2">{children}</div> : null}
+        </section>
+    );
+}
+
+/** What the session has left behind and what it has cost. */
+function Outcome({ session }: { session: SessionView }) {
+    const t = useTranslations("polar");
+    const locale = useLocale();
+    const { work, pullRequest, usage } = session;
+    const tokens = usage.tokensIn + usage.tokensOut;
+    return (
+        <>
+            {work || pullRequest ? (
+                <Section title={t("sessionLifecycle.details.changes")}>
+                    <p className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                        {work ? (
+                            <span>
+                                {t("sessionLifecycle.details.commits", { count: work.commits })}
+                            </span>
+                        ) : null}
+                        {pullRequest ? (
+                            <a
+                                href={pullRequest.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-primary hover:underline"
+                            >
+                                {t("sessionLifecycle.details.pullRequest", {
+                                    number: String(pullRequest.number)
+                                })}
+                            </a>
+                        ) : null}
+                    </p>
+                </Section>
+            ) : null}
+            {tokens > 0 ? (
+                <Section title={t("sessionLifecycle.details.usage")}>
+                    <p className="text-xs tabular-nums text-muted-foreground">
+                        {t("sessionLifecycle.details.tokens", {
+                            tokens: formatTokens(tokens, locale)
+                        })}
+                        {usage.costUsd ? ` - ${formatUsd(usage.costUsd, locale)}` : null}
+                    </p>
+                </Section>
+            ) : null}
+        </>
+    );
+}
+
+function SessionDetails({
+    session,
+    stateLabel,
+    onClose
+}: {
+    session: SessionView;
+    stateLabel?: string;
+    onClose: () => void;
+}) {
     const t = useTranslations("polar");
     const toast = ui.useToast();
     const [tags, setTags] = useState<readonly string[]>(session.tags ?? []);
@@ -111,27 +229,53 @@ function SessionDetails({ session, onClose }: { session: SessionView; onClose: (
                     {session.title}
                 </ui.DialogTitle>
 
-                <Section title={t("sessionLifecycle.tags.label")}>
-                    <TagEditor sessionId={session.id} tags={tags} onChange={setTags} />
-                </Section>
+                {stateLabel || session.branch ? (
+                    <p className="-mt-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                        {stateLabel ? <ui.Badge variant="neutral">{stateLabel}</ui.Badge> : null}
+                        <span className="min-w-0 truncate" title={session.branch}>
+                            {session.branch}
+                        </span>
+                    </p>
+                ) : null}
 
-                <ChildSessions parentId={session.id} />
+                <MachineSection sessionId={session.id}>
+                    {(can) => (
+                        <>
+                            {can.save ? <SavedMachines sessionId={session.id} /> : null}
+                            <MachineConsole sessionId={session.id} />
+                        </>
+                    )}
+                </MachineSection>
 
-                <Section
-                    title={t("sessionLifecycle.send.title")}
-                    action={
-                        <ui.Button variant="outline" size="sm" className="[@media(pointer:coarse)]:h-11" onClick={() => setSending(true)}>
+                <Outcome session={session} />
+
+                {over ? null : <KeepGoing sessionId={session.id} />}
+
+                <div className="flex min-w-0 flex-col gap-2">
+                    <Fold id="tags" title={t("sessionLifecycle.details.tags")}>
+                        <TagEditor sessionId={session.id} tags={tags} onChange={setTags} />
+                    </Fold>
+                    <Fold id="children" title={t("sessionLifecycle.children.title")}>
+                        <ChildSessions parentId={session.id} />
+                    </Fold>
+                    <Fold id="send" title={t("sessionLifecycle.details.send")}>
+                        <ui.Button
+                            variant="outline"
+                            size="sm"
+                            className="self-start [@media(pointer:coarse)]:h-11"
+                            onClick={() => setSending(true)}
+                        >
                             <MessageSquare className="size-4" aria-hidden />
                             {t("sessionLifecycle.send.open")}
                         </ui.Button>
-                    }
-                >
-                    <p className="text-xs text-muted-foreground">{t("sessionLifecycle.send.hint")}</p>
-                </Section>
-
-                <Webhooks sessionId={session.id} />
-
-                <ContinueElsewhere sessionId={session.id} />
+                    </Fold>
+                    <Fold id="webhooks" title={t("sessionLifecycle.details.webhooks")}>
+                        <Webhooks sessionId={session.id} />
+                    </Fold>
+                    <Fold id="continue" title={t("sessionLifecycle.continue.title")}>
+                        <ContinueElsewhere sessionId={session.id} />
+                    </Fold>
+                </div>
 
                 <Section title={t("sessionLifecycle.archive.title")}>
                     {archived ? (
@@ -190,7 +334,7 @@ function ChildSessions({ parentId }: { parentId: string }) {
         }
     };
     return (
-        <Section title={t("sessionLifecycle.children.title")}>
+        <>
             {rows === null ? (
                 <ui.Skeleton className="h-10 w-full" />
             ) : rows.length === 0 ? (
@@ -249,7 +393,7 @@ function ChildSessions({ parentId }: { parentId: string }) {
                     ))}
                 </ul>
             )}
-        </Section>
+        </>
     );
 }
 
@@ -305,8 +449,7 @@ function Webhooks({ sessionId }: { sessionId: string }) {
         }
     };
     return (
-        <Section title={t("sessionLifecycle.webhooks.title")}>
-            <p className="text-xs text-muted-foreground">{t("sessionLifecycle.webhooks.hint")}</p>
+        <>
             {made ? (
                 <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-warning-edge bg-warning-soft p-2 text-xs">
                     <p className="font-medium text-warning-ink">{t("sessionLifecycle.webhooks.once")}</p>
@@ -383,7 +526,7 @@ function Webhooks({ sessionId }: { sessionId: string }) {
                     }}
                 />
             ) : null}
-        </Section>
+        </>
     );
 }
 
@@ -426,8 +569,7 @@ function ContinueElsewhere({ sessionId }: { sessionId: string }) {
         }
     };
     return (
-        <Section title={t("sessionLifecycle.continue.title")}>
-            <p className="text-xs text-muted-foreground">{t("sessionLifecycle.continue.hint")}</p>
+        <>
             <div className="flex min-w-0 flex-wrap gap-1.5">
                 <ui.Button asChild variant="outline" size="sm" className="[@media(pointer:coarse)]:h-11">
                     <a href={origin ? appLink("desktop", origin, sessionPath(sessionId)) : "#"}>
@@ -440,6 +582,6 @@ function ContinueElsewhere({ sessionId }: { sessionId: string }) {
                     {t("sessionLifecycle.continue.share")}
                 </ui.Button>
             </div>
-        </Section>
+        </>
     );
 }

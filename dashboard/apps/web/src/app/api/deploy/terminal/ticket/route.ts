@@ -1,3 +1,4 @@
+import { wakeMachine } from "@/lib/agents/machine/pause";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import { NextResponse } from "next/server";
@@ -47,7 +48,11 @@ export async function POST(request: Request): Promise<Response> {
         const session = sessionTicketBody.safeParse(body);
         if (!session.success)
             return NextResponse.json({ error: (await readerWords("api"))("errors.sessionNotFound") }, { status: 400 });
-        return mintSessionTicket(session.data.sessionId, session.data.shell === true);
+        return mintSessionTicket(
+            session.data.sessionId,
+            session.data.shell === true,
+            session.data.shellNumber
+        );
     }
 
     const user = await apiPermission("deploy.manage");
@@ -119,9 +124,19 @@ function opened(
 }
 
 /** A session terminal: the agent's own, or with `shell` one more shell beside it. */
-const sessionTicketBody = z.object({ sessionId: z.string().uuid(), shell: z.boolean().optional() }).passthrough();
+const sessionTicketBody = z
+    .object({
+        sessionId: z.string().uuid(),
+        shell: z.boolean().optional(),
+        shellNumber: z.number().int().min(0).max(999).optional()
+    })
+    .passthrough();
 
-async function mintSessionTicket(sessionId: string, shell = false): Promise<Response> {
+async function mintSessionTicket(
+    sessionId: string,
+    shell = false,
+    shellNumber?: number
+): Promise<Response> {
     const user = await apiPermission("agents.manage");
     if (user instanceof Response) return user;
     const session = await prisma.agentSession.findFirst({
@@ -157,9 +172,13 @@ async function mintSessionTicket(sessionId: string, shell = false): Promise<Resp
             { status: 409 }
         );
     }
+    // A paused machine is resumed for the terminal about to open on it.
+    if (!onComputer) await wakeMachine(sessionId);
     const token = await mintTerminalTicket(user.id, {
         targetId: sessionId,
-        containerRef: onComputer ? `${RUNNER_REF}${session.runnerId}` : (session.containerId ?? ""),
+        containerRef: onComputer
+            ? `${RUNNER_REF}${session.runnerId}`
+            : `${session.containerId ?? ""}${shell && shellNumber !== undefined ? `#${shellNumber}` : ""}`,
         mode: shell ? "agent-shell" : "agent"
     });
     if (shell) await opened(user.id, "agentSession", sessionId);

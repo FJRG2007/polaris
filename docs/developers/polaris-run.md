@@ -18,6 +18,7 @@ plr run "Fix the failing test in src/cart" --repo acme/shop
 | `--model PROVIDER/MODEL` | One of the models you can start that agent on in Polar Code. Without it, the agent's own default. |
 | `--title TEXT` | The session's title. The prompt's first line otherwise. |
 | `--continue ID`, `--resume ID`, `-r ID` | Send the prompt to that session instead of starting one. |
+| `--finish branch\|pull\|merge` | Leave it to finish on its own: it never stops to ask, and ends by pushing its branch, opening a pull request, or merging that once its checks pass. The command returns as soon as the session exists. Needs `--repo`. |
 | `--output-format text\|json\|stream-json` | What `claude -p` prints for the same flag: the answer (the default), one result object, or one message per line with the result last. |
 | `--format json` | Print every frame of the session's event stream as a line of JSON. |
 | `--stop` | End the session when the run is over. |

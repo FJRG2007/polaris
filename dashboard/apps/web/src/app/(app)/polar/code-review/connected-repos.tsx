@@ -10,13 +10,25 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { runAction } from "@/lib/run-action";
-import { GitBranch, Lock, Plus, Settings2 } from "lucide-react";
+import { Brain, GitBranch, Lock, Plus, Settings2 } from "lucide-react";
 import { agentWord } from "@/lib/agents/words";
 import { IntegrationLogo } from "@/components/logos";
 import { RelativeTime } from "@/components/relative-time";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ConnectedRepo } from "@/lib/code-review/connected-repos";
-import { Badge, Button, EmptyState, Switch, cn, settingType } from "@polaris/ui";
+import { ReviewMemory } from "./review-memory";
+import {
+    Badge,
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    EmptyState,
+    Switch,
+    cn,
+    settingType
+} from "@polaris/ui";
 import {
     ACTIONS_CELL,
     ACTIONS_ROW,
@@ -57,6 +69,9 @@ export function ConnectedRepos({
     version: number;
 }) {
     const t = useTranslations("polar");
+    const [remembering, setRemembering] = useState<{ projectId: number; name: string } | null>(
+        null
+    );
     const ta = useTranslations("agents");
     const table = usePagedTable<ConnectedRepo, Record<string, never>>({
         cacheKey: "code-review-connected",
@@ -274,12 +289,43 @@ export function ConnectedRepos({
                                             </Link>
                                         </Button>
                                     ) : null}
+                                    {row.projectId !== null ? (
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={t("codeReview.memory.open")}
+                                            title={t("codeReview.memory.open")}
+                                            onClick={() =>
+                                                setRemembering({
+                                                    projectId: row.projectId!,
+                                                    name: row.fullName
+                                                })
+                                            }
+                                        >
+                                            <Brain className="size-4 shrink-0" />
+                                        </Button>
+                                    ) : null}
                                 </div>
                             </td>
                         </tr>
                     );
                 }}
             />
+            <Dialog open={remembering !== null} onOpenChange={() => setRemembering(null)}>
+                <DialogContent className="max-h-[85dvh] overflow-y-auto overscroll-contain">
+                    <DialogHeader>
+                        <DialogTitle className="truncate" title={remembering?.name}>
+                            {remembering?.name}
+                        </DialogTitle>
+                    </DialogHeader>
+                    {remembering ? (
+                        <ReviewMemory
+                            target={{ projectId: remembering.projectId }}
+                            canManage={canManage}
+                        />
+                    ) : null}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

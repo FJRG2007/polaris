@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma, Prisma } from "@polaris/db";
-import { newGoal, readGoal, type PolarGoal } from "@/lib/polar/goals";
+import { editGoal, newGoal, pauseGoal, readGoal, resumeGoal, type PolarGoal } from "@/lib/polar/goals";
 
 export async function polarGoal(userId: string, threadId: string): Promise<PolarGoal | null> {
     const row = await prisma.polarThread.findFirst({
@@ -55,4 +55,22 @@ export async function savePolarGoal(
         data: { goal: next as unknown as Prisma.InputJsonValue }
     });
     return count > 0;
+}
+
+/** Holds, resumes or rewrites the chat's goal; null when none is running. */
+export async function changePolarGoal(
+    userId: string,
+    threadId: string,
+    change: { action: "pause" } | { action: "resume" } | { action: "edit"; condition: string },
+    now = Date.now()
+): Promise<PolarGoal | null> {
+    const goal = await polarGoal(userId, threadId);
+    if (!goal || goal.status !== "active") return null;
+    const next =
+        change.action === "pause"
+            ? pauseGoal(goal, now)
+            : change.action === "resume"
+              ? resumeGoal(goal, now)
+              : editGoal(goal, change.condition);
+    return (await savePolarGoal(userId, threadId, next)) ? next : null;
 }

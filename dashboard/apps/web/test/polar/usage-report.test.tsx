@@ -21,11 +21,31 @@ vi.mock("@polaris/db", () => ({
             state.raw.push(query);
             if (query.strings.join("").includes("percentile_cont"))
                 return [
-                    { provider: "openai", model: "gpt-x", timed: 2n, ttft50: 420.4, ttft95: 1900, total50: 3250.6, total95: null }
+                    {
+                        provider: "openai",
+                        model: "gpt-x",
+                        timed: 2n,
+                        ttft50: 420.4,
+                        ttft95: 1900,
+                        total50: 3250.6,
+                        total95: null
+                    }
                 ];
             return [
-                { day: new Date("2026-10-14T00:00:00Z"), answers: 2n, input: 300n, output: 100n, cost: 0.5 },
-                { day: new Date("2026-10-15T00:00:00Z"), answers: 1n, input: 50n, output: 10n, cost: null }
+                {
+                    day: new Date("2026-10-14T00:00:00Z"),
+                    answers: 2n,
+                    input: 300n,
+                    output: 100n,
+                    cost: 0.5
+                },
+                {
+                    day: new Date("2026-10-15T00:00:00Z"),
+                    answers: 1n,
+                    input: 50n,
+                    output: 10n,
+                    cost: null
+                }
             ];
         },
         polarUsage: {
@@ -33,18 +53,33 @@ vi.mock("@polaris/db", () => ({
                 state.groups.push(args);
                 if (args.by[0] === "threadId")
                     return [
-                        { threadId: "t1", _count: { _all: 2 }, _sum: { inputTokens: 300, outputTokens: 100, costUsd: 0.5 } },
-                        { threadId: "t2", _count: { _all: 1 }, _sum: { inputTokens: 50, outputTokens: 10, costUsd: null } }
+                        {
+                            threadId: "t1",
+                            _count: { _all: 2 },
+                            _sum: { inputTokens: 300, outputTokens: 100, costUsd: 0.5 }
+                        },
+                        {
+                            threadId: "t2",
+                            _count: { _all: 1 },
+                            _sum: { inputTokens: 50, outputTokens: 10, costUsd: null }
+                        }
                     ];
                 if (args.where.costUsd === null)
-                    return [{ provider: "openai", model: "gpt-x", payer: "own", _count: { _all: 1 } }];
+                    return [
+                        { provider: "openai", model: "gpt-x", payer: "own", _count: { _all: 1 } }
+                    ];
                 return [
                     {
                         provider: "openai",
                         model: "gpt-x",
                         payer: "own",
                         _count: { _all: 3 },
-                        _sum: { inputTokens: 350, outputTokens: 110, cachedTokens: 200, costUsd: 0.5 }
+                        _sum: {
+                            inputTokens: 350,
+                            outputTokens: 110,
+                            cachedTokens: 200,
+                            costUsd: 0.5
+                        }
                     }
                 ];
             }
@@ -57,11 +92,14 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
-vi.mock("@/app/(app)/polar/settings/routing-actions", () => ({ loadUsageReportAction: async () => ({}) }));
+vi.mock("@/app/(app)/polar/settings/routing-actions", () => ({
+    loadUsageReportAction: async () => ({})
+}));
 vi.mock("@/components/logos", () => ({ IntegrationLogo: () => null }));
 
 const report = await import("@/lib/polar/usage-report");
 const { UsageReportData } = await import("@/app/(app)/polar/settings/polar-usage-report");
+const { UsageBreakdown } = await import("@/app/(app)/polar/settings/polar-usage-breakdown");
 
 const NOW = new Date("2026-10-15T10:30:00Z");
 
@@ -78,10 +116,17 @@ describe("Polar's usage report", () => {
     it("sums on the person's own rows and names only their own chats", async () => {
         const result = await report.polarUsageReport("user-1", "7d", NOW);
         expect(state.raw).toHaveLength(2);
-        expect((state.raw[0] as { values: unknown[] }).values).toEqual(["user-1", new Date("2026-10-09T00:00:00Z")]);
+        expect((state.raw[0] as { values: unknown[] }).values).toEqual([
+            "user-1",
+            new Date("2026-10-09T00:00:00Z")
+        ]);
         // The response times: the same person and window, timed answers only, bounded.
         const latency = state.raw[1] as { strings: TemplateStringsArray; values: unknown[] };
-        expect(latency.values).toEqual(["user-1", new Date("2026-10-09T00:00:00Z"), report.REPORT_LATENCY_MODELS]);
+        expect(latency.values).toEqual([
+            "user-1",
+            new Date("2026-10-09T00:00:00Z"),
+            report.REPORT_LATENCY_MODELS
+        ]);
         expect(latency.strings.join("?")).toContain('"answerMs" IS NOT NULL');
         expect(result.latency).toEqual([
             {
@@ -103,7 +148,12 @@ describe("Polar's usage report", () => {
         expect(state.threads[0].where).toEqual({ id: { in: ["t1", "t2"] }, userId: "user-1" });
 
         expect(result.days).toHaveLength(7);
-        expect(result.days.at(-2)).toMatchObject({ answers: 2, inputTokens: 300, outputTokens: 100, costUsd: 0.5 });
+        expect(result.days.at(-2)).toMatchObject({
+            answers: 2,
+            inputTokens: 300,
+            outputTokens: 100,
+            costUsd: 0.5
+        });
         expect(result.days.at(-1)).toMatchObject({ answers: 1, inputTokens: 50, costUsd: 0 });
         expect(result.totals).toEqual({
             answers: 3,
@@ -123,12 +173,19 @@ describe("Polar's usage report", () => {
         const result = await report.polarUsageReport("user-1", "7d", NOW);
         const markup = renderToStaticMarkup(
             withMessages(
-                <UsageReportData load={{ state: "ready", report: result }} providers={null} onRetry={() => {}} />
+                <UsageReportData
+                    load={{ state: "ready", report: result }}
+                    providers={null}
+                    onRetry={() => {}}
+                />
             )
         );
         expect(markup).toContain("<svg");
-        expect(markup).toContain('href="/polar?thread=t1"');
-        expect(markup).toContain("Deleted chat");
+        const chats = renderToStaticMarkup(
+            withMessages(<UsageBreakdown report={result} providers={null} initial="conversation" />)
+        );
+        expect(chats).toContain('href="/polar?thread=t1"');
+        expect(chats).toContain("Deleted chat");
         expect(markup).toContain("1 answer has no published price");
         expect(markup).toContain("Response time by model");
         expect(markup).toContain("420 ms");
@@ -152,7 +209,14 @@ describe("Polar's usage report", () => {
                             range: "7d",
                             from: 0,
                             to: 0,
-                            totals: { answers: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0, unpriced: 0 },
+                            totals: {
+                                answers: 0,
+                                inputTokens: 0,
+                                outputTokens: 0,
+                                cachedTokens: 0,
+                                costUsd: 0,
+                                unpriced: 0
+                            },
                             days: [],
                             models: [],
                             chats: []
@@ -165,7 +229,10 @@ describe("Polar's usage report", () => {
         );
         expect(empty).toContain("No answers in this period.");
         const failed = renderToStaticMarkup(
-            withMessages(<UsageReportData load={{ state: "failed" }} providers={null} onRetry={() => {}} />, "es-ES")
+            withMessages(
+                <UsageReportData load={{ state: "failed" }} providers={null} onRetry={() => {}} />,
+                "es-ES"
+            )
         );
         expect(failed).toContain("Reintentar");
     });

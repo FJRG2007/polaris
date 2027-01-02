@@ -546,6 +546,14 @@
         }
     },
     "agents": {
+        "machine": {
+            "readyTitle": "{session} tiene su máquina",
+            "readyBody": "La máquina arrancó y el agente está iniciando.",
+            "pausedTitle": "{session} está en pausa",
+            "pausedBody": "Su máquina está en pausa. Vuelve cuando la uses.",
+            "stoppedTitle": "{session} se ha detenido",
+            "stoppedBody": "Su máquina se ha parado."
+        },
         "waitingTitle": "{session} te necesita",
         "waitingBody": "El agente se paró a preguntar algo y espera tu respuesta.",
         "runSucceededTitle": "Ejecución en {repo} correcta",
@@ -560,6 +568,10 @@
         "exitedBody": "El agente salió por su cuenta. Abre otra sesión para seguir.",
         "workKeptTitle": "No se subió el trabajo de {session}",
         "workKeptBody": "Polaris no pudo subir {branch}, así que guardó la máquina de la sesión y su trabajo. Ábrela para reintentar o descartarlo.",
+        "machineEndingTitle": "{session} se cierra pronto",
+        "machineEndingBody": "Llega a su tiempo máximo en 15 minutos. Antes se guarda su trabajo en su rama.",
+        "machineEndedTitle": "{session} llegó a su límite de tiempo",
+        "machineEndedBody": "Estuvo en marcha las {hours} horas permitidas. Ábrela para ver su trabajo o seguir en otra sesión.",
         "ciFailedTitle": "Fallaron las pruebas de {session}",
         "ciFailedBody": "Falló una comprobación del pull request #{number}. Abre la sesión.",
         "prReadyTitle": "{session} tiene un PR listo",
@@ -570,7 +582,25 @@
         "permissionAllow": "Permitir",
         "permissionDeny": "Denegar",
         "reply": "Responder",
-        "permissionAlways": "Permitir siempre"
+        "permissionAlways": "Permitir siempre",
+        "finish": {
+            "savedTitle": "{session} ha acabado",
+            "stoppedTitle": "{session} te necesita",
+            "saved": "El trabajo está en su rama.",
+            "opened": "El pull request #{number} tiene lo hecho.",
+            "limit": "Trabajó dos semanas sin llegar a terminar.",
+            "usage": "Se acabó tu límite de tokens. Lo fija un administrador.",
+            "impossible": "No se puede hacer como se pidió.",
+            "idle": "No estaba avanzando.",
+            "push": "Terminó, pero no se pudo subir la rama.",
+            "noChanges": "Terminó sin cambiar ningún archivo.",
+            "github": "Terminó, pero GitHub no abrió el pull request.",
+            "protected": "El repositorio pide una aprobación antes de fusionar.",
+            "refused": "Tu cuenta de GitHub no puede fusionarlo.",
+            "behind": "GitHub no dejó poner al día su rama.",
+            "late": "No estuvo listo para fusionar en dos semanas.",
+            "machine": "Su máquina se cerraba una y otra vez."
+        }
     },
     "cloudLeft": {
         "title": "{name} puede seguir funcionando en CloudAMQP",

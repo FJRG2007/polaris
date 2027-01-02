@@ -435,7 +435,9 @@ function RealtimeCall({
     const errorText =
         state.error === "no_key"
             ? t("voice.realtime.noKey")
-            : state.error === "mic_denied"
+            : state.error === "spend_limit"
+              ? t("voice.live.spendLimit")
+              : state.error === "mic_denied"
               ? t("voice.micDenied")
               : state.error === "rate_limited"
                 ? t("voice.errors.rate_limited")

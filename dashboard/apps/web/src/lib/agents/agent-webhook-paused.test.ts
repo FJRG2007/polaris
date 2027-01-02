@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const dispatch = vi.fn(async (_input: unknown) => ({ runId: "run1" }));
 const found = vi.fn();
 const resolved = vi.fn();
+const reviewed = vi.fn();
 
-vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@polaris/db", () => ({ prisma: { agentRun: { count: (query: unknown) => reviewed(query) } } }));
 vi.mock("@/lib/agents/agent-dispatch", () => ({ dispatchRun: dispatch }));
 vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: vi.fn() }));
 vi.mock("@/lib/github-service", () => ({ githubAppInstallationToken: async () => null }));
@@ -64,6 +65,7 @@ const repo = (skippedPrs: number[]) => ({
 
 beforeEach(() => {
     vi.clearAllMocks();
+    reviewed.mockResolvedValue(0);
     resolved.mockResolvedValue({ incremental: true, drafts: false, pauseAfter: 0 });
 });
 
@@ -80,5 +82,12 @@ describe("a paused pull request", () => {
         expect(dispatch).toHaveBeenCalledWith(
             expect.objectContaining({ prNumber: 7, headSha: "abc1234" })
         );
+    });
+
+    it("is not reviewed twice on one commit", async () => {
+        found.mockResolvedValue(repo([]));
+        reviewed.mockResolvedValue(1);
+        expect(await opened()).toEqual([]);
+        expect(dispatch).not.toHaveBeenCalled();
     });
 });

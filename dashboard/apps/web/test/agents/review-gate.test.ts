@@ -19,7 +19,9 @@ const mocks = vi.hoisted(() => ({
     pullRequests: true
 }));
 
-vi.mock("@polaris/db", () => ({ prisma: {} }));
+vi.mock("@polaris/db", () => ({
+    prisma: { agentRun: { count: async () => 0, findMany: async () => [] } }
+}));
 vi.mock("@/lib/automations/code-events", () => ({
     announceRepoEvent: async () => false,
     repoEvent: () => ({ name: "code.pull-request-opened", payload: { repoId: "repo-1" } })

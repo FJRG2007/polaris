@@ -22,21 +22,26 @@ import { antivirusHelpUrl, antivirusNotice, blockedByAntivirus } from "../antivi
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { homedir, hostname, release } from "node:os";
-import { app, safeStorage } from "electron";
+import { app, powerMonitor, powerSaveBlocker, safeStorage } from "electron";
 import { version } from "../../../package.json";
 import { ChatHost, type ClaudeSdk } from "./chat";
 import * as localModels from "./local-models";
 import * as hardware from "./hardware";
 import { LocalInstaller } from "./model-install";
+import { ComputerEngines } from "./computer-engine";
+import { createServer } from "node:net";
 import { execFile } from "node:child_process";
 import { Folders } from "./folders";
+import { saveWork } from "./save-work";
+import { StayAwake } from "./stay-awake";
 import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
 import * as transcript from "./transcript";
 import * as snapshots from "./snapshots";
-import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
+import * as control from "../computer-control";
+import { copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import * as native from "./native-agent";
-import { RunnerConnection, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
+import { RunnerConnection, type RunnerFrame, type RunnerSocket, type RunnerState, type ServerFrame } from "./connection";
 import { SessionHost, type SpawnTerminal, type Terminal, type ToolchainProgressFrame } from "./sessions";
 
 export type { RunnerState } from "./connection";
@@ -257,11 +262,19 @@ class RunnerService {
     readonly #listeners = new Set<(state: ComputerState) => void>();
     readonly #root = () => join(app.getPath("userData"), "runner");
     readonly #toolRoot = () => join(app.getPath("userData"), "toolchain");
+    /** A task left for the night finds the computer awake. */
+    readonly #awake = new StayAwake({
+        hold: () => {
+            const blocker = powerSaveBlocker.start("prevent-app-suspension");
+            return () => powerSaveBlocker.stop(blocker);
+        },
+        onBattery: () => powerMonitor.isOnBatteryPower()
+    });
     readonly #sessions = new SessionHost({
         root: join(app.getPath("userData"), "runner"),
         platform: process.platform,
         allowedFolders: () => folders.list(this.#server),
-        send: (frame) => this.#connection?.send(frame) ?? false,
+        send: (frame) => this.#work(frame),
         spawnTerminal,
         prepare: (agents, onProgress) => this.#prepare(agents, onProgress),
         git,
@@ -292,14 +305,24 @@ class RunnerService {
     #modelWatch: ReturnType<typeof setInterval> | null = null;
     #modelsSeen = "";
     readonly #local = new localModels.LocalChat({
-        send: (frame) => this.#connection?.send(frame) ?? false,
-        lanHosts: () => this.#lanHosts
+        send: (frame) => this.#work(frame),
+        lanHosts: () => this.#lanHosts,
+        engines: {
+            route: async (tag, context) => {
+                // Stopped engines start again for the turn that needs them.
+                if (this.#engines.stopped) await this.#installer.ensureRunning();
+                return this.#engines.route(tag, context);
+            },
+            settingsFor: (tag) => this.#engines.settingsFor(tag)
+        }
     });
+    /** The last Ollama listing, announced while the person has the engines stopped. */
+    #ollamaListed: localModels.LocalServer | null = null;
     /** Hardware read at most this often; GPUs and RAM do not change in a session. */
     #hardware: { at: number; value: Promise<Awaited<ReturnType<typeof hardware.detectHardware>>>; } | null = null;
     #announceTimer: ReturnType<typeof setTimeout> | null = null;
     readonly #modelsDir = () => join(app.getPath("userData"), "models");
-    readonly #installer = new LocalInstaller({
+    readonly #installer: LocalInstaller = new LocalInstaller({
         platform: process.platform,
         arch: process.arch,
         toolRoot: join(app.getPath("userData"), "toolchain"),
@@ -326,14 +349,54 @@ class RunnerService {
         },
         hardware: () => this.#readHardware(),
         freeDisk: (dir) => hardware.defaultFreeDisk(dir),
+        changed: () => this.#announceSoon(),
+        engines: () => this.#engines
+    });
+    readonly #engines: ComputerEngines = new ComputerEngines({
+        platform: process.platform,
+        arch: process.arch,
+        toolRoot: this.#toolRoot(),
+        modelsDirs: [this.#modelsDir(), process.env.OLLAMA_MODELS ?? join(homedir(), ".ollama", "models")],
+        fetch: (url, init) => fetch(url, init),
+        install: (root, item) =>
+            toolchain.installTool(item, { root, platform: process.platform, fetch: (url, init) => fetch(url, init), run: toolchain.spawnRun }),
+        spawn: (file, args, env) => spawnKept(file, args, env),
+        freePort,
+        gpuVendors: async () => (await this.#readHardware()).gpus.map((gpu) => gpu.vendor),
+        ollama: {
+            ensureRunning: () => this.#installer.ensureRunning(),
+            stop: () => this.#installer.stop()
+        },
+        read: (file) => readFile(file, "utf8").catch(() => null),
+        write: async (file, text) => {
+            await writeFile(`${file}.tmp`, text);
+            await rename(`${file}.tmp`, file);
+        },
+        exists: existsSync,
+        remove: (dir) => rm(dir, { recursive: true, force: true }),
+        list: (dir) => readdir(dir).catch(() => []),
+        stateFile: join(app.getPath("userData"), "local-engine.json"),
         changed: () => this.#announceSoon()
     });
+
+    /** What it serves, with its stopped Ollama's models still offered: a turn starts it again. */
+    #listed(found: localModels.LocalServer[]): localModels.LocalServer[] {
+        const own = found.find((one) => one.server === "ollama" && one.host === "loopback") ?? null;
+        if (own) this.#ollamaListed = own;
+        return !own && this.#engines.stopped && this.#installer.runtime() && this.#ollamaListed ? [...found, this.#ollamaListed] : found;
+    }
     readonly #chat = new ChatHost({
-        send: (frame) => this.#connection?.send(frame) ?? false,
+        send: (frame) => this.#work(frame),
         prepare: () => this.#prepareChat(),
         cwd: join(app.getPath("userData"), "runner", "chat"),
         log: (message) => console.warn(message)
     });
+
+    /** Sends what an agent here did, and keeps the computer awake for it. */
+    #work(frame: RunnerFrame): boolean {
+        this.#awake.sent(frame);
+        return this.#connection?.send(frame) ?? false;
+    }
 
     snapshot(): ComputerState {
         return {
@@ -373,6 +436,7 @@ class RunnerService {
         this.#sessions.stopAll();
         this.#chat.cancelAll();
         this.#local.cancelAll();
+        this.#awake.clear();
         if (this.#modelWatch) clearInterval(this.#modelWatch);
         this.#modelWatch = null;
         this.#connection?.stop();
@@ -389,12 +453,15 @@ class RunnerService {
             capabilities: () => this.#capabilities(),
             sessions: () => this.#sessions.ids(),
             onCommand: (frame) => {
+                this.#awake.command(frame);
                 if (this.#sessions.handle(frame) || this.#local.handle(frame) || this.#installer.handle(frame) || this.#chat.handle(frame)) return;
                 if (frame.type === "local.config") void this.#saveLanHosts(frame.lanHosts);
                 if (frame.type === "toolchain.prepare") void this.#prepareRequested(frame.requestId, frame.agents);
                 if (frame.type === "workspace.read") void this.#readWorkspace(frame);
                 if (frame.type === "transcript.read") void this.#readTranscript(frame);
                 if (frame.type === "snapshot.run") void this.#runSnapshot(frame);
+                if (frame.type === "work.save") void this.#saveWork(frame);
+                if (frame.type === "computer.run") void this.#runComputer(frame);
             },
             onState: (state) => {
                 this.#state = state;
@@ -413,6 +480,7 @@ class RunnerService {
 
     /** Stop what this app started (the managed model runtime) as it quits. */
     dispose(): void {
+        this.#engines.dispose();
         this.#installer.dispose();
     }
 
@@ -509,12 +577,32 @@ class RunnerService {
         return result.ok;
     }
 
+    /** One step on this computer's screen; refused there unless the person allowed it. */
+    async #runComputer(frame: Extract<ServerFrame, { type: "computer.run"; }>): Promise<void> {
+        const answer = await control.engine.run(frame.taskId, frame.op);
+        this.#connection?.send({ type: "computer.answer", requestId: frame.requestId, answer });
+    }
+
+    /** Announce again: what this computer offers changed. */
+    async announce(): Promise<void> {
+        if (this.#connection && this.#state === "online") this.#connection.send({ ...(await this.#capabilities()), type: "capabilities" });
+    }
+
     async #readWorkspace(frame: Extract<ServerFrame, { type: "workspace.read"; }>): Promise<void> {
         const answer = await workspace.readWorkspace(this.#sessions.checkout(frame.sessionId), frame.query, workspaceDeps).catch((error: unknown) => {
             console.warn(`runner: workspace read for ${frame.sessionId} failed: ${String(error)}`);
             return { kind: "nocheckout" } as const;
         });
         this.#connection?.send({ type: "workspace.answer", requestId: frame.requestId, sessionId: frame.sessionId, answer });
+    }
+
+    async #saveWork(frame: Extract<ServerFrame, { type: "work.save"; }>): Promise<void> {
+        const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+        const answer = await saveWork(this.#sessions.workplace(frame.sessionId, env), frame.request, gitRead).catch((error: unknown) => {
+            console.warn(`runner: the work of ${frame.sessionId} could not be saved: ${String(error)}`);
+            return { kind: "failed" } as const;
+        });
+        this.#work({ type: "work.answer", requestId: frame.requestId, sessionId: frame.sessionId, answer });
     }
 
     async #runSnapshot(frame: Extract<ServerFrame, { type: "snapshot.run"; }>): Promise<void> {
@@ -582,7 +670,9 @@ class RunnerService {
     async #announceModelsIfChanged(): Promise<void> {
         const connection = this.#connection;
         if (!connection || this.#state !== "online") return;
-        const found = JSON.stringify(await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers)));
+        const servers = await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers));
+        // A model Ollama let go of after its keep-alive changes no listing, only what is loaded.
+        const found = JSON.stringify([servers, (await this.#engines.snapshot()).loaded.map((entry) => `${entry.engine}:${entry.tag}`)]);
         if (found === this.#modelsSeen) return;
         this.#modelsSeen = found;
         connection.send({ ...(await this.#capabilities()), type: "capabilities" });
@@ -631,9 +721,10 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull"],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull", "local-engine", "save-work", ...(control.computerControlOn() ? ["computer-control"] : [])],
             toolchain: ready,
-            localModels: await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers)),
+            localModels: this.#listed(await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers))),
+            localEngine: await this.#engines.snapshot(),
             lanHosts: this.#lanHosts,
             hardware: await this.#readHardware(),
             ...(this.#installer.runtime() ? { localRuntime: this.#installer.runtime() } : {}),
@@ -646,6 +737,37 @@ class RunnerService {
  *  managed npm, integrity-checked like the agent CLIs. */
 /** How often the runner looks again for model servers on this computer. */
 const MODEL_WATCH_MS = 60_000;
+/** How much of a program's output is kept: enough for what it says while loading. */
+const OUTPUT_KEPT = 64 * 1024;
+
+/** A long-running program with no shell and no window, its last words kept. */
+function spawnKept(file: string, args: readonly string[], env: Record<string, string>): { kill(): void; exited: Promise<number>; output(): string; } {
+    const child = spawn(file, [...args], { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    let said = "";
+    const keep = (chunk: Buffer) => {
+        said = (said + chunk.toString("utf8")).slice(-OUTPUT_KEPT);
+    };
+    child.stdout?.on("data", keep);
+    child.stderr?.on("data", keep);
+    const exited = new Promise<number>((resolve) => {
+        child.once("error", () => resolve(1));
+        child.once("exit", (code) => resolve(code ?? 1));
+    });
+    return { kill: () => void child.kill(), exited, output: () => said };
+}
+
+/** A port nothing on loopback holds right now. */
+function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const server = createServer();
+        server.once("error", reject);
+        server.listen(0, "127.0.0.1", () => {
+            const address = server.address();
+            server.close(() => (typeof address === "object" && address ? resolve(address.port) : reject(new Error("no port"))));
+        });
+    });
+}
+
 /** How long the hardware reading is kept. */
 const HARDWARE_TTL_MS = 5 * 60_000;
 /** Fewest milliseconds between two capability announcements for install progress. */

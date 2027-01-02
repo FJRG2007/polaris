@@ -51,7 +51,6 @@ vi.mock("@/lib/tasks/access", () => ({
 }));
 vi.mock("@polaris/db", () => ({
     prisma: {
-        agentRepo: { findFirst: async () => (state.repo ? { id: REPO } : null) },
         task: {
             findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
                 where.id.in.map((id, index) => ({
@@ -64,6 +63,10 @@ vi.mock("@polaris/db", () => ({
                 }))
         }
     }
+}));
+vi.mock("@/lib/agents/reachable-repos", () => ({}));
+vi.mock("@/lib/agents/pick-repo", () => ({
+    pickedRepo: async () => (state.repo ? { id: REPO } : null)
 }));
 vi.mock("@/lib/agents/orchestration-service", () => ({
     OrchestrationRefusal: class extends Error {},
@@ -104,7 +107,8 @@ const BODY = {
     mode: "coordinator",
     repoId: REPO,
     pick: { source: `account:${PLAN}`, provider: "anthropic", model: null },
-    brief: "  Ship it  "
+    brief: "  Ship it  ",
+    finish: "merge"
 };
 
 beforeEach(() => {
@@ -125,6 +129,7 @@ describe("startRunFromTasksAction", () => {
             modelChoice: null,
             mode: "coordinator",
             brief: "Ship it",
+            finish: "merge",
             items: [
                 { id: B, reference: "ENG-1", listId: "list-1" },
                 { id: A, reference: "ENG-2", listId: "list-1" }
@@ -165,6 +170,11 @@ describe("startRunFromTasksAction", () => {
             error: "t:errors.agentRunInvalid"
         });
         expect(state.started).toBeNull();
+    });
+
+    it("takes a repository that was never set up, under the row it gets", async () => {
+        await startRunFromTasksAction({ ...BODY, repoId: "github:acme/new" });
+        expect(state.started).toMatchObject({ repoId: REPO });
     });
 
     it("refuses a pick that is not this person's", async () => {

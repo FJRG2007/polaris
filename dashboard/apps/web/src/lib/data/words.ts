@@ -12,6 +12,7 @@
 import { copyText } from "@/lib/database-ops/copy-words";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 import { DRIVER_REFUSALS } from "./driver-refusal";
+import { SHARED_COMMAND_REFUSED, SHARED_LOGIN_TOO_STRONG } from "./borrowed";
 
 type Words = NamespaceTranslator<"databases">;
 type Key = NamespaceKey<"databases">;
@@ -108,6 +109,8 @@ const EXACT: Readonly<Record<string, Key>> = {
         "refusals.redisCluster",
     // The drivers.
     "There is nothing here by that name.": "refusals.noSuchName",
+    [SHARED_LOGIN_TOO_STRONG]: "refusals.sharedLogin",
+    [SHARED_COMMAND_REFUSED]: "refusals.sharedCommand",
     "There is no database by that name on this server.": "refusals.noSuchDatabase",
     "Polaris has too many database sessions open right now. Try again in a moment.":
         "refusals.sessionsBusy",

@@ -133,6 +133,8 @@ export interface PushPayload {
     readonly tag?: string;
     readonly actions?: readonly PushAction[];
     readonly requireInteraction?: boolean;
+    /** How many alerts wait for this person, for the installed app's icon. */
+    readonly waiting?: number;
 }
 
 /** As much text as belongs in a notification. */
@@ -148,7 +150,8 @@ export function pushBody(payload: PushPayload): string {
         href: payload.href ?? "/",
         tag: payload.tag ?? null,
         actions: (payload.actions ?? []).slice(0, 3),
-        requireInteraction: payload.requireInteraction === true
+        requireInteraction: payload.requireInteraction === true,
+        waiting: payload.waiting
     });
 }
 
@@ -250,7 +253,13 @@ export async function pushToUser(userId: string, payload: PushPayload): Promise<
             take: MAX_DEVICES,
             select: { endpoint: true, p256dh: true, auth: true }
         });
-        const { sent, gone } = await pushToSubscriptions(devices, payload);
+        if (devices.length === 0) return 0;
+        // The same unread alerts the open app counts on its icon. A count that
+        // cannot be read leaves the icon as it was rather than losing the push.
+        const waiting = await prisma.notification
+            .count({ where: { userId, readAt: null } })
+            .catch(() => undefined);
+        const { sent, gone } = await pushToSubscriptions(devices, { ...payload, waiting });
         if (gone.length > 0)
             await prisma.pushSubscription.deleteMany({ where: { userId, endpoint: { in: gone } } });
         return sent;

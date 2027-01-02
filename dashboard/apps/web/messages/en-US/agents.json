@@ -76,7 +76,7 @@
             "starting": "Starting",
             "working": "Working",
             "waiting": "Needs you",
-            "idle": "Waiting for you",
+            "idle": "Ready",
             "stopped": "Stopped",
             "failed": "Failed"
         },
@@ -109,6 +109,8 @@
         "description": "Put a coding agent in your repositories. It reviews pull requests, answers issues, fixes failing checks, and opens pull requests when you ask it to."
     },
     "text": {
+        "modelChanged": "Model changed to {model}.",
+        "rootAsks": "This server signs in as root, where Claude Code cannot skip its permission checks, so it asks before it acts. Answer it here.",
         "switchedAgent": "Switched from {from} to {to}.",
         "runFailed": "The last run failed. Open the runs to see why.",
         "setupFailed": "Polaris could not set this repository up. Save its settings to try again.",
@@ -123,6 +125,7 @@
         "acpTurnFailed": "The agent stopped before it answered.",
         "acpRefused": "The agent declined to carry on.",
         "computerOffline": "{name} is offline. Open Polaris on that computer, or start the session somewhere else.",
+        "computerClosed": "Polaris was closed on the computer running this session. Send a message to carry on.",
         "computerGone": "That computer is no longer paired with your account.",
         "runGateGone": "That task is not waiting on a decision.",
         "runAnswered": "That question has already been answered.",
@@ -158,6 +161,7 @@
         "limitStopped": "A usage limit stopped this run.",
         "pausedStopped": "Automatic runs are paused.",
         "cancelled": "Canceled from Polaris.",
+        "superseded": "Replaced by the review of a newer commit.",
         "stoppedReporting": "The run stopped reporting and was closed out. Its logs, if any, are on the job it ran as.",
         "workflowWrite": "Could not write the workflow file",
         "workflowUnregistered": "GitHub has not registered the workflow file yet. It was just written, so try again in a moment.",
@@ -253,7 +257,7 @@
             "noModelKey": "There is no key for the model you picked. Add one under AI providers, or pick another model.",
             "files": {
                 "missing": "One of the files is gone. Attach it again.",
-                "tooLarge": "The files add up to more than 10 MB. Send fewer."
+                "tooLarge": "The files add up to more than 100 MB. Send fewer."
             },
             "signInLocal": "Nothing here signs {agent} in, so it would start and sit at its own login prompt. Add {ways} under AI providers.",
             "or": "or",
@@ -268,7 +272,9 @@
             "notResumable": "There is no conversation to reopen for this session yet.",
             "stillRunning": "The agent is still running, so there is nothing to resume.",
             "permissionGone": "That prompt is no longer waiting for an answer.",
-            "permissionAnswered": "That prompt was already answered."
+            "permissionAnswered": "That prompt was already answered.",
+            "extraRepos": "Extra repositories need a repository, on Polaris or a server.",
+            "extraRepoSignIn": "Connect your own GitHub account to clone {name}."
         },
         "taskNote": "Handed to an agent. It is working on `{branch}` in {repo}: [the session]({href}).",
         "taskNoteWorkspace": "Handed to an agent: [the session]({href}).",
@@ -366,6 +372,7 @@
                 "rejected": "GitHub refused the push, usually because the branch moved on or is protected.",
                 "policy": "This repository's settings do not let agents push this branch.",
                 "auth": "Polaris could not get access to the repository on GitHub. Check the connection under Agents settings.",
+                "computerAuth": "Git on your computer could not push. Check that it is signed in to GitHub there.",
                 "unreachable": "Polaris could not reach the session's machine.",
                 "other": "The push did not go through."
             },
@@ -377,6 +384,8 @@
             "changes": "Changes"
         },
         "changes": {
+            "searchRef": "Search branches",
+            "noRef": "No branch matches",
             "summary": "{count, plural, one {# file changed} other {# files changed}}",
             "refresh": "Refresh",
             "empty": "No changes yet",
@@ -417,7 +426,23 @@
             "revertStale": "The file changed since it was shown. Look at it again and retry.",
             "revertLarge": "This change is too large to revert alone. Revert the whole file instead.",
             "revertFailed": "Could not revert it. Try again.",
-            "revertOver": "The session has ended, so its files can no longer be changed."
+            "revertOver": "The session has ended, so its files can no longer be changed.",
+            "loadAnyway": "Load anyway",
+            "compareWith": "Compare with",
+            "compareStart": "Where the branch started",
+            "compareHead": "Uncommitted changes only",
+            "compareMissing": "This checkout does not have that branch to compare with.",
+            "options": {
+                "allFiles": "All files",
+                "wrap": "Wrap lines",
+                "ignoreSpace": "Hide whitespace",
+                "fullFile": "Whole file"
+            },
+            "onlySpace": "Only whitespace changed in this file.",
+            "toggleDiff": "Show or hide the changes of {path}",
+            "before": "Before",
+            "after": "After",
+            "noImage": "No image to show in this version."
         },
         "ship": {
             "open": "Open a pull request",
@@ -430,6 +455,16 @@
             "opened": "Pull request #{number} opened",
             "existing": "This branch already had pull request #{number}, so it is linked instead.",
             "view": "Pull request #{number}",
+            "write": {
+                "button": "Write with Polar",
+                "writing": "Writing...",
+                "busy": "Too many in a minute. Try again shortly.",
+                "limit": "Your Polar usage limit is reached.",
+                "no_model": "No model is set up to write it.",
+                "off": "Polar is not available to your account.",
+                "nothing": "The branch has no changes to describe.",
+                "failed": "It could not be written. Try again in a moment."
+            },
             "states": {
                 "open": "Open",
                 "closed": "Closed",
@@ -449,7 +484,10 @@
             },
             "draftTitle": "Changes from an agent session",
             "draftAsked": "What the agent was asked:",
-            "draftFrom": "Opened from the agent session in Polaris: {url}"
+            "draftFrom": "Opened from the agent session in Polaris: {url}",
+            "draftUnfinished": "The agent stopped before finishing.",
+            "base": "Merge into",
+            "asDraft": "Open as a draft"
         },
         "history": {
             "loadOlder": "Load earlier messages",
@@ -477,6 +515,11 @@
             "hint": "\"Always\" applies until this session ends. Unanswered, the agent asks again in its terminal."
         },
         "review": {
+            "to": "Session that gets the comments",
+            "searchTo": "Find a session",
+            "noTo": "No session by that name",
+            "thisSession": "This session",
+            "promptIntroOther": "Review comments on the changes of the branch {branch}. Address each one:",
             "start": "Comment on lines",
             "stop": "Done commenting",
             "add": "Comment on line {line}",
@@ -518,6 +561,11 @@
             "changesRequested": "@{author} requested changes:"
         },
         "merge": {
+            "later": "Merge when ready",
+            "laterTitle": "Merge pull request #{number} when ready",
+            "laterDescription": "GitHub merges it by itself once the required checks and reviews are in.",
+            "saving": "Saving...",
+            "waiting": "Merges when ready",
             "open": "Merge",
             "title": "Merge pull request #{number}",
             "description": "Every check passed. The branch is merged into its base on GitHub.",
@@ -569,6 +617,36 @@
             "noRepo": "A workspace has no branch to fork from."
         },
         "pr": {
+            "handReview": {
+                "files": "Files changed",
+                "moreFiles": "Only the first {count} files are shown. Open on GitHub for the rest.",
+                "noPatch": "No diff to show.",
+                "comment": "Comment on line {line}",
+                "add": "Add comment",
+                "cancel": "Cancel",
+                "remove": "Remove",
+                "body": "Your review",
+                "pending": "{count, plural, one {# line comment} other {# line comments}}",
+                "approve": "Approve",
+                "request": "Request changes",
+                "commentOnly": "Comment",
+                "needsWords": "Write something first.",
+                "sent": "Review sent.",
+                "choices": "Reviewers, assignees, labels",
+                "reviewers": "Reviewers",
+                "assignees": "Assignees",
+                "labels": "Labels",
+                "search": "Search",
+                "problems": {
+                    "noPull": "There is no pull request.",
+                    "noAuth": "GitHub is not connected.",
+                    "notYours": "Link your own GitHub account under Account > Connections to approve or ask for changes.",
+                    "notAllowed": "GitHub does not allow that for your account.",
+                    "refused": "GitHub refused.",
+                    "moved": "The pull request changed since you read it. Remove your line comments and open the files again.",
+                    "failed": "That did not work. Try again."
+                }
+            },
             "refresh": "Read again",
             "openOnGithub": "Open on GitHub",
             "branches": "{source} into {target}",
@@ -608,8 +686,28 @@
             "bot": "bot",
             "commits": "{count} commits",
             "reply": "Add a reply",
+            "sendToAgent": "Send to the agent",
+            "sentToAgent": "Sent to the agent",
             "replyPlaceholder": "Write a reply",
             "commentPlaceholder": "Comment on the pull request",
+            "said": {
+                "react": "Add a reaction",
+                "edit": "Edit",
+                "save": "Save",
+                "delete": "Delete comment",
+                "deleteWhat": "It is removed from GitHub for everyone.",
+                "gone": "That comment is no longer on this pull request.",
+                "reactions": {
+                    "THUMBS_UP": "Thumbs up",
+                    "THUMBS_DOWN": "Thumbs down",
+                    "LAUGH": "Laugh",
+                    "HOORAY": "Hooray",
+                    "CONFUSED": "Confused",
+                    "HEART": "Heart",
+                    "ROCKET": "Rocket",
+                    "EYES": "Eyes"
+                }
+            },
             "comment": "Comment",
             "send": "Send",
             "sending": "Sending...",
@@ -651,6 +749,76 @@
                     "missing": "GitHub has no such pull request, or Polaris cannot see it.",
                     "notOpen": "That pull request is merged or closed. Only an open one can be linked.",
                     "taken": "Another running session has this pull request. Move it here to link it to this one."
+                }
+            },
+            "edit": {
+                "open": "Edit",
+                "title": "Edit the pull request"
+            },
+            "log": {
+                "show": "Show log",
+                "hide": "Hide log",
+                "notAllowed": "Your connection is not allowed to read this log.",
+                "nothing": "GitHub has no log for this check.",
+                "failed": "The log could not be read. Try again in a moment."
+            },
+            "change": {
+                "noAutoMerge": "Do not merge by itself",
+                "noAutoMergeWhat": "Pull request #{number} stays open until somebody merges it.",
+                "ready": "Ready for review",
+                "readyWhat": "Pull request #{number} stops being a draft and reviewers are asked.",
+                "draft": "Back to draft",
+                "draftWhat": "Pull request #{number} becomes a draft and cannot be merged until it is ready again.",
+                "close": "Close",
+                "closeWhat": "Pull request #{number} is closed without merging. Its branch stays.",
+                "reopen": "Reopen",
+                "reopenWhat": "Pull request #{number} is opened again.",
+                "rerun": "Run failed checks again",
+                "rerunWhat": "The failed jobs of the latest commit of pull request #{number} run again.",
+                "errors": {
+                    "notAllowed": "Your connection is not allowed to do that.",
+                    "nothing": "There are no failed runs to repeat on this commit.",
+                    "failed": "That change did not go through."
+                }
+            },
+            "unlink": {
+                "open": "Unlink",
+                "what": "Pull request #{number} stays as it is on GitHub. This session stops following it."
+            },
+            "resolve": "Resolve",
+            "unresolve": "Reopen thread",
+            "resolveErrors": {
+                "unknownThread": "That thread is no longer on this pull request. Read it again.",
+                "notAllowed": "GitHub does not let you resolve threads on this repository.",
+                "limited": "GitHub's rate limit was reached. Try again in a few minutes.",
+                "failed": "GitHub did not change the thread. Try again."
+            },
+            "stack": {
+                "open": "Merge through #{number}",
+                "title": "Merge the stack through #{number}",
+                "reading": "Reading the stack...",
+                "description": "These merge into {trunk} in this order, with your own GitHub account. It stops at the first surprise.",
+                "rewrites": "Squashing or rebasing rewrites commits, so the next one may conflict and stop the run.",
+                "submit": "Merge {count}",
+                "done": "Merged {list}.",
+                "noOwnSignIn": "Connect your own GitHub account to merge a stack.",
+                "refusals": {
+                    "missing": "#{number} is not open.",
+                    "closed": "#{number} is not open.",
+                    "draft": "#{number} is a draft.",
+                    "fork": "#{number} comes from a fork.",
+                    "gap": "No open pull request leads from the trunk to {branch}, under #{number}.",
+                    "closedLink": "The pull request for {branch}, under #{number}, was closed.",
+                    "twoParents": "Two pull requests come from {branch}, so the order is unclear.",
+                    "cycle": "The base branches around #{number} lead back to each other.",
+                    "branched": "#{number} has two pull requests stacked on it.",
+                    "tooLong": "The stack under #{number} is too long to merge at once."
+                },
+                "stopped": {
+                    "moved": "Stopped at #{number}: it is no longer what you confirmed.",
+                    "unreachable": "Stopped at #{number}: GitHub did not answer.",
+                    "retarget": "Stopped at #{number}: its base could not be changed.",
+                    "merge": "Stopped at #{number}: it was not merged."
                 }
             }
         },
@@ -750,6 +918,12 @@
         "previewCommand": {
             "none": "This repository has no preview command.",
             "failed": "The preview command did not start. Check it in the repository's settings."
+        },
+        "rename": {
+            "pushed": "That branch is already on GitHub.",
+            "moved": "The checkout is on another branch.",
+            "noModel": "No model could name it.",
+            "unreachable": "The branch could not be renamed."
         }
     },
     "rules": {
@@ -1162,6 +1336,7 @@
             "applyLabels": "Apply labels",
             "suggestReviewers": "Suggest reviewers",
             "scanners": "Run scanners",
+            "verifyFindings": "Verify findings",
             "webSearch": "Check on the web"
         },
         "tone": "Tone",

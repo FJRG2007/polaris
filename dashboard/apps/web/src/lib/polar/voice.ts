@@ -16,6 +16,7 @@
  * Server-only.
  */
 
+import { UNRESTRICTED, allowsModel } from "@/lib/polar/company/rules";
 import { liveVoiceProvider } from "@/lib/polar/live-voice";
 import type { Payer } from "@/lib/polar/shared";
 import { prisma } from "@polaris/db";
@@ -250,6 +251,8 @@ export interface PolarTranscriber {
     source: KeySource;
     /** The stored key it spends, for the usage record. */
     keyId?: string;
+    /** The organization whose key it is, when it is one's. */
+    orgId?: string;
 }
 
 /**
@@ -268,7 +271,9 @@ export async function polarTranscriber(
         polarKeySources(userId, access),
         chosen === undefined ? polarTranscriptionChoice(userId) : Promise.resolve(chosen)
     ]);
-    const options = transcriptionOptions(sources);
+    const options = transcriptionOptions(sources).filter((option) =>
+        allowsModel(access.company ?? UNRESTRICTED, option.provider, option.model)
+    );
     const first = pickTranscription(options, stored);
     if (!first) return null;
     // The pick first, then one model per other provider in the catalog's order.
@@ -287,7 +292,8 @@ export async function polarTranscriber(
             model: transcriptionModelFor(option, credential.secret),
             option,
             source: credential.source,
-            keyId: credential.keyId
+            keyId: credential.keyId,
+            orgId: credential.orgId
         };
     }
     return null;

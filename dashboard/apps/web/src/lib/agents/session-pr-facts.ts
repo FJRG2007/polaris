@@ -579,6 +579,7 @@ export const PREVIOUS_FACTS_SELECT = {
     state: true,
     draft: true,
     checks: true,
+    mergeable: true,
     headSha: true,
     fetchedAt: true,
     feedback: true
@@ -662,8 +663,26 @@ const defaultRefreshDeps: RefreshDeps = {
         // never pulls in the session runtime.
         const { reactToPullFacts } = await import("@/lib/agents/session-feedback");
         await reactToPullFacts({ ...target, observation, previous });
+        if (startedConflicting(previous, observation)) {
+            const { announcePullConflict } = await import("@/lib/automations/code-events");
+            await announcePullConflict(target.sessionId, observation).catch((error: unknown) =>
+                console.error("polaris: a pull request conflict was not announced:", error)
+            );
+        }
     }
 };
+
+/** Whether this reading is the first one that finds it in conflict. Pure. */
+export function startedConflicting(
+    previous: Pick<PreviousFacts, "mergeable"> | null,
+    now: Pick<PullObservation, "state" | "mergeable">
+): boolean {
+    return (
+        now.state === "open" &&
+        now.mergeable === "conflicting" &&
+        previous?.mergeable !== "conflicting"
+    );
+}
 
 /** Refreshes targets one at a time, one token per owner, stopping at the first
  *  sign of an exhausted quota. Returns how many were written. */
@@ -846,7 +865,7 @@ export async function onPullFactWebhook(
     ];
     const sessions = await prisma.agentSession.findMany({
         where: { repo: { repoFullName: subject.repoFullName }, OR: or },
-        select: { id: true, prNumber: true, branch: true },
+        select: { id: true, prNumber: true, branch: true, prUnlinked: true },
         orderBy: { createdAt: "desc" },
         take: WEBHOOK_REFRESH_CAP
     });
@@ -856,7 +875,7 @@ export async function onPullFactWebhook(
     if (event === "pull_request") {
         for (const target of targets) {
             const session = sessions.find((one) => one.id === target.sessionId);
-            if (session && session.prNumber === null) {
+            if (session && session.prNumber === null && session.prUnlinked !== target.number) {
                 await prisma.agentSession.updateMany({
                     where: { id: session.id, prNumber: null },
                     data: {

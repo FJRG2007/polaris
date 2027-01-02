@@ -128,7 +128,7 @@ describe("changeSessionAgent", () => {
         const { where, data } = db.updateMany.mock.calls[0]![0];
         expect(where.tokenHash).toBeTruthy();
         expect(where.tokenHash).not.toBe("token");
-        expect(data).toEqual({ ...before, todos: "DbNull" });
+        expect(data).toEqual({ ...before, todos: "DbNull", liveState: "DbNull" });
     });
 });
 
@@ -148,6 +148,7 @@ describe("where the session answers after a switch", async () => {
     it("keeps the terminal somebody chose, and nobody else's", () => {
         expect(surfaceAfterSwitch(at("claude", "terminal"), "codex")).toBe("terminal");
         expect(surfaceAfterSwitch(at("polaris-native", "terminal"), "claude")).toBe("chat");
+        expect(surfaceAfterSwitch(at("polaris-native", "terminal"), "opencode")).toBe("chat");
     });
 });
 

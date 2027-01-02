@@ -10,12 +10,18 @@
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Card, CardBody, cn, settingType, Skeleton } from "@polaris/ui";
+import { Badge, Button, Card, CardBody, cn, settingType, Skeleton } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 
 interface SitesView {
     connected: boolean;
     sites: string[];
+    /** Sites Polar may sign in to with the vault without asking. */
+    signIns?: string[];
+    /** Sites that browser was told never to use. */
+    never?: string[];
+    /** Sites the company rules block, which nobody here can withdraw. */
+    organization?: string[];
 }
 
 export function PolarBrowserSites() {
@@ -40,7 +46,13 @@ export function PolarBrowserSites() {
         if (!view) return;
         setFailed(null);
         const before = view;
-        setView({ ...view, sites: view.sites.filter((entry) => entry !== site) });
+        // One Forget withdraws both of a site's permissions, as the extension does.
+        setView({
+            ...view,
+            sites: view.sites.filter((entry) => entry !== site),
+            signIns: view.signIns?.filter((entry) => entry !== site),
+            never: view.never?.filter((entry) => entry !== site)
+        });
         const response = await fetch("/api/polar/browser-sites", {
             method: "DELETE",
             headers: { "content-type": "application/json" },
@@ -54,6 +66,11 @@ export function PolarBrowserSites() {
                 : t("settings.browserSites.forgetFailed")
         );
     }
+
+    const signIns = view?.signIns ?? [];
+    const never = view?.never ?? [];
+    const organization = view?.organization ?? [];
+    const listed = view ? [...new Set([...view.sites, ...signIns, ...never])] : [];
 
     return (
         <Card>
@@ -72,13 +89,13 @@ export function PolarBrowserSites() {
                             <Link href="/account/downloads">{t("web.browserConnect")}</Link>
                         </Button>
                     </div>
-                ) : view.sites.length === 0 ? (
+                ) : listed.length === 0 ? (
                     <p className={cn(settingType.body, "text-muted-foreground")}>
                         {t("settings.browserSites.empty")}
                     </p>
                 ) : (
                     <ul className="flex flex-col divide-y divide-border">
-                        {view.sites.map((site) => (
+                        {listed.map((site) => (
                             <li key={site} className="flex items-center gap-3 py-2">
                                 <p
                                     className={cn(settingType.body, "min-w-0 flex-1 truncate font-medium")}
@@ -86,6 +103,14 @@ export function PolarBrowserSites() {
                                 >
                                     {site}
                                 </p>
+                                {never.includes(site) ? (
+                                    <Badge variant="neutral">{t("settings.browserSites.never")}</Badge>
+                                ) : null}
+                                {signIns.includes(site) ? (
+                                    <Badge variant="neutral">
+                                        {t("settings.browserSites.signsIn")}
+                                    </Badge>
+                                ) : null}
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -100,6 +125,13 @@ export function PolarBrowserSites() {
                         ))}
                     </ul>
                 )}
+                {organization.length > 0 ? (
+                    <p className={cn(settingType.body, "break-words text-muted-foreground")}>
+                        {t("settings.browserSites.organization", {
+                            sites: organization.join(", ")
+                        })}
+                    </p>
+                ) : null}
             </CardBody>
         </Card>
     );

@@ -259,6 +259,55 @@ describe("Polar Code end to end", () => {
             }
         }));
 
+    it("runs a notebook's cells on the session's machine, and keeps what they showed", () =>
+        step("notebook", async () => {
+            const code = (source: string) => ({
+                cell_type: "code",
+                execution_count: null,
+                metadata: {},
+                outputs: [],
+                source: [source]
+            });
+            const notebook = JSON.stringify({
+                cells: [code("x = 20"), code("print('the answer is', x * 2 + 2)")],
+                metadata: { language_info: { name: "python" } },
+                nbformat: 4,
+                nbformat_minor: 4
+            });
+            const written = await page.evaluate(
+                async ({ sessionId, notebook }) => {
+                    const response = await fetch("/api/agents/sessions/checkout/write", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                            sessionId,
+                            input: {
+                                path: "e2e-notes.ipynb",
+                                text: notebook,
+                                version: "-",
+                                force: true
+                            }
+                        })
+                    });
+                    return `${response.status} ${await response.text()}`;
+                },
+                { sessionId, notebook }
+            );
+            expect(written, "the notebook was written").toMatch(/^200 /);
+            await page.keyboard.press("Control+p");
+            await page
+                .getByRole("combobox", { name: s.text("bench.palette.title") })
+                .fill("e2e-notes.ipynb");
+            await page.getByRole("option", { name: /e2e-notes\.ipynb/ }).first().click();
+            await page.getByRole("button", { name: s.text("bench.notebook.runAll") }).click();
+            await page
+                .getByText("the answer is 42", { exact: true })
+                .first()
+                .waitFor({ state: "visible", timeout: TURN_MS });
+            await shot("notebook");
+            await page.goto(`/polar?session=${sessionId}`);
+        }));
+
     it("delivers a long multi-line prompt to the model byte for byte", () =>
         step("long-prompt", async () => {
             const marker = `E2E-LONG-${Date.now().toString(36)}`;

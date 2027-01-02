@@ -142,7 +142,7 @@ vi.mock("@/lib/notes/note-service", () => ({
 vi.mock("@/lib/notes/shelf-service", () => ({}));
 vi.mock("@/lib/data/connections", () => ({
     DataConnectionError: class extends Error {},
-    addressOf: async () => {
+    openAddress: async () => {
         throw new Error("no database is opened in this test");
     },
     listOpenable: async () =>

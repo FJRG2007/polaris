@@ -980,6 +980,29 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         responses: { 200: ok(sdk.promptedSchema, false) }
     },
     {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/permission",
+        file: "api/v1/sessions/[id]/permission/route.ts",
+        tag: "Polar",
+        summary: "Read what a session is waiting on",
+        description: "A tool call to allow, a plan or questions; request is null when nothing waits. Needs agents.read.",
+        changes: false,
+        params: sessionParam,
+        responses: { 200: ok(sdk.sessionPermissionSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/permission",
+        file: "api/v1/sessions/[id]/permission/route.ts",
+        tag: "Polar",
+        summary: "Answer what a session is waiting on",
+        description: "Allow, deny or always allow; a question takes its answers. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: sdk.answerPermissionBody,
+        responses: { 200: ok(sdk.answeredPermissionSchema, false) }
+    },
+    {
         method: "POST",
         path: "/api/v1/sessions/{id}/abort",
         file: "api/v1/sessions/[id]/abort/route.ts",
@@ -1038,6 +1061,30 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         changes: true,
         params: execParam,
         responses: { 200: ok(sdk.endedSchema, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/ports",
+        file: "api/v1/sessions/[id]/ports/route.ts",
+        tag: "Polar",
+        summary: "List what listens on a session's machine",
+        description: "The TCP ports of the web servers running there. Needs agents.manage.",
+        changes: false,
+        params: sessionParam,
+        responses: { 200: ok(sdk.sessionPortsSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/copy",
+        file: "api/v1/sessions/[id]/copy/route.ts",
+        tag: "Polar",
+        summary: "Copy a session's machine",
+        description:
+            "Starts up to five sessions on copies of this one's machine, each with the task given. Answers before they start; one that fails is said on this session. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: sdk.copyBody,
+        responses: { 202: { description: "Accepted", schema: sdk.copyingSchema } }
     },
     {
         method: "GET",

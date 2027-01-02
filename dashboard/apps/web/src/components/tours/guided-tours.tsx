@@ -211,10 +211,14 @@ export function GuidedTours({
     }, [pathname]);
     useEffect(() => () => running.current?.stop(), []);
 
+    // Polar shows a newcomer around itself; two introductions at once cover the
+    // work, so this one waits for another screen.
+    const showsItself = pathname === "/polar" || pathname.startsWith("/polar/");
+
     // The first-run offer: once per account, asked of the server only while this
     // browser has not already seen it made.
     useEffect(() => {
-        if (!canOffer || readOffered(userId)) return;
+        if (!canOffer || showsItself || readOffered(userId)) return;
         let cancelled = false;
         const timer = window.setTimeout(async () => {
             const offer = await polls.shouldOfferOverview().catch(() => false);
@@ -227,6 +231,7 @@ export function GuidedTours({
                 body: t("offer.body"),
                 icon: <Compass className="size-4 text-primary" />,
                 life: 0,
+                yields: true,
                 actions: [
                     {
                         label: t("offer.start"),
@@ -242,9 +247,9 @@ export function GuidedTours({
             cancelled = true;
             window.clearTimeout(timer);
         };
-        // Once per mount of the frame.
+        // Once per mount of the frame, and again on leaving Polar.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [canOffer, userId]);
+    }, [canOffer, userId, showsItself]);
 
     return (
         <>

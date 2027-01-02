@@ -109,4 +109,9 @@ describe("pickedContext", () => {
         if (read?.action !== "picked") throw new Error("not read");
         expect(picker.pickedContext([read.element])).toContain("`````html\n<pre>````");
     });
+
+    it("names a whole file without lines of it", () => {
+        const lines = { path: "src/a.ts", from: 0, to: 0, text: "" };
+        expect(picker.pickedContext([{ lines }])).toBe("File to look at: src/a.ts");
+    });
 });

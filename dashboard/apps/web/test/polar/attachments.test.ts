@@ -311,7 +311,10 @@ describe("inlinePolarFiles", () => {
         ];
         const turn = await inlinePolarFiles(OWNER, messages);
         expect(turn.map((message) => message.id)).toEqual(["u1", "a1", "u2"]);
-        expect(turn[0]?.parts).toEqual([]);
+        // Told it was there: an empty message would be refused by the provider.
+        expect(turn[0]?.parts).toEqual([
+            { type: "text", text: expect.stringContaining("no room") }
+        ]);
         expect(turn[2]?.parts.map((part) => part.type)).toEqual(["text", "file"]);
         expect(state.reads).toEqual([`p/${NEW}`]);
     });
@@ -359,6 +362,27 @@ describe("fileRoute", () => {
         );
         expect(turn?.parts).toEqual([]);
         expect(unreadable).toEqual([{ name: "chart.png", reason: "type" }]);
+    });
+
+    it("tells the next model about a picture earlier in the chat it cannot see", async () => {
+        const picture = {
+            type: "file" as const,
+            mediaType: "image/png",
+            filename: "chart.png",
+            url: `/api/polar/attachments/${MINE}`
+        };
+        const [first] = await inlinePolarFiles(
+            OWNER,
+            [
+                { id: "u1", role: "user", parts: [picture] },
+                { id: "a1", role: "assistant", parts: [{ type: "text", text: "A chart." }] },
+                { id: "u2", role: "user", parts: [{ type: "text", text: "and now?" }] }
+            ],
+            { inputs: ["text"], attachment: false }
+        );
+        expect(first?.parts).toEqual([
+            { type: "text", text: expect.stringMatching(/chart\.png.*cannot read it/) }
+        ]);
     });
 
     it("names a just-attached file the turn has no room for instead of dropping it unseen", async () => {

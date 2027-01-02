@@ -185,7 +185,30 @@
             "modelPicker": "Elegir el modelo",
             "toggleHistory": "Mostrar u ocultar tus sesiones",
             "toggleWorkspace": "Mostrar u ocultar archivos y cambios",
-            "help": "Ver los atajos"
+            "help": "Ver los atajos",
+            "newTab": "Nueva pestaña",
+            "closeTab": "Cerrar pestaña",
+            "reopenTab": "Reabrir la última cerrada",
+            "nextTab": "Pestaña siguiente",
+            "previousTab": "Pestaña anterior",
+            "increaseEffort": "Más esfuerzo",
+            "decreaseEffort": "Menos esfuerzo",
+            "toggleSurface": "Cambiar entre Chat y Terminal",
+            "splitRight": "Dividir a la derecha",
+            "splitDown": "Dividir abajo",
+            "nextPane": "Ir al panel siguiente",
+            "previousPane": "Panel anterior",
+            "goTo": "Ir a un archivo, sesión o chat",
+            "findInFiles": "Buscar en archivos",
+            "floatingTerminal": "Mostrar u ocultar la terminal flotante",
+            "sourceControl": "Abrir control de código",
+            "switchTab": "Cambiar entre pestañas recientes",
+            "goToSession": "Ir a una sesión por su posición",
+            "goToTab": "Ir a una pestaña por su posición",
+            "find": "Buscar en la conversación",
+            "terminalTab": "Abrir el terminal de la tarea en una pestaña",
+            "browserTab": "Abrir el navegador en una pestaña",
+            "focusList": "Ir a la lista de tareas"
         },
         "notes": {
             "switcher": "Ir a una nota",
@@ -215,7 +238,8 @@
         "codeSessions": "Sesiones",
         "codeComposer": "Escribir",
         "codePanels": "Paneles",
-        "notesPages": "Notas"
+        "notesPages": "Notas",
+        "codeTabs": "Pestañas"
     },
     "apps": {
         "general": "En todas",

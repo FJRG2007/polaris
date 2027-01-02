@@ -234,10 +234,51 @@ describe("automatic compaction before a turn", () => {
         expect(off.order).toEqual(["send"]);
     });
 
+    it("compacts a chat longer than a turn carries, whatever the setting", async () => {
+        const long = Array.from({ length: POLAR_SEND_MOST }, (_, index) =>
+            say(`x${index}`, index % 2 ? "assistant" : "user", "x")
+        );
+        expect(compaction.outgrownSend(long.slice(1))).toBe(false);
+        expect(compaction.outgrownSend(long)).toBe(true);
+        expect(compaction.outgrownSend([...long, marker("m", "s"), say("u", "user", "x")])).toBe(
+            false
+        );
+        const order: string[] = [];
+        await compaction.compactBeforeSending({
+            used: 1,
+            draft: 1,
+            window: 1_000_000,
+            enabled: false,
+            outgrown: true,
+            compact: async () => Boolean(order.push("compact")),
+            send: () => order.push("send")
+        });
+        expect(order).toEqual(["compact", "send"]);
+    });
+
     it("still sends when the compaction fails", async () => {
         const { order, run } = turn(900, true, false);
         expect(await run).toBe(false);
         expect(order).toEqual(["compact", "send"]);
+    });
+
+    it("keeps the message instead of sending it once the chat was left meanwhile", async () => {
+        const order: string[] = [];
+        let open = "a";
+        await compaction.compactBeforeSending({
+            used: 900,
+            draft: 1,
+            window: 1000,
+            enabled: true,
+            compact: async () => {
+                open = "b";
+                return true;
+            },
+            send: () => order.push("send"),
+            left: () => open !== "a",
+            keep: () => order.push("keep")
+        });
+        expect(order).toEqual(["keep"]);
     });
 
     it("reads the last step's own count over the summed turn", () => {

@@ -48,9 +48,6 @@ const CHOICES = {
     }
 };
 
-/** The model picker on a Claude source, on its own default model. */
-const PICKED = "Model: Default model - Claude subscription";
-
 vi.mock("@ai-sdk/react", () => ({
     useChat: () => ({
         status: "ready",
@@ -62,6 +59,11 @@ vi.mock("@ai-sdk/react", () => ({
         regenerate: async () => undefined,
         addToolApprovalResponse: async () => undefined
     })
+}));
+vi.mock("@/components/agents/sessions/actions", () => ({
+    sessionTurnsAction: async () => ({ ok: false, error: "invalid" }),
+    stepSessionTurnAction: async () => ({ ok: false, error: "invalid" }),
+    forkSessionAction: async () => ({ ok: false, error: "invalid" })
 }));
 vi.mock("next/navigation", () => ({
     usePathname: () => "/tasks",
@@ -135,8 +137,7 @@ beforeEach(() => {
                 await gate.promise;
                 return answer(CHOICES);
             }
-            if (url === "/api/polar/commands")
-                return Response.json({ commands: [OWN] });
+            if (url === "/api/polar/commands") return Response.json({ commands: [OWN] });
             if (url.startsWith("/api/polar/code/branches"))
                 return answer({ defaultBranch: "main", branches: ["main", "dev", "release/2.0"] });
             if (url.startsWith("/api/polar/code")) {
@@ -179,7 +180,11 @@ describe("Code opens without moving", () => {
         gate.resolve();
         await waitFor(() =>
             expect(
-                (screen.getByRole("button", { name: /^Where the agent works:/ }) as HTMLButtonElement).disabled
+                (
+                    screen.getByRole("button", {
+                        name: /^Where the agent works:/
+                    }) as HTMLButtonElement
+                ).disabled
             ).toBe(false)
         );
         expect(chips()).toEqual(before);
@@ -192,9 +197,11 @@ describe("No repository is a pick like any other", () => {
         gate.resolve();
         render(<PolarChat />, { wrapper: MessagesWrapper });
         await waitFor(() =>
-            expect(screen.getByRole("button", { name: /^Where the agent works:/ }).getAttribute("aria-label")).toBe(
-                "Where the agent works: No repository"
-            )
+            expect(
+                screen
+                    .getByRole("button", { name: /^Where the agent works:/ })
+                    .getAttribute("aria-label")
+            ).toBe("Where the agent works: No repository")
         );
         expect(screen.queryByRole("button", { name: /^Issue:/ })).toBeNull();
     });
@@ -204,7 +211,9 @@ describe("No repository is a pick like any other", () => {
         gate.resolve();
         render(<PolarChat />, { wrapper: MessagesWrapper });
         const where = () =>
-            screen.getByRole("button", { name: /^Where the agent works:/ }).getAttribute("aria-label");
+            screen
+                .getByRole("button", { name: /^Where the agent works:/ })
+                .getAttribute("aria-label");
         await waitFor(() => expect(where()).toMatch(/acme\/web/));
         act(() => {
             window.dispatchEvent(
@@ -234,7 +243,11 @@ describe("Code's slash commands", () => {
         const box = await screen.findByRole("textbox", { name: "Task for the agent" });
         await waitFor(() =>
             expect(
-                (screen.getByRole("button", { name: /^Where the agent works:/ }) as HTMLButtonElement).disabled
+                (
+                    screen.getByRole("button", {
+                        name: /^Where the agent works:/
+                    }) as HTMLButtonElement
+                ).disabled
             ).toBe(false)
         );
         expect(screen.queryByRole("button", { name: /^Skill/ })).toBeNull();
@@ -266,7 +279,7 @@ describe("The composer's controls", () => {
         expect(screen.getByRole("button", { name: /^Model:/ })).toBeTruthy();
         expect(options.textContent).toBe("Full access");
         expect(options.getAttribute("aria-label")).toBe(
-            "Session options: Permissions: Full access, Conversation: Terminal, Engine: Your setting, Runs on: Polaris"
+            "Session options: Permissions: Full access, When it's done: Wait for me, Conversation: Terminal, Engine: Your setting, Runs on: Polaris"
         );
         // None of what the menu holds is a chip of its own any more.
         for (const gone of [/^Permissions:/, /^Engine:/, /^Conversation:/, /^Runs on:/, /^Skill/])
@@ -276,14 +289,60 @@ describe("The composer's controls", () => {
         const groups = within(menu)
             .getAllByRole("group")
             .map((group) => group.getAttribute("aria-label"));
-        expect(groups).toEqual(["Permissions", "Conversation", "Engine", "Runs on"]);
-        for (const row of ["Ask first", "Edit files", "Plan only", "Full access", "Terminal", "Chat", "Your setting", "Polaris"])
-            expect(within(menu).getAllByRole("menuitem").some((item) => item.textContent?.includes(row))).toBe(true);
+        expect(groups).toEqual([
+            "Permissions",
+            "When it's done",
+            "Conversation",
+            "Engine",
+            "Runs on"
+        ]);
+        for (const row of [
+            "Ask first",
+            "Edit files",
+            "Plan only",
+            "Full access",
+            "Terminal",
+            "Chat",
+            "Your setting",
+            "Polaris"
+        ])
+            expect(
+                within(menu)
+                    .getAllByRole("menuitem")
+                    .some((item) => item.textContent?.includes(row))
+            ).toBe(true);
         fireEvent.click(within(menu).getByRole("menuitem", { name: /^Plan only/ }));
         await waitFor(() =>
-            expect(screen.getByRole("button", { name: /^Session options:/ }).textContent).toBe("Plan only")
+            expect(screen.getByRole("button", { name: /^Session options:/ }).textContent).toBe(
+                "Plan only"
+            )
         );
         // The pick is the saved default for the next task.
         expect(window.localStorage.getItem("polar.code.permissionMode")).toBe("plan");
+    });
+
+    it("let a task finish on its own, for that task only", async () => {
+        gate.resolve();
+        render(<PolarChat />, { wrapper: MessagesWrapper });
+        await screen.findByRole("textbox", { name: "Task for the agent" });
+        fireEvent.pointerDown(await screen.findByRole("button", { name: /^Session options:/ }), {
+            button: 0,
+            ctrlKey: false,
+            pointerType: "mouse"
+        });
+        const menu = await screen.findByRole("menu");
+        expect(
+            within(menu)
+                .getByRole("menuitemradio", { name: /^Wait for me/ })
+                .getAttribute("aria-checked")
+        ).toBe("true");
+        fireEvent.click(within(menu).getByRole("menuitemradio", { name: /^Merge it/ }));
+        await waitFor(() =>
+            expect(screen.getByRole("button", { name: /^Session options:/ }).textContent).toBe(
+                "Merge it"
+            )
+        );
+        // Merging by itself is never what the next task starts on.
+        expect(JSON.stringify({ ...window.localStorage })).not.toContain("merge");
     });
 });

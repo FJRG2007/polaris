@@ -15,6 +15,7 @@ import {
     MAX_TEXT_CHARS,
     MAX_TOOL_RESULT_CHARS,
     toolInputSummary,
+    thoughtRow,
     type HistoryRow
 } from "../transcript-decoders";
 import { threadItemSchema, type ThreadItem } from "./protocol";
@@ -87,6 +88,12 @@ export class CodexNormalizer {
                     .join("")
                     .trim();
                 if (text) rows.push(this.text(ref, "user", text));
+                return rows;
+            }
+            case "reasoning": {
+                const thought = (item.summary ?? []).join("\n\n").trim();
+                if (thought)
+                    rows.push(thoughtRow(`${this.scope}:${ref}:thought`, thought, this.now()));
                 return rows;
             }
             case "agentMessage":

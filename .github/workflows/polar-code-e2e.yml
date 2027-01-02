@@ -30,6 +30,11 @@ on:
       - ci-polar-code-e2e
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/code-review/**"
+      - "dashboard/apps/web/src/lib/computers/**"
+      - "dashboard/apps/web/runner-sidecar.mjs"
+      - "dashboard/apps/web/ws-server.mjs"
+      - "dashboard/apps/web/src/app/api/deploy/github/webhook/**"
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
       - "dashboard/apps/web/src/app/(app)/polar/**"
@@ -113,11 +118,17 @@ on:
       - "dashboard/services/agent-session/**"
       - "crates/polaris-hostd/**"
       - ".github/workflows/polar-code-e2e.yml"
+      - ".github/actions/web-build/**"
   pull_request:
     # A draft waits: its jobs run once it is marked ready (docs/ci.md).
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "dashboard/apps/web/src/lib/agents/**"
+      - "dashboard/apps/web/src/lib/code-review/**"
+      - "dashboard/apps/web/src/lib/computers/**"
+      - "dashboard/apps/web/runner-sidecar.mjs"
+      - "dashboard/apps/web/ws-server.mjs"
+      - "dashboard/apps/web/src/app/api/deploy/github/webhook/**"
       - "dashboard/apps/web/src/lib/polar/**"
       - "dashboard/apps/web/src/components/polar/**"
       - "dashboard/apps/web/src/app/(app)/polar/**"
@@ -201,6 +212,7 @@ on:
       - "dashboard/services/agent-session/**"
       - "crates/polaris-hostd/**"
       - ".github/workflows/polar-code-e2e.yml"
+      - ".github/actions/web-build/**"
   workflow_dispatch:
 
 permissions:
@@ -240,7 +252,7 @@ jobs:
     if: ${{ !github.event.pull_request.draft && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, '🔧 chore(merge)') && contains(github.event.head_commit.message, '(#')) }}
     name: one Code session
     runs-on: ubuntu-24.04  # Playwright's --with-deps names packages Ubuntu 26.04 dropped
-    timeout-minutes: 90
+    timeout-minutes: 210
     defaults:
       run:
         working-directory: dashboard
@@ -326,13 +338,7 @@ jobs:
         working-directory: .
         run: cargo build --release -p polaris-hostd
 
-      - run: npm run build -w @polaris/web
-        env:
-          NODE_OPTIONS: --max-old-space-size=10240
-          POLARIS_BUILD_COMPILE_CACHE: "off"  # BUG-0308, see dashboard-ci.yml
-          POLARIS_BUILD_CPUS: "2"
-          POLARIS_BUILD_SKIP_LINT: "1"
-          POLARIS_BUILD_SKIP_TYPECHECK: "1"
+      - uses: ./.github/actions/web-build
 
       # The address a session container reaches this runner on: the Docker
       # bridge's gateway. The dashboard and the stub listen on every interface,
@@ -369,28 +375,7 @@ jobs:
 
       - name: Start hostd
         working-directory: .
-        run: |
-          sudo -b env \
-            POLARIS_HOSTD_SOCKET="$POLARIS_HOSTD_SOCKET" \
-            POLARIS_HOSTD_TOKEN_FILE="$POLARIS_HOSTD_TOKEN_FILE" \
-            POLARIS_HOSTD_AUTOUPDATE=false \
-            POLARIS_HOSTD_MOUNT_ROOT="$RUNNER_TEMP/hostd/mnt" \
-            POLARIS_HOSTD_DEPLOY_DIR="$RUNNER_TEMP/hostd/deploy" \
-            POLARIS_HOSTD_VOLUME_DIR="$RUNNER_TEMP/hostd/volumes" \
-            sh -c "exec target/release/polaris-hostd > '$E2E_ARTIFACTS_DIR/hostd.log' 2>&1"
-          for attempt in $(seq 1 60); do
-            if sudo test -S "$POLARIS_HOSTD_SOCKET" && sudo test -f "$POLARIS_HOSTD_TOKEN_FILE"; then
-              # The dashboard runs as the runner's user, as the web container
-              # reads the socket volume in production.
-              sudo chmod 0666 "$POLARIS_HOSTD_SOCKET"
-              sudo chmod 0644 "$POLARIS_HOSTD_TOKEN_FILE"
-              sudo chmod 0755 "$RUNNER_TEMP/hostd"
-              echo "hostd is up after ${attempt} tries."
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "hostd did not start:"; sudo cat "$E2E_ARTIFACTS_DIR/hostd.log"; exit 1
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/start-hostd.sh
 
       - name: Start the stub model
         run: |
@@ -401,6 +386,12 @@ jobs:
             sleep 1
           done
           cat "$E2E_ARTIFACTS_DIR/stub.log"; exit 1
+
+      # The strict scripted providers, for the sessions on Gemini and Groq.
+      - name: Start the scripted providers
+        run: |
+          nohup node apps/web/test/e2e/polar-code/stub/providers-stub.mjs \
+            > "$E2E_ARTIFACTS_DIR/providers-stub.log" 2>&1 &
 
       - name: Migrate the database
         run: npm run db:migrate
@@ -428,29 +419,18 @@ jobs:
       # seed points at the stub, so it needs nothing here.
       - name: Point Claude Code and Codex in the session at the stub model
         working-directory: .
-        run: |
-          dir="$RUNNER_TEMP/session-overlay"
-          mkdir -p "$dir"
-          printf '{"env":{"ANTHROPIC_BASE_URL":"http://%s:4010","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","DISABLE_AUTOUPDATER":"1"}}\n' \
-            "$E2E_GATEWAY" > "$dir/managed-settings.json"
-          printf 'openai_base_url = "http://%s:4010/v1"\n' "$E2E_GATEWAY" > "$dir/managed_config.toml"
-          printf 'FROM %s\nCOPY managed-settings.json /etc/claude-code/managed-settings.json\nCOPY managed_config.toml /etc/codex/managed_config.toml\nENV ANTHROPIC_BASE_URL=http://%s:4010\nENV OPENAI_BASE_URL=http://%s:4010/v1\n' \
-            "$SESSION_IMAGE" "$E2E_GATEWAY" "$E2E_GATEWAY" > "$dir/Dockerfile"
-          cat "$dir/managed-settings.json" "$dir/managed_config.toml"
-          docker build -t "$SESSION_IMAGE" "$dir"
-          # The dashboard refreshes the session image from the registry behind
-          # the first session (`upWithSessionImage`), which put the published
-          # image back under this tag and started every later session - plr's
-          # included - without the stub's address. The registry is out of
-          # reach from here on; the refresh fails and is only warned about.
-          echo "0.0.0.0 ghcr.io" | sudo tee -a /etc/hosts
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/session-overlay.sh
 
       - name: Start the dashboard
         id: dashboard
         working-directory: dashboard/apps/web
         env:
           NODE_ENV: production
+          # Only Groq's calls are moved to the scripted providers.
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+          E2E_PROVIDER_STUB_HOSTS: api.groq.com
         run: |
+          export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
           # The browser's 127.0.0.1:80 reaches the dashboard on 3000.
           sudo iptables -t nat -I OUTPUT -o lo -p tcp -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports 3000
           nohup npx next start -H 0.0.0.0 -p 3000 > "$E2E_ARTIFACTS_DIR/server.log" 2>&1 &
@@ -483,6 +463,64 @@ jobs:
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts engines.e2e
 
+      # Changing engine inside one session. The tools are switched to on the
+      # machine's own login, so the session image is made a signed-in machine
+      # first, after the scenarios that start on the seeded keys.
+      - name: Sign the session machine's tools in
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: .
+        run: bash dashboard/apps/web/test/e2e/polar-code/ci/switch-overlay.sh
+      - name: Change engine in one session
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts switch.e2e
+
+      - name: Run sessions on other providers
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts sessions-other.e2e
+
+      # A task given once and left alone until it is merged
+      # (docs/polar-use-cases.md, section 1). Last, as it restarts the dashboard
+      # with GitHub and the model hosts moved to stubs; the GitHub stub serves
+      # the session machine's git through the certificate session-overlay.sh made.
+      - name: Run the night scenarios
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        working-directory: dashboard/apps/web
+        env:
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+          E2E_PROVIDER_STUB_HOSTS: api.groq.com
+          E2E_PROVIDER_STUB_MAP: api.github.com=http://127.0.0.1:4030,api.anthropic.com=http://127.0.0.1:4010,api.openai.com=http://127.0.0.1:4010
+          POLARIS_PULL_FACTS_SWEEP_MS: "15000"
+        run: |
+          export E2E_GITHUB_DIR="$RUNNER_TEMP/github-stub"
+          export E2E_GITHUB_TLS_DIR="$RUNNER_TEMP/github-tls"
+          export E2E_GITHUB_APP_KEY="$RUNNER_TEMP/github-app.pem"
+          nohup node test/e2e/polar-code/stub/github-stub.mjs > "$E2E_ARTIFACTS_DIR/github-stub.log" 2>&1 &
+          for attempt in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:4030/_gh/state && break
+            sleep 1
+          done
+          export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
+          npx vitest run --config test/e2e/polar-code/vitest.config.ts night.e2e
+
+      # Code review from a signed webhook to the comment (section 5), and a
+      # session's pull request read from the session. On the night step's stubs.
+      - name: Run the review scenarios
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
+        timeout-minutes: 60
+        working-directory: dashboard/apps/web
+        env:
+          E2E_PROVIDER_STUB: http://127.0.0.1:4020
+          E2E_PROVIDER_STUB_HOSTS: api.groq.com
+          E2E_PROVIDER_STUB_MAP: api.github.com=http://127.0.0.1:4030,api.anthropic.com=http://127.0.0.1:4010,api.openai.com=http://127.0.0.1:4010
+          POLARIS_PULL_FACTS_SWEEP_MS: "15000"
+        run: |
+          export E2E_GITHUB_APP_KEY="$RUNNER_TEMP/github-app.pem"
+          curl -fsS -o /dev/null http://127.0.0.1:4030/_gh/state
+          export NODE_OPTIONS="--import $PWD/test/e2e/polar-code/stub/redirect.mjs"
+          npx vitest run --config test/e2e/polar-code/vitest.config.ts review.e2e limits.e2e computer.e2e
+
       - name: Collect the session containers and hostd log
         if: always()
         working-directory: .
@@ -490,6 +528,9 @@ jobs:
           out="$E2E_ARTIFACTS_DIR/containers"
           mkdir -p "$out"
           docker ps -a --format '{{.Names}} {{.Status}} {{.Image}}' > "$out/ps.txt" 2>&1 || true
+          for name in $(docker ps -a --filter label=polaris.agent-run --format '{{.Names}}'); do
+            docker logs "$name" > "$out/$name.log" 2>&1 || true
+          done
           for name in $(docker ps -a --filter label=polaris.agent-session --format '{{.Names}}'); do
             docker logs "$name" > "$out/$name.log" 2>&1 || true
             docker exec "$name" sh -c 'tmux capture-pane -p -S -2000 2>/dev/null' > "$out/$name.tmux.txt" 2>&1 || true
@@ -500,7 +541,7 @@ jobs:
               ls -la "$HOME/.claude" "$HOME/.claude/debug" 2>&1 | head -60' > "$out/$name.env.txt" 2>&1 || true
           done
           sudo cat "$E2E_ARTIFACTS_DIR/hostd.log" > "$out/hostd.log" 2>/dev/null || true
-          for table in AgentSession AgentSessionEvent AgentSessionMessage; do
+          for table in AgentSession AgentSessionEvent AgentSessionMessage AgentRun; do
             PGPASSWORD=polaris psql -h localhost -U polaris -d polaris -At \
               -c "SELECT row_to_json(t) FROM \"$table\" t LIMIT 500" > "$out/$table.jsonl" 2>&1 || true
           done
@@ -514,3 +555,30 @@ jobs:
           path: ${{ runner.temp }}/polar-code-artifacts
           if-no-files-found: ignore
           retention-days: 14
+
+  # The real CLIs in the session image, without the dashboard: install, version,
+  # and no first-run question (test/e2e/polar-code/clis.e2e.ts).
+  clis:
+    if: ${{ !github.event.pull_request.draft }}
+    name: agent CLIs in the session image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the session machine image
+        working-directory: .
+        run: docker build -t "$SESSION_IMAGE" -f dashboard/services/agent-session/Dockerfile dashboard
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci --prefer-offline || npm ci --prefer-offline || npm ci --prefer-offline
+      - run: npm run db:generate
+      - uses: ./.github/actions/workspace-packages
+      - name: Install, start and ask each CLI
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts clis.e2e

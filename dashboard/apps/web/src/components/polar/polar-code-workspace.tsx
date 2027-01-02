@@ -11,13 +11,17 @@
  * or not, and a file is read when it is opened, never all of them up front.
  */
 
+import { PausedBanner } from "@/components/polar/machine/paused-banner";
 import * as ui from "@polaris/ui";
 import { languageForFile } from "@/lib/code-language";
 import { CodeSurface } from "@/components/code-surface";
 import type { SessionView } from "@/lib/agents/session-service";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppUrl } from "@/components/app-url";
-import { TOUCH_TARGET } from "@/components/use-phone";
+import { PhoneFiles } from "@/components/polar/phone/files";
+import { PhoneChanges } from "@/components/polar/phone/changes";
+import { TOUCH_TARGET, usePhone } from "@/components/use-phone";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useCodeTheme } from "@/components/polar/polar-display";
 import { ClientMessages } from "@/components/i18n/client-namespaces";
@@ -33,7 +37,10 @@ import { useCheckoutWake } from "@/components/polar/use-checkout-wake";
 import { SessionPullTab } from "@/components/agents/sessions/session-pr-tab";
 import { SessionArtifacts } from "@/components/agents/sessions/session-artifacts";
 import { BrowserPane } from "@/components/polar/polar-code-browser";
-import { openAgentInterfaceAction, startSessionPreviewAction } from "@/components/agents/sessions/actions";
+import {
+    openAgentInterfaceAction,
+    startSessionPreviewAction
+} from "@/components/agents/sessions/actions";
 import {
     Crosshair,
     FileBox,
@@ -54,7 +61,11 @@ import {
     Tablet,
     X
 } from "lucide-react";
+import { useAskedPort } from "@/lib/polar/preview-port";
+import { usePolarPane } from "@/components/polar/workbench/pane";
 import * as shellTabs from "@/components/polar/shell-tabs";
+import { useKeptShells } from "@/components/polar/use-kept-shells";
+import { useSessionTerminalLinks } from "@/components/polar/session-terminal-links";
 import { previewStartBlock } from "@/lib/agents/session-preview-command";
 
 export type WorkspacePane = Pane;
@@ -114,9 +125,6 @@ export function PolarCodeWorkspace({
     const t = useTranslations("polar");
     const theme = useCodeTheme();
     const [pane, setPane] = useState<Pane>("files");
-    const wake = useCheckoutWake({ sessionId: session.id, active: open && live, lastEdit, lastTool });
-    // Bumped after an undo or redo moved the files, so the changes read again.
-    const [stepped, setStepped] = useState(0);
     // Whether the person picked a pane since the workspace opened: until they
     // do, the first web server the session runs brings the preview forward.
     const chosen = useRef(false);
@@ -137,7 +145,8 @@ export function PolarCodeWorkspace({
                 .sessionPreview(session.id, controller.signal)
                 .then((result) => {
                     const answer = result?.answer;
-                    if (!chosen.current && answer?.kind === "ports" && answer.open.length > 0) setPane("preview");
+                    if (!chosen.current && answer?.kind === "ports" && answer.open.length > 0)
+                        setPane("preview");
                 })
                 .catch(() => undefined);
         };
@@ -178,7 +187,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <FolderTree className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.files")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.files")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -187,7 +198,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <FileBox className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.artifacts")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.artifacts")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -196,7 +209,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <Globe className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.preview")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.preview")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -219,7 +234,9 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <GitCompare className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.changes")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.changes")}
+                                        </span>
                                     </span>
                                 )
                             },
@@ -230,7 +247,9 @@ export function PolarCodeWorkspace({
                                           label: (
                                               <span className="flex items-center gap-1.5">
                                                   <GitPullRequest className="size-4" />
-                                                  <span className="max-sm:sr-only">{t("code.pane.pull")}</span>
+                                                  <span className="max-sm:sr-only">
+                                                      {t("code.pane.pull")}
+                                                  </span>
                                               </span>
                                           )
                                       }
@@ -241,71 +260,131 @@ export function PolarCodeWorkspace({
                                 label: (
                                     <span className="flex items-center gap-1.5">
                                         <SquareTerminal className="size-4" />
-                                        <span className="max-sm:sr-only">{t("code.pane.terminal")}</span>
+                                        <span className="max-sm:sr-only">
+                                            {t("code.pane.terminal")}
+                                        </span>
                                     </span>
                                 )
                             }
                         ]}
                     />
                     <div className="min-h-0 flex-1 overflow-hidden">
-                        {pane === "files" ? (
-                            <FilesPane sessionId={session.id} live={live} />
-                        ) : pane === "artifacts" ? (
-                            // A Markdown deliverable draws with the Drive viewer's words.
-                            <ClientMessages
-                                namespaces={["driveViewer"]}
-                                fallback={<ui.Skeleton className="h-24 w-full" />}
-                            >
-                                <SessionArtifacts sessionId={session.id} live={live} />
-                            </ClientMessages>
-                        ) : pane === "preview" ? (
-                            <PreviewPane
-                                sessionId={session.id}
-                                place={session.place}
-                                repoId={session.repoId}
-                                live={live}
-                                lastEdit={wake}
-                                onPick={onPick}
-                            />
-                        ) : pane === "browser" ? (
-                            <BrowserPane sessionId={session.id} live={live} />
-                        ) : pane === "changes" ? (
-                            <div className="h-full overflow-y-auto overscroll-contain">
-                                {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
-                                <ClientMessages
-                                    namespaces={["agents"]}
-                                    fallback={<ui.Skeleton className="h-24 w-full" />}
-                                >
-                                    <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
-                                    <SessionChanges session={session} wake={stepped ? `${wake ?? ""}#${stepped}` : wake} />
-                                </ClientMessages>
-                            </div>
-                        ) : pane === "pull" ? (
-                            <div className="h-full overflow-y-auto overscroll-contain">
-                                <ClientMessages
-                                    namespaces={["agents"]}
-                                    fallback={<ui.Skeleton className="h-24 w-full" />}
-                                >
-                                    <SessionPullTab session={session} />
-                                </ClientMessages>
-                            </div>
-                        ) : live ? (
-                            <div className="flex h-full min-h-0 flex-col gap-2">
-                                <InterfaceButton sessionId={session.id} />
-                                <SessionTerminal session={session} />
-                            </div>
-                        ) : (
-                            <ui.EmptyState
-                                icon={<SquareTerminal className="size-5" />}
-                                title={t("code.pane.terminalEnded")}
-                            />
-                        )}
+                        <SessionPane
+                            session={session}
+                            pane={pane}
+                            live={live}
+                            active={open}
+                            lastEdit={lastEdit}
+                            lastTool={lastTool}
+                            onPick={onPick}
+                        />
                     </div>
                 </div>
             </ui.SheetContent>
         </ui.Dialog>
     );
 }
+
+/** One of a session's panes on its own: in the sheet, or as a tab. */
+export function SessionPane({
+    session,
+    pane,
+    live,
+    active,
+    lastEdit = null,
+    lastTool = null,
+    onPick
+}: {
+    session: SessionView;
+    pane: Pane;
+    live: boolean;
+    /** On screen: a pane behind another reads nothing. */
+    active: boolean;
+    lastEdit?: string | null;
+    lastTool?: string | null;
+    onPick?: (element: PickedElement) => void;
+}) {
+    const t = useTranslations("polar");
+    const wake = useCheckoutWake({
+        sessionId: session.id,
+        active: active && live,
+        lastEdit,
+        lastTool
+    });
+    // Bumped after an undo or redo moved the files, so the changes read again.
+    const [stepped, setStepped] = useState(0);
+    const phone = usePhone();
+    const body = phone && pane === "files" ? (
+        <PhoneFiles sessionId={session.id} live={live} stamp={wake ?? ""} />
+    ) : phone && pane === "changes" ? (
+        <PhoneChanges session={session} live={live} wake={wake ?? ""} />
+    ) : pane === "files" ? (
+        <FilesPane sessionId={session.id} live={live} active={active} />
+    ) : pane === "artifacts" ? (
+        // A Markdown deliverable draws with the Drive viewer's words.
+        <ClientMessages
+            namespaces={["driveViewer"]}
+            fallback={<ui.Skeleton className="h-24 w-full" />}
+        >
+            <SessionArtifacts sessionId={session.id} live={live} />
+        </ClientMessages>
+    ) : pane === "preview" ? (
+        <PreviewPane
+            sessionId={session.id}
+            place={session.place}
+            repoId={session.repoId}
+            live={live}
+            active={active}
+            lastEdit={wake}
+            onPick={onPick}
+        />
+    ) : pane === "browser" ? (
+        <BrowserPane sessionId={session.id} live={live} active={active} />
+    ) : pane === "changes" ? (
+        <div className="h-full overflow-y-auto overscroll-contain">
+            {/* Code lives under Polar, whose routes hand down no Agents catalog. */}
+            <ClientMessages
+                namespaces={["agents"]}
+                fallback={<ui.Skeleton className="h-24 w-full" />}
+            >
+                <SessionTurns session={session} onStepped={() => setStepped((n) => n + 1)} />
+                <SessionChanges
+                    session={session}
+                    wake={stepped ? `${wake ?? ""}#${stepped}` : wake}
+                    active={active}
+                />
+            </ClientMessages>
+        </div>
+    ) : pane === "pull" ? (
+        <div className="h-full overflow-y-auto overscroll-contain">
+            <ClientMessages
+                namespaces={["agents"]}
+                fallback={<ui.Skeleton className="h-24 w-full" />}
+            >
+                <SessionPullTab session={session} active={active} />
+            </ClientMessages>
+        </div>
+    ) : live ? (
+        <div className="flex h-full min-h-0 flex-col gap-2">
+            <InterfaceButton sessionId={session.id} />
+            <SessionTerminal session={session} />
+        </div>
+    ) : (
+        <ui.EmptyState
+            icon={<SquareTerminal className="size-5" />}
+            title={t("code.pane.terminalEnded")}
+        />
+    );
+    return (
+        <div className="flex h-full min-h-0 flex-col gap-2">
+            {live && active && session.place === "local" ? <PausedBanner sessionId={session.id} /> : null}
+            <div className="min-h-0 flex-1">{body}</div>
+        </div>
+    );
+}
+
+/** A server that has not listened by then is said so, and can be started again. */
+const PREVIEW_WAIT_MS = 60_000;
 
 /**
  * The repository's preview command, started in the checkout on a press. The
@@ -314,10 +393,22 @@ export function PolarCodeWorkspace({
 function PreviewStart({ sessionId, command }: { sessionId: string; command: string }) {
     const t = useTranslations("polar");
     const [pending, startTransition] = useTransition();
-    const [state, setState] = useState<{ kind: "idle" | "started" } | { kind: "error"; text: string }>({ kind: "idle" });
+    const [state, setState] = useState<
+        { kind: "idle" | "started" } | { kind: "error"; text: string }
+    >({ kind: "idle" });
+    useEffect(() => {
+        if (state.kind !== "started") return;
+        const timer = setTimeout(
+            () => setState({ kind: "error", text: t("code.preview.startSlow") }),
+            PREVIEW_WAIT_MS
+        );
+        return () => clearTimeout(timer);
+    }, [state, t]);
     const start = () =>
         startTransition(async () => {
-            const result = await startSessionPreviewAction(sessionId).catch(() => ({ error: t("code.preview.startFailed") }));
+            const result = await startSessionPreviewAction(sessionId).catch(() => ({
+                error: t("code.preview.startFailed")
+            }));
             setState(result.error ? { kind: "error", text: result.error } : { kind: "started" });
         });
     return (
@@ -326,13 +417,20 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
                 <SquareTerminal className="size-4 shrink-0" />
                 {t("code.preview.start")}
             </ui.Button>
-            <code className="min-w-0 max-w-full truncate text-xs text-muted-foreground" title={command}>
+            <code
+                className="min-w-0 max-w-full truncate text-xs text-muted-foreground"
+                title={command}
+            >
                 {command}
             </code>
             {state.kind === "started" ? (
-                <p className="text-xs text-muted-foreground" role="status">{t("code.preview.starting")}</p>
+                <p className="text-xs text-muted-foreground" role="status">
+                    {t("code.preview.starting")}
+                </p>
             ) : state.kind === "error" ? (
-                <p className="text-xs text-danger" role="alert">{state.text}</p>
+                <p className="text-xs text-danger" role="alert">
+                    {state.text}
+                </p>
             ) : null}
         </div>
     );
@@ -346,23 +444,85 @@ function PreviewStart({ sessionId, command }: { sessionId: string; command: stri
  */
 function SessionTerminal({ session }: { session: SessionView }) {
     const t = useTranslations("polar");
-    const [tabs, setTabs] = useState<shellTabs.ShellTabs>(shellTabs.NO_SHELL_TABS);
+    const { tabs, setTabs, close, restored, dismissRestored } = useKeptShells(
+        session.id,
+        session.place === "local"
+    );
+    const plain = useSessionTerminalLinks(session.id, usePolarPane()?.open);
+    const splittable = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
+    const links = useMemo(
+        () =>
+            splittable
+                ? { ...plain, split: () => setTabs((now) => shellTabs.splitShellTab(now)) }
+                : plain,
+        [plain, splittable, setTabs]
+    );
+    const [renaming, setRenaming] = useState<number | null>(null);
+    const [focused, setFocused] = useState<"agent" | number>("agent");
+    const panes = shellTabs.shellPanes(tabs);
+    const split = panes.length > 1;
+    const area = useRef<HTMLDivElement>(null);
+    const shellName = (shell: number) =>
+        tabs.names?.[shell] ?? t("code.shells.shell", { number: shell });
+    const focusPane = (pane: "agent" | number) => {
+        setFocused(pane);
+        area.current
+            ?.querySelector<HTMLElement>(`[data-pane="${pane}"] textarea`)
+            ?.focus();
+    };
+    // Taken before the terminal sees them. Chords with Alt and Shift, so a
+    // shell keeps its own Control keys.
+    const paneKeys = (event: ReactKeyboardEvent) => {
+        if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+        const other = panes.find((pane) => pane !== focused) ?? panes[0]!;
+        const run: Record<string, (() => void) | undefined> = {
+            KeyR: () => setTabs((now) => shellTabs.splitShellTab(now)),
+            KeyD: () => setTabs((now) => shellTabs.splitShellTab(now, true)),
+            KeyW: () => {
+                if (typeof focused === "number") close(focused);
+            },
+            Enter: () => setTabs((now) => shellTabs.expandPane(now, focused)),
+            ArrowLeft: () => focusPane(other),
+            ArrowRight: () => focusPane(other),
+            ArrowUp: () => focusPane(other),
+            ArrowDown: () => focusPane(other)
+        };
+        const step = run[event.code];
+        if (!step || session.place !== "local") return;
+        event.preventDefault();
+        event.stopPropagation();
+        step();
+    };
+    const paneClass = (pane: "agent" | number) =>
+        ui.cn(
+            "min-h-[50px] min-w-[50px] flex-1 flex-col",
+            panes.includes(pane) ? "flex" : "hidden",
+            pane !== tabs.active && "order-last",
+            split && "rounded-md ring-1",
+            split && (focused === pane ? "ring-ring" : "opacity-75 ring-transparent")
+        );
     const canOpen = session.place === "local" && tabs.shells.length < shellTabs.SHELL_TABS_MAX;
     const tabClass = (on: boolean) =>
         ui.cn(
             "inline-flex min-w-0 shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm",
-            on ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            on
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
         );
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
             {session.place === "local" ? (
-                <div role="tablist" aria-label={t("code.shells.tabs")} className="flex min-w-0 items-center gap-1 overflow-x-auto">
+                <div
+                    role="tablist"
+                    aria-label={t("code.shells.tabs")}
+                    className="flex min-w-0 items-center gap-1 overflow-x-auto"
+                >
                     <button
                         type="button"
                         role="tab"
                         aria-selected={tabs.active === "agent"}
                         className={ui.cn("whitespace-nowrap", tabClass(tabs.active === "agent"))}
-                        onClick={() => setTabs((now) => ({ ...now, active: "agent" }))}
+                        onClick={() => setTabs((now) => shellTabs.showShellTab(now, "agent"))}
                     >
                         {t("code.shells.agent")}
                     </button>
@@ -373,16 +533,44 @@ function SessionTerminal({ session }: { session: SessionView }) {
                                 role="tab"
                                 aria-selected={tabs.active === shell}
                                 className="whitespace-nowrap"
-                                onClick={() => setTabs((now) => ({ ...now, active: shell }))}
+                                onClick={() => setTabs((now) => shellTabs.showShellTab(now, shell))}
+                                onDoubleClick={() => setRenaming(shell)}
+                                onKeyDown={(event) => {
+                                    if (event.key === "F2") setRenaming(shell);
+                                }}
+                                aria-keyshortcuts="F2"
                             >
-                                {t("code.shells.shell", { number: shell })}
+                                {renaming === shell ? null : shellName(shell)}
                             </button>
+                            {renaming === shell ? (
+                                <input
+                                    autoFocus
+                                    aria-label={t("code.shells.rename", { number: shell })}
+                                    className="w-28 rounded bg-background px-1 text-sm"
+                                    defaultValue={tabs.names?.[shell] ?? ""}
+                                    maxLength={shellTabs.SHELL_NAME_MAX}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter") event.currentTarget.blur();
+                                        if (event.key === "Escape") {
+                                            event.stopPropagation();
+                                            setRenaming(null);
+                                        }
+                                    }}
+                                    onBlur={(event) => {
+                                        const name = event.currentTarget.value;
+                                        setTabs((now) =>
+                                            shellTabs.renameShellTab(now, shell, name)
+                                        );
+                                        setRenaming(null);
+                                    }}
+                                />
+                            ) : null}
                             <button
                                 type="button"
                                 className="rounded hover:text-foreground"
                                 aria-label={t("code.shells.close", { number: shell })}
                                 title={t("code.shells.close", { number: shell })}
-                                onClick={() => setTabs((now) => shellTabs.closeShellTab(now, shell))}
+                                onClick={() => close(shell)}
                             >
                                 <X className="size-3.5 shrink-0" />
                             </button>
@@ -393,29 +581,68 @@ function SessionTerminal({ session }: { session: SessionView }) {
                         className={tabClass(false)}
                         disabled={!canOpen}
                         aria-label={t("code.shells.open")}
-                        title={canOpen ? t("code.shells.open") : t("code.shells.full", { count: shellTabs.SHELL_TABS_MAX })}
+                        title={
+                            canOpen
+                                ? t("code.shells.open")
+                                : t("code.shells.full", { count: shellTabs.SHELL_TABS_MAX })
+                        }
                         onClick={() => setTabs(shellTabs.openShellTab)}
                     >
                         <Plus className="size-4 shrink-0" />
                     </button>
                 </div>
             ) : null}
-            <div className={ui.cn("min-h-0 flex-1", tabs.active === "agent" ? "flex flex-col" : "hidden")}>
+            {restored > 0 ? (
+                <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 flex-1">
+                        {t("code.shells.restored", { count: restored })}
+                    </span>
+                    <button
+                        type="button"
+                        className="flex size-6 shrink-0 items-center justify-center rounded hover:text-foreground [@media(pointer:coarse)]:size-11"
+                        aria-label={t("code.shells.dismiss")}
+                        onClick={dismissRestored}
+                    >
+                        <X className="size-3.5" aria-hidden />
+                    </button>
+                </p>
+            ) : null}
+            <div
+                ref={area}
+                onKeyDownCapture={paneKeys}
+                className={ui.cn(
+                    "flex min-h-0 flex-1 flex-col gap-2",
+                    !tabs.below && "sm:flex-row"
+                )}
+            >
+            <div
+                data-pane="agent"
+                onFocusCapture={() => setFocused("agent")}
+                className={paneClass("agent")}
+            >
                 <TerminalPanel
+                    links={links}
                     target={{ kind: "agent", sessionId: session.id }}
                     label={session.title}
                     height="h-full min-h-80"
                 />
             </div>
             {tabs.shells.map((shell) => (
-                <div key={shell} className={ui.cn("min-h-0 flex-1", tabs.active === shell ? "flex flex-col" : "hidden")}>
+                <div
+                    key={shell}
+                    data-pane={shell}
+                    onFocusCapture={() => setFocused(shell)}
+                    className={paneClass(shell)}
+                >
                     <TerminalPanel
+                        links={links}
                         target={{ kind: "agent", sessionId: session.id, shell }}
-                        label={t("code.shells.shell", { number: shell })}
+                        label={shellName(shell)}
                         height="h-full min-h-80"
                     />
                 </div>
             ))}
+            </div>
         </div>
     );
 }
@@ -441,7 +668,14 @@ function InterfaceButton({ sessionId }: { sessionId: string }) {
         });
     return (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <ui.Button type="button" size="sm" variant="outline" className={TOUCH_TARGET} onClick={open} disabled={busy}>
+            <ui.Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={TOUCH_TARGET}
+                onClick={open}
+                disabled={busy}
+            >
                 <SquareTerminal className="size-4 shrink-0" aria-hidden />
                 {t("code.pane.openInterface")}
             </ui.Button>
@@ -454,7 +688,15 @@ function InterfaceButton({ sessionId }: { sessionId: string }) {
     );
 }
 
-function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
+function FilesPane({
+    sessionId,
+    live,
+    active
+}: {
+    sessionId: string;
+    live: boolean;
+    active: boolean;
+}) {
     const t = useTranslations("polar");
     const [list, setList] = useState<FilesAnswer | null>(null);
     const [failed, setFailed] = useState(false);
@@ -477,6 +719,7 @@ function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
     );
 
     useEffect(() => {
+        if (!active) return;
         const controller = new AbortController();
         read(controller.signal);
         if (!live) return () => controller.abort();
@@ -487,7 +730,7 @@ function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
             controller.abort();
             window.clearInterval(timer);
         };
-    }, [read, live]);
+    }, [read, live, active]);
 
     const shown = useMemo(() => {
         if (list?.kind !== "files") return [];
@@ -501,7 +744,12 @@ function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
     }, [list, query]);
 
     if (list?.kind === "unavailable") {
-        return <ui.EmptyState icon={<FolderTree className="size-5" />} title={t("code.pane.filesUnavailable")} />;
+        return (
+            <ui.EmptyState
+                icon={<FolderTree className="size-5" />}
+                title={t("code.pane.filesUnavailable")}
+            />
+        );
     }
 
     return (
@@ -579,7 +827,10 @@ function FilesPane({ sessionId, live }: { sessionId: string; live: boolean }) {
                 {picked ? (
                     <FileView key={picked} sessionId={sessionId} path={picked} />
                 ) : (
-                    <ui.EmptyState icon={<FileCode2 className="size-5" />} title={t("code.pane.pick")} />
+                    <ui.EmptyState
+                        icon={<FileCode2 className="size-5" />}
+                        title={t("code.pane.pick")}
+                    />
                 )}
             </div>
         </div>
@@ -591,6 +842,7 @@ function PreviewPane({
     place,
     repoId,
     live,
+    active,
     lastEdit,
     onPick
 }: {
@@ -598,6 +850,7 @@ function PreviewPane({
     place: SessionView["place"];
     repoId: string | null;
     live: boolean;
+    active: boolean;
     lastEdit: string | null;
     onPick?: (element: PickedElement) => void;
 }) {
@@ -611,19 +864,23 @@ function PreviewPane({
     const [version, setVersion] = useState(0);
     const [device, setDevice] = useState<PreviewDevice>("full");
     const [follow, setFollow] = useState(true);
+    // Where on a port a link in the terminal led.
+    const asked = useAskedPort(sessionId);
+    const taken = useRef(0);
+    const [sub, setSub] = useState({ port: 0, path: "" });
     const { frame, picking, setPicking } = usePreviewPicker(onPick);
 
     // The agent's writes reload the page, once a burst of them settles. The
     // edit already on screen when the pane opened is not one.
     const seenEdit = useRef(lastEdit);
     useEffect(() => {
-        if (!follow || lastEdit === seenEdit.current) return;
+        if (!active || !follow || lastEdit === seenEdit.current) return;
         const timer = window.setTimeout(() => {
             seenEdit.current = lastEdit;
             setVersion((n) => n + 1);
         }, RELOAD_SETTLE_MS);
         return () => window.clearTimeout(timer);
-    }, [follow, lastEdit]);
+    }, [active, follow, lastEdit]);
 
     const read = useCallback(
         (signal?: AbortSignal) => {
@@ -643,7 +900,7 @@ function PreviewPane({
     // Only a session in a container Polaris manages has ports to show.
     const contained = place === "local";
     useEffect(() => {
-        if (!live || !contained) return;
+        if (!live || !contained || !active) return;
         const controller = new AbortController();
         read(controller.signal);
         const timer = window.setInterval(() => {
@@ -653,18 +910,32 @@ function PreviewPane({
             controller.abort();
             window.clearInterval(timer);
         };
-    }, [read, live, contained]);
+    }, [read, live, contained, active]);
 
     const open = useMemo(() => (answer?.kind === "ports" ? answer.open : []), [answer]);
+    useEffect(() => {
+        if (!asked || asked.turn === taken.current || !open.includes(asked.port)) return;
+        taken.current = asked.turn;
+        setPort(asked.port);
+        setSub({ port: asked.port, path: asked.path });
+    }, [asked, open]);
     // The first server, until the one picked stops answering.
     useEffect(() => {
         if (open.length === 0) return;
         if (port === null || !open.includes(port)) setPort(open[0]!);
     }, [open, port]);
 
-    if (!live) return <ui.EmptyState icon={<Globe className="size-5" />} title={t("code.preview.ended")} />;
+    if (!live)
+        return (
+            <ui.EmptyState icon={<Globe className="size-5" />} title={t("code.preview.ended")} />
+        );
     if (!contained || answer?.kind === "unavailable") {
-        return <ui.EmptyState icon={<Globe className="size-5" />} title={t("code.preview.unavailable")} />;
+        return (
+            <ui.EmptyState
+                icon={<Globe className="size-5" />}
+                title={t("code.preview.unavailable")}
+            />
+        );
     }
     if (!answer) {
         return failed ? (
@@ -694,7 +965,8 @@ function PreviewPane({
                     description={t("code.preview.noneHint")}
                 />
                 {/* The same facts the start action checks: never a button it refuses. */}
-                {previewStartBlock({ over: !live, place, repoId, command: answer.command }) === null ? (
+                {previewStartBlock({ over: !live, place, repoId, command: answer.command }) ===
+                null ? (
                     <PreviewStart sessionId={sessionId} command={answer.command} />
                 ) : null}
                 {inside}
@@ -702,7 +974,7 @@ function PreviewPane({
         );
     }
 
-    const path = `${answer.base}/${port}/`;
+    const path = `${answer.base}/${port}/${sub.port === port ? sub.path : ""}`;
     const address = `${appUrl}${path}`;
     return (
         <div className="flex h-full min-h-0 flex-col gap-2">
@@ -718,7 +990,10 @@ function PreviewPane({
                             size="sm"
                             variant={one === port ? "secondary" : "ghost"}
                             aria-pressed={one === port}
-                            onClick={() => setPort(one)}
+                            onClick={() => {
+                                setPort(one);
+                                setSub({ port: 0, path: "" });
+                            }}
                             className={`shrink-0 ${TOUCH_TARGET}`}
                         >
                             {t("code.preview.port", { port: one })}
@@ -760,7 +1035,10 @@ function PreviewPane({
                         title: t(`code.preview.${one}`),
                         label:
                             one === "phone" ? (
-                                <Smartphone className="size-4" aria-label={t("code.preview.phone")} />
+                                <Smartphone
+                                    className="size-4"
+                                    aria-label={t("code.preview.phone")}
+                                />
                             ) : one === "tablet" ? (
                                 <Tablet className="size-4" aria-label={t("code.preview.tablet")} />
                             ) : (
@@ -792,7 +1070,7 @@ function PreviewPane({
             <div className="flex min-h-0 min-w-0 flex-1 justify-center overflow-auto overscroll-contain">
                 <iframe
                     ref={frame}
-                    key={`${port}:${version}`}
+                    key={`${path}:${version}`}
                     src={path}
                     title={t("code.preview.frame", { port })}
                     sandbox={PREVIEW_FRAME_SANDBOX}
@@ -803,7 +1081,11 @@ function PreviewPane({
             </div>
             {/* A label, so the words toggle it too: the switch alone is small for a finger. */}
             <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-11">
-                <ui.Switch checked={follow} onChange={setFollow} aria-label={t("code.preview.follow")} />
+                <ui.Switch
+                    checked={follow}
+                    onChange={setFollow}
+                    aria-label={t("code.preview.follow")}
+                />
                 <span className="min-w-0 truncate" title={t("code.preview.follow")}>
                     {t("code.preview.follow")}
                 </span>
@@ -813,7 +1095,7 @@ function PreviewPane({
     );
 }
 
-function FileView({ sessionId, path }: { sessionId: string; path: string }) {
+export function FileView({ sessionId, path }: { sessionId: string; path: string }) {
     const t = useTranslations("polar");
     const [file, setFile] = useState<FileAnswer | null>(null);
     const [failed, setFailed] = useState(false);
@@ -834,7 +1116,10 @@ function FileView({ sessionId, path }: { sessionId: string; path: string }) {
     if (file?.kind === "text") {
         return (
             <div className="flex h-full min-h-0 flex-col">
-                <p className="truncate border-b border-border px-3 py-2 font-mono text-xs" title={path}>
+                <p
+                    className="truncate border-b border-border px-3 py-2 font-mono text-xs"
+                    title={path}
+                >
                     {path}
                 </p>
                 <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
@@ -858,7 +1143,14 @@ function FileView({ sessionId, path }: { sessionId: string; path: string }) {
                 : file?.kind === "missing"
                   ? t("code.pane.missing")
                   : null;
-    if (reason) return <ui.EmptyState icon={<FileCode2 className="size-5" />} title={reason} description={path} />;
+    if (reason)
+        return (
+            <ui.EmptyState
+                icon={<FileCode2 className="size-5" />}
+                title={reason}
+                description={path}
+            />
+        );
     return (
         <div className="space-y-2 p-3" aria-busy>
             {[0, 1, 2, 3, 4, 5].map((key) => (

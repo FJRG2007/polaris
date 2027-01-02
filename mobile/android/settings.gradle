@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "polaris-mobile"
 include ':app'
+// The watch app, only when asked for (mobile.yml): it uses a Google library the F-Droid build must not see.
+if (providers.gradleProperty('polaris.wear').orNull == 'true') include ':wear'

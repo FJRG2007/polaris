@@ -1,0 +1,48 @@
+# The dashboard as `next start` serves it, built once per set of sources for the
+# Polar end-to-end workflows. They each built the same app (25 to 35 minutes);
+# a change to a test, or a second workflow on the same commit, now restores it.
+#
+# The key hashes everything under dashboard/ except what cannot reach the build
+# (tests, documents) and what an install or a build writes. No restore-keys: a
+# partial match would be an app built from other sources. Saved only from a
+# successful build, and only on a run started by hand: one entry is some 300 MB
+# of a shared quota, and a pull request's own runs build a new app every push.
+#
+# Expects the checkout, `npm ci`, `db:generate` and workspace-packages to have run.
+name: Dashboard build
+description: Restore the built dashboard for these sources, or build and cache it.
+
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          dashboard/apps/web/.next
+          dashboard/apps/web/public
+          !dashboard/apps/web/.next/cache
+          !dashboard/apps/web/.next/standalone
+        key: web-build-v1-${{ runner.os }}-node22-${{ hashFiles('dashboard/**', '.github/actions/web-build/action.yml', '!dashboard/**/node_modules/**', '!dashboard/packages/*/dist/**', '!dashboard/packages/db/generated/**', '!dashboard/apps/web/.next/**', '!dashboard/apps/web/test/**', '!dashboard/docs/**', '!dashboard/**/*.md') }}
+    - id: build
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: dashboard
+      run: npm run build -w @polaris/web
+      env:
+        NODE_OPTIONS: --max-old-space-size=12288
+        POLARIS_BUILD_COMPILE_CACHE: "off" # BUG-0308, see dashboard-ci.yml
+        POLARIS_BUILD_CPUS: "2"
+        POLARIS_BUILD_SKIP_LINT: "1"
+        POLARIS_BUILD_SKIP_TYPECHECK: "1"
+    - if: steps.build.outcome == 'success' && github.event_name == 'workflow_dispatch'
+      uses: actions/cache/save@v6
+      # Not being kept costs the next run a build, never this one its result.
+      continue-on-error: true
+      with:
+        path: |
+          dashboard/apps/web/.next
+          dashboard/apps/web/public
+          !dashboard/apps/web/.next/cache
+          !dashboard/apps/web/.next/standalone
+        key: ${{ steps.restore.outputs.cache-primary-key }}

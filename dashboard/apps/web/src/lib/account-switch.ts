@@ -41,6 +41,7 @@ import {
 } from "@polaris/chat-crypto/device-lock";
 import { adoptLegacyPlaces, forgetPlaces, PREFIX as LAST_PLACE_PREFIX } from "@/lib/last-place";
 import { ACCOUNT_MARKER_KEY, currentAccount } from "@/lib/account-marker";
+import { STORE as TERMINAL_KEY } from "@/lib/polar/phone/terminal";
 import { STORE_KEY as RECENT_SEARCH_KEY } from "@/lib/search/recent";
 import { STORE_KEY as RECENT_PLACES_KEY } from "@/lib/overview/recent-places";
 import { SHARED_CURSOR_KEY as MAIL_CURSOR_KEY } from "@/components/mail-unread";
@@ -84,6 +85,7 @@ export async function forgetAccountTraces(): Promise<void> {
 
 const ACCOUNT_KEYS: ReadonlySet<string> = new Set([
     APP_USAGE_KEY,
+    TERMINAL_KEY,
     APP_MENU_KEY,
     RECENT_PLACES_KEY,
     RECENT_SEARCH_KEY,

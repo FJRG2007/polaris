@@ -13,8 +13,11 @@
  */
 
 import { prisma } from "@polaris/db";
+import { readGoal } from "@/lib/polar/goals";
+import { finishActive, type FinishReason } from "@/lib/polar/finish";
 import { notify, pushNotice } from "@/lib/notifications/dispatch";
 import { wordsFor } from "@/lib/notifications/notice-words";
+import { publishApproval } from "@/lib/notifications/approval-feed";
 import type { PushAction } from "@/lib/notifications/web-push";
 import { sessionReplyHref, sessionViewSubject } from "@/lib/notifications/view-subject";
 
@@ -82,7 +85,27 @@ interface SessionSubject {
     ownerId: string | null;
 }
 
-async function sessionSubject(sessionId: string): Promise<SessionSubject | null> {
+/** Muted from the workbench, which keeps the list with the owner's layout. */
+async function mutedBy(userId: string, sessionId: string): Promise<boolean> {
+    try {
+        const row = await prisma.polarWorkbench.findUnique({
+            where: { userId },
+            select: { layout: true }
+        });
+        const muted = (row?.layout as { muted?: unknown } | null)?.muted;
+        return Array.isArray(muted) && muted.includes(sessionId);
+    } catch {
+        // Unread, the notice goes: silence is what somebody has to ask for.
+        return false;
+    }
+}
+
+/** `mutable` is a notice muting the session silences: not one about work or
+ *  machines that would be lost unheard. */
+async function sessionSubject(
+    sessionId: string,
+    mutable = false
+): Promise<SessionSubject | null> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
         select: {
@@ -96,11 +119,26 @@ async function sessionSubject(sessionId: string): Promise<SessionSubject | null>
     // The person who started it first: a repository's owner may be an account
     // that never opened this session, and the one waiting is whoever did.
     const ownerId = row.startedById ?? row.repo?.ownerId ?? null;
+    if (mutable && ownerId && (await mutedBy(ownerId, row.id))) return null;
     return { id: row.id, title: row.title, ownerId };
 }
 
 function quietly(what: string, error: unknown): void {
     console.error(`polaris: could not raise the agent notice for ${what}:`, error);
+}
+
+/** Work left to finish on its own answers its own prompts a moment later, so
+ *  nobody is woken for one. A sign-in is the exception: only a person can. */
+async function answersItself(sessionId: string): Promise<boolean> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: {
+            goal: true,
+            events: { orderBy: { createdAt: "desc" }, take: 1, select: { kind: true } }
+        }
+    });
+    if (!finishActive(readGoal(row?.goal)?.finish)) return false;
+    return row?.events?.[0]?.kind !== "signin.needed";
 }
 
 /**
@@ -112,12 +150,13 @@ function quietly(what: string, error: unknown): void {
  */
 export async function noticeSessionWaiting(sessionId: string): Promise<void> {
     try {
+        if (await answersItself(sessionId)) return;
         const claimed = await prisma.agentSession.updateMany({
             where: { id: sessionId, waitingNotifiedAt: null },
             data: { waitingNotifiedAt: new Date() }
         });
         if (claimed.count === 0) return;
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const t = await wordsFor(subject.ownerId, "notices");
         await notify({
@@ -193,9 +232,25 @@ export async function pushPermissionRequest(
     buttons = true
 ): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
+        // The same never / in background / always their bell follows.
+        const read = await import("@/lib/polar/notice-choice-read");
+        const choice = await read.polarNoticeChoice(subject.ownerId, buttons ? APPROVAL_EVENT : WAITING_EVENT);
+        if (choice === "never" || (choice === "background" && read.polarInFront(subject.ownerId))) return;
         const t = await wordsFor(subject.ownerId, "notices");
+        if (buttons) {
+            const notice = {
+                userId: subject.ownerId,
+                sessionId: subject.id,
+                requestId,
+                title: t("agents.permissionTitle", { session: subject.title }),
+                body: detail || t("agents.waitingBody")
+            };
+            publishApproval(notice);
+            // Loaded on use: Apple's push is no part of raising a notice.
+            void import("@/lib/mobile/voip-push").then((push) => push.pushApprovalToIphones(notice));
+        }
         await pushNotice({
             userId: subject.ownerId,
             // A question or a plan is the agent needing input, not an approval.
@@ -225,7 +280,7 @@ const ENDED_BODY = {
 
 export async function noticeSessionEnded(sessionId: string, reason: EndedReason): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const t = await wordsFor(subject.ownerId, "notices");
         await notify({
@@ -282,7 +337,7 @@ export async function noticeSessionPull(
     detail: { prNumber: number; headSha?: string | null }
 ): Promise<void> {
     try {
-        const subject = await sessionSubject(sessionId);
+        const subject = await sessionSubject(sessionId, true);
         if (!subject?.ownerId) return;
         const words = PULL_NOTICES[kind];
         const t = await wordsFor(subject.ownerId, "notices");
@@ -304,6 +359,41 @@ export async function noticeSessionPull(
     }
 }
 
+/**
+ * Work left to finish on its own ended without a pull request to announce it:
+ * the branch is up, or it stopped and needs its person (`session-finish.ts`).
+ */
+export async function noticeSessionFinish(
+    sessionId: string,
+    outcome: "saved" | "stopped",
+    detail: { reason: FinishReason | null; number: number | null }
+): Promise<void> {
+    try {
+        const subject = await sessionSubject(sessionId, true);
+        if (!subject?.ownerId) return;
+        const t = await wordsFor(subject.ownerId, "notices");
+        const why = detail.reason ? t(`agents.finish.${detail.reason}`) : t("agents.finish.saved");
+        const opened = detail.number ? t("agents.finish.opened", { number: detail.number }) : "";
+        await notify({
+            userId: subject.ownerId,
+            event: "agent.ended",
+            title: t(
+                outcome === "saved" ? "agents.finish.savedTitle" : "agents.finish.stoppedTitle",
+                {
+                    session: subject.title
+                }
+            ),
+            body: [why, opened].filter(Boolean).join(" "),
+            href: polarSessionHref(subject.id),
+            level: outcome === "saved" ? "success" : "warning",
+            metadata: { sessionId: subject.id, reason: detail.reason },
+            push: { tag: sessionPushTag(subject.id) }
+        });
+    } catch (error) {
+        quietly(`session ${sessionId} finish`, error);
+    }
+}
+
 /** The session ended with work Polaris could not push, so it kept the machine. */
 export async function noticeWorkKept(sessionId: string, branch: string): Promise<void> {
     try {
@@ -322,6 +412,43 @@ export async function noticeWorkKept(sessionId: string, branch: string): Promise
     } catch (error) {
         quietly(`session ${sessionId} work`, error);
     }
+}
+
+/** One notice about a session's machine and its time limit. */
+async function noticeMachineTime(
+    sessionId: string,
+    words: (t: Awaited<ReturnType<typeof wordsFor>>, session: string) => { title: string; body: string }
+): Promise<void> {
+    try {
+        const subject = await sessionSubject(sessionId);
+        if (!subject?.ownerId) return;
+        const t = await wordsFor(subject.ownerId, "notices");
+        await notify({
+            userId: subject.ownerId,
+            event: "agent.work",
+            ...words(t, subject.title),
+            href: polarSessionHref(subject.id),
+            metadata: { sessionId: subject.id }
+        });
+    } catch (error) {
+        quietly(`session ${sessionId} time limit`, error);
+    }
+}
+
+/** Its machine reaches the longest it may run in a few minutes. */
+export function noticeMachineEnding(sessionId: string): Promise<void> {
+    return noticeMachineTime(sessionId, (t, session) => ({
+        title: t("agents.machineEndingTitle", { session }),
+        body: t("agents.machineEndingBody")
+    }));
+}
+
+/** Its machine ended at the longest it may run, its work saved first. */
+export function noticeMachineEnded(sessionId: string, hours: number): Promise<void> {
+    return noticeMachineTime(sessionId, (t, session) => ({
+        title: t("agents.machineEndedTitle", { session }),
+        body: t("agents.machineEndedBody", { hours })
+    }));
 }
 
 /** The kept work was pushed or discarded: nothing is waiting on anybody now. */

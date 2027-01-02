@@ -1,0 +1,22 @@
+{
+    "name": "Polaris",
+    "description": "Polar's chat, your agent sessions and their changes, from your own Polaris.",
+    "untrusted": "In an untrusted folder nothing is read from the workspace unasked.",
+    "config.completions": "Suggest code as you type, with a model of your Polaris.",
+    "command.signIn": "Sign In",
+    "command.signOut": "Sign Out",
+    "command.switchInstance": "Switch Polaris",
+    "command.explain": "Explain",
+    "command.fix": "Fix",
+    "command.improve": "Improve",
+    "command.writeTests": "Write Tests",
+    "command.ask": "Ask About This",
+    "command.addSelection": "Add Selection to Chat",
+    "command.addFile": "Add File to Chat",
+    "command.addProblems": "Add Problems to Chat",
+    "command.addDiff": "Add Git Changes to Chat",
+    "command.addTerminal": "Add Terminal Selection to Chat",
+    "command.commitMessage": "Write Commit Message",
+    "command.toggleCompletions": "Toggle Inline Completions",
+    "command.checkUpdate": "Check for Updates"
+}

@@ -119,6 +119,11 @@ export async function run(context: Context, flags: Flags, args: readonly string[
     const resume = flags.continue ?? flags.resume;
     if (resume !== undefined && !UUID.test(resume))
         throw usage("--continue takes a session id, as plr run --output-format json prints it.");
+    if (flags.finish) {
+        if (resume !== undefined) throw usage("--finish is for a new session: leave --continue out.");
+        if (flags.stop) throw usage("--finish leaves the session working: leave --stop out.");
+        if (!flags.repo) throw usage("--finish needs --repo: that is where the work goes.");
+    }
     const json = flags.format === "json";
     const headless = flags.outputFormat === "json" || flags.outputFormat === "stream-json" ? flags.outputFormat : null;
     const { connection } = await requireSession(context, flags);
@@ -144,7 +149,8 @@ export async function run(context: Context, flags: Flags, args: readonly string[
                 repo: flags.repo ?? "",
                 agent: flags.agent ?? "claude",
                 title: flags.title ?? "",
-                model: flags.model ?? ""
+                model: flags.model ?? "",
+                ...(flags.finish ? { finish: flags.finish } : {})
             });
             id = started.session.id;
             if (!json && !headless)
@@ -158,6 +164,12 @@ export async function run(context: Context, flags: Flags, args: readonly string[
         explain(caught, connection.url);
     }
     if (json) context.io.out(`${JSON.stringify({ type: "started", session: id })}\n`);
+    // Nothing to wait for: it works until it is done, and Polaris says when.
+    if (flags.finish) {
+        if (flags.outputFormat) context.io.out(headless ? `${JSON.stringify({ session_id: id })}\n` : `${id}\n`);
+        else if (!json) context.io.err("It finishes on its own. Polaris tells you when it is done.\n");
+        return;
+    }
 
     const turn = new HeadlessTurn(id, { model: flags.model });
     let outcome: TurnOutcome = "ended";

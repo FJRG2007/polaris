@@ -119,6 +119,9 @@ export const ACP_LAUNCH_SCRIPT = [
     // hooks it runs: the account's home and `.enigma.json` are shared with the
     // terminal's agent, which keeps the check.
     "ENIGMA_GATE=1; export ENIGMA_GATE",
+    // The driver records the turn and its steps from the protocol, so the hooks
+    // and plugins in the agent's home keep to the rules (see CLAUDE_CHAT_SCRIPT).
+    "POLARIS_HOOK_CHAT=1; export POLARIS_HOOK_CHAT",
     'a="$POLARIS_STATE_DIR/acp"',
     'line="$(cat "$a/argv")"',
     'rm -f "$a/rc" "$a/pipe"',
@@ -146,6 +149,33 @@ export const ACP_LAUNCH_SCRIPT = [
     ""
 ].join("\n");
 
+/**
+ * What the Chat adapter runs as Claude Code: the person's own `claude`, with
+ * the settings, tools and words the terminal's launch hands it
+ * (`LAUNCH_SCRIPT`). Without them a Chat had no repository rules, no agent
+ * permissions, none of the person's hooks and none of Polaris's tools.
+ *
+ * `POLARIS_HOOK_CHAT` keeps the hook script to the rules: Chat already records
+ * the turn and its steps. A hook script written before it knew that would
+ * record everything twice, so it is only used where it holds the rules.
+ * Only for a conversation; the adapter also asks the binary other things.
+ */
+export const CLAUDE_CHAT_SCRIPT = [
+    "#!/bin/sh",
+    "# Written by Polaris. Runs Claude Code for Chat with this session's settings and tools.",
+    'case " $* " in *" --input-format "*) ;; *) exec "$POLARIS_CLAUDE_BIN" "$@" ;; esac',
+    's="$POLARIS_STATE_DIR/settings.json"',
+    'if [ -f "$s" ] && grep -Eq "POLARIS_HOOK_CHAT|guard=1" "$POLARIS_STATE_DIR/hook.sh" 2>/dev/null; then',
+    '  POLARIS_HOOK_CHAT=1; export POLARIS_HOOK_CHAT; set -- "$@" --settings "$s"',
+    "fi",
+    'if [ -f "$POLARIS_STATE_DIR/mcp.json" ]; then set -- "$@" --mcp-config "$POLARIS_STATE_DIR/mcp.json"; fi',
+    ...commands.AGENT_WORDS,
+    'if [ -n "$ap" ]; then set -- "$@" --append-system-prompt "$ap"; fi',
+    'exec "$POLARIS_CLAUDE_BIN" "$@"',
+    ""
+].join("\n");
+
+const CLAUDE_CHAT_SCRIPT_BASE64 = Buffer.from(CLAUDE_CHAT_SCRIPT, "utf8").toString("base64");
 const ACP_LAUNCH_SCRIPT_BASE64 = Buffer.from(ACP_LAUNCH_SCRIPT, "utf8").toString("base64");
 
 /** The control characters a launch argument may not hold. */
@@ -187,6 +217,7 @@ export function acpLaunchCommand(
         `a="${dir}"`,
         'mkdir -p "$a"',
         `printf %s ${ACP_LAUNCH_SCRIPT_BASE64} | base64 -d > "$a/launch.sh"`,
+        `printf %s ${CLAUDE_CHAT_SCRIPT_BASE64} | base64 -d > "$a/claude-chat.sh" && chmod 0755 "$a/claude-chat.sh"`,
         `printf %s ${line} | base64 -d > "$a/argv"`,
         // The generation goes first, so nothing writes into the last agent's
         // input while the new one is starting.

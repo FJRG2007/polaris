@@ -20,64 +20,24 @@
  */
 
 import { CHANNELS } from "@/shared/bridge";
-import { createInterface } from "node:readline";
 import { holdGlobalKey } from "@/main/call-hotkeys";
 import { hideFromSharing, sharedSource } from "@/main/screen-share";
 import { spawnPowerShell, type SpawnTracker } from "@/main/window-track";
 import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent, type WebContents } from "electron";
 import {
-    HeldInput,
-    helperLine,
     indicatorHtml,
     parseControlBatch,
     parseControlStart,
-    type ControlInput,
     type ControlStopReason,
     type PixelRect
 } from "@/shared/remote-control";
+import { inputDriver, inputHelperScript, type InputDriver } from "@/main/input-helper";
 
-const HELPER_TYPE = "PolarisInput";
-
-/** C# 5, no single quote: it goes inside a single-quoted PowerShell string. */
-export const INPUT_HELPER_SOURCE = [
-    "using System;using System.Runtime.InteropServices;",
-    `public static class ${HELPER_TYPE}{`,
-    "[StructLayout(LayoutKind.Sequential)]struct MI{public int dx,dy;public uint data,flags,time;public IntPtr extra;}",
-    "[StructLayout(LayoutKind.Sequential)]struct KI{public ushort vk,scan;public uint flags,time;public IntPtr extra;public uint pad1,pad2;}",
-    "[StructLayout(LayoutKind.Explicit)]struct IN{[FieldOffset(0)]public uint type;[FieldOffset(8)]public MI mi;[FieldOffset(8)]public KI ki;}",
-    "[DllImport(\"user32.dll\",SetLastError=true)]static extern uint SendInput(uint n,IN[] inputs,int size);",
-    "[DllImport(\"user32.dll\")]static extern int GetSystemMetrics(int i);",
-    "[DllImport(\"user32.dll\")]static extern bool SetProcessDpiAwarenessContext(IntPtr v);",
-    "static void Send(IN i){var a=new IN[]{i};if(SendInput(1,a,Marshal.SizeOf(typeof(IN)))==0)Console.Out.WriteLine(\"failed\");}",
-    "static void Mouse(int dx,int dy,uint data,uint flags){IN i=new IN();i.type=0;i.mi.dx=dx;i.mi.dy=dy;i.mi.data=data;i.mi.flags=flags;Send(i);}",
-    "public static void Run(){try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}Console.Out.WriteLine(\"ready\");Console.Out.Flush();string line;",
-    "while((line=Console.In.ReadLine())!=null){string[] p=line.Trim().Split((char)32);try{",
-    "if(p[0]==\"m\"&&p.Length==3){int vx=GetSystemMetrics(76),vy=GetSystemMetrics(77),vw=GetSystemMetrics(78),vh=GetSystemMetrics(79);",
-    "long x=long.Parse(p[1]),y=long.Parse(p[2]);if(vw<2||vh<2)continue;",
-    "Mouse((int)((x-vx)*65535/(vw-1)),(int)((y-vy)*65535/(vh-1)),0,0x0001|0x8000|0x4000);}",
-    "else if(p[0]==\"b\"&&p.Length==3){int b=int.Parse(p[1]);bool d=p[2]==\"d\";",
-    "uint f=b==0?(d?0x0002u:0x0004u):b==1?(d?0x0020u:0x0040u):(d?0x0008u:0x0010u);Mouse(0,0,0,f);}",
-    "else if(p[0]==\"w\"&&p.Length==3){int v=int.Parse(p[1]),h=int.Parse(p[2]);if(v!=0)Mouse(0,0,(uint)v,0x0800);if(h!=0)Mouse(0,0,(uint)h,0x1000);}",
-    "else if(p[0]==\"k\"&&p.Length==4){IN i=new IN();i.type=1;i.ki.scan=(ushort)int.Parse(p[1]);",
-    "i.ki.flags=0x0008|(p[2]==\"1\"?0x0001u:0u)|(p[3]==\"u\"?0x0002u:0u);Send(i);}",
-    "}catch(Exception){}Console.Out.Flush();}}}"
-].join("");
-
-export function inputHelperScript(): string {
-    return `Add-Type -TypeDefinition '${INPUT_HELPER_SOURCE}'; [${HELPER_TYPE}]::Run()`;
-}
+export { inputHelperScript, INPUT_HELPER_SOURCE, type InputDriver } from "@/main/input-helper";
 
 /** The key that stops control from anywhere, as an accelerator and as people read it. */
 export const STOP_ACCELERATOR = "CommandOrControl+Alt+End";
 export const STOP_KEYS = "Ctrl+Alt+End";
-
-/** The helper process and what it holds down, for whoever is allowed to type. */
-export interface InputDriver {
-    apply(events: readonly ControlInput[], screen: PixelRect): void;
-    /** Let go of every key and button still held. */
-    release(screen: PixelRect): void;
-    close(screen: PixelRect): void;
-}
 
 /**
  * Start typing for a remote controller, with Ctrl+Alt+End held as the way out.
@@ -91,40 +51,14 @@ export function startInputDriver(ended: (reason: "hotkey" | "helper-failed") => 
     };
     const releaseKey = holdGlobalKey(STOP_ACCELERATOR, () => fail("hotkey"));
     if (!releaseKey) return null;
-    const helper = start(inputHelperScript());
-    const lines = createInterface({ input: helper.stdout });
-    lines.on("line", (line) => {
-        if (line.trim() === "failed") fail("helper-failed");
-    });
-    helper.stdin.on("error", () => undefined);
-    helper.once("exit", () => fail("helper-failed"));
-    helper.once("error", () => fail("helper-failed"));
-    const held = new HeldInput();
-    const write = (event: ControlInput, area: PixelRect) => {
-        if (helper.stdin.writable) helper.stdin.write(`${helperLine(event, area)}\n`);
-    };
-    const release = (area: PixelRect) => {
-        for (const up of held.release()) write(up, area);
-    };
+    const driver = inputDriver(start(inputHelperScript()), () => fail("helper-failed"));
     return {
-        apply(events, area) {
-            if (closed) return;
-            for (const event of events) {
-                held.note(event);
-                write(event, area);
-            }
-        },
-        release,
+        ...driver,
         close(area) {
             if (closed) return;
-            release(area);
             closed = true;
-            lines.close();
             releaseKey();
-            helper.stdin.end();
-            setTimeout(() => {
-                if (helper.exitCode === null) helper.kill();
-            }, 2_000).unref?.();
+            driver.close(area);
         }
     };
 }

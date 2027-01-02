@@ -147,7 +147,10 @@ describe("the pull requests list", () => {
         mocks.resolve.mockResolvedValue({ resolved: 3, total: 5 });
         show();
         await screen.findByText("5 open findings");
-        fireEvent.click(screen.getByRole("button", { name: "Resolve threads" }));
+        fireEvent.keyDown(screen.getByRole("button", { name: "More actions for Change 1" }), {
+            key: "Enter"
+        });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Resolve threads" }));
         await waitFor(() =>
             expect(screen.getByRole("status").textContent).toContain("3 of 5 threads resolved")
         );

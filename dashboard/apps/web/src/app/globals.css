@@ -1441,6 +1441,17 @@ dialog.pdfSlick-dialog .dialogButton {
     animation: polaris-ai-mark 1.6s ease-in-out infinite;
 }
 
+/* Find in a Polar Code conversation: every hit, and the block being shown. */
+::highlight(polar-find) {
+    background-color: hsl(var(--primary) / 0.3);
+}
+
+[data-find-current] > * {
+    outline: 2px solid hsl(var(--primary) / 0.6);
+    outline-offset: 4px;
+    border-radius: 0.5rem;
+}
+
 ::highlight(ai-rewriting) {
     background-color: var(--ai-rewriting-mark);
 }
@@ -1637,5 +1648,20 @@ html[data-phone-app] .backdrop-blur-\[2px\] {
 
     .overflow-x-auto:has(.tap-target):not(.overflow-y-auto):not(.overflow-auto) {
         overflow-y: hidden;
+    }
+}
+
+/* Forced colors drop box shadows, and with them every focus ring and the mark
+   of the selected tab: both are drawn as outlines there. */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid Highlight !important;
+        outline-offset: 1px;
+    }
+
+    [role="tab"][aria-selected="true"],
+    [role="switch"][aria-checked="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
     }
 }

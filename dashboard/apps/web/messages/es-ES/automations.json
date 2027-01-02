@@ -1203,8 +1203,11 @@
             "codePullRequestOpened": "Cuando se abre una pull request",
             "codePullRequestUpdated": "Cuando cambia una pull request",
             "codePullRequestMerged": "Cuando se fusiona una pull request",
+            "codePullRequestConflicts": "Si una pull request tiene conflictos",
             "codeReviewRequested": "Cuando piden una revisión",
             "codeReviewSubmitted": "Cuando se envía una revisión",
+            "codePushed": "Al subir a una rama",
+            "codeWorkflowFailed": "Si falla un workflow",
             "codeChecksFailed": "Cuando fallan checks"
         },
         "schedules": {
@@ -1326,18 +1329,13 @@
         "placeholderCreate": "Si una web cae, avísame",
         "placeholderNodes": "Luego publica el resultado en el canal",
         "hint": "Polar crea un borrador en el panel. Apruebas cada cambio.",
-        "send": "Preguntar",
+        "send": "Enviar",
         "cancel": "Cancelar",
         "shelfPersonal": "mi espacio",
         "shelfOrg": "la organización {name}",
         "draftCreate": "Crea una automatización en {shelf}, como borrador: {words}",
         "draftNodes": "Añade pasos: {words}",
-        "draftNodesAt": "Añade pasos aquí: {words}",
-        "menu": "Preguntar a Polar por la automatización",
-        "improve": "Mejorarla",
-        "fix": "Arreglar lo que falló",
-        "draftImprove": "Mejora la automatización",
-        "draftFix": "Arregla lo que falla"
+        "draftNodesAt": "Añade pasos aquí: {words}"
     },
     "webhook": {
         "methods": "Métodos",

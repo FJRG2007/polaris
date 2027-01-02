@@ -107,9 +107,9 @@ describe("marking it read", () => {
             body.indexOf("withImap")
         );
         expect(body).toContain("await refreshThreadsFor(accountIds)");
-        // ...and the server after the answer has gone, on the same `after` the
+        // ...and the server after the answer has gone, on the same `afterResponse` the
         // folder catch-up already uses.
-        expect(body).toContain("after(pushThenRelease)");
+        expect(body).toContain("afterResponse(pushThenRelease)");
         // And held until that push has finished, so a sync in between keeps the
         // flag rather than the server's old one (see `sync-keeps-held-flags`).
         expect(body.indexOf("holdFlag(")).toBeLessThan(

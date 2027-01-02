@@ -20,15 +20,25 @@ let saved: Record<string, unknown>[] = [];
 let managed: Record<string, unknown>[] = [];
 /** What `can` answers for `system.manage`. */
 let runsTheInstance = false;
+/** Connections that are somebody else's, and the ones shared with this account. */
+let others: Record<string, unknown>[] = [];
+let lent: string[] = [];
 let provider: "postgresql" | "sqlite" = "postgresql";
 let databaseUrl = "postgresql://polaris:secret@postgres:5432/polaris";
 
 vi.mock("@polaris/db", () => ({
     prisma: {
         dataConnection: {
-            findMany: async () => saved,
-            findFirst: async ({ where }: { where: { id: string } }) =>
-                saved.find((row) => row.id === where.id) ?? null
+            findMany: async ({ where }: { where: { id?: unknown } }) =>
+                where.id ? others : saved,
+            findFirst: async ({ where }: { where: { id: string; ownerId?: string } }) =>
+                [...saved, ...others].find(
+                    (row) =>
+                        row.id === where.id && (!row.ownerId || row.ownerId === where.ownerId)
+                ) ?? null,
+            findUnique: async ({ where }: { where: { id: string } }) =>
+                [...saved, ...others].find((row) => row.id === where.id) ?? null,
+            update: async () => undefined
         },
         managedDatabase: {
             findMany: async () => managed,
@@ -36,6 +46,15 @@ vi.mock("@polaris/db", () => ({
                 managed.find((row) => row.id === where.id) ?? null
         }
     }
+}));
+vi.mock("@/lib/access/grants", () => ({
+    grantedSubjects: async () => new Map(lent.map((id) => [id, "view"])),
+    grantedCapability: async (_userId: string, _subject: string, id: string) =>
+        lent.includes(id) ? "view" : ""
+}));
+vi.mock("@/lib/data/egress", async (actual) => ({
+    ...(await actual<typeof import("@/lib/data/egress")>()),
+    resolveEgress: async (host: string) => ({ address: host })
 }));
 vi.mock("@polaris/config", () => ({
     loadEnv: () => ({
@@ -56,7 +75,7 @@ vi.mock("@/lib/database-service", () => ({
     databaseCredentials: async () => ({ username: "app", password: "app-secret", database: "app" })
 }));
 
-const { addressOf, listManagedOptions, listOpenable, saveConnection } = await import(
+const { addressOf, openAddress, listManagedOptions, listOpenable, saveConnection } = await import(
     "@/lib/data/connections"
 );
 
@@ -79,6 +98,8 @@ beforeEach(() => {
     saved = [];
     managed = [];
     runsTheInstance = false;
+    others = [];
+    lent = [];
     provider = "postgresql";
     databaseUrl = "postgresql://polaris:secret@postgres:5432/polaris";
 });
@@ -243,5 +264,49 @@ describe("resolving an offered id", () => {
             password: "secret",
             readOnly: true
         });
+    });
+});
+
+describe("a connection somebody else shared", () => {
+    const BOB = "22222222-2222-4222-8222-222222222222";
+    const THEIRS = "bbbbbbbb-1111-4111-8111-111111111111";
+    const row = {
+        id: THEIRS,
+        ownerId: BOB,
+        name: "Sales",
+        engine: "mysql",
+        host: "db.example.com",
+        port: 3306,
+        database: "sales",
+        username: "root",
+        readOnly: false,
+        tls: false,
+        owner: { name: "Bob" }
+    };
+
+    it("is listed by who shared it, without where it is or who it signs in as", async () => {
+        others = [row];
+        lent = [THEIRS];
+        const [entry] = await listOpenable(ALICE);
+        expect(entry).toMatchObject({ origin: "shared", name: "Sales", where: "Bob", readOnly: true });
+        expect(JSON.stringify(entry)).not.toMatch(/db\.example\.com|root|3306/);
+    });
+
+    it("opens to read, on a session of the reader's own", async () => {
+        others = [row];
+        lent = [THEIRS];
+        await expect(openAddress(ALICE, THEIRS)).resolves.toMatchObject({
+            readOnly: true,
+            borrowed: true,
+            confined: true,
+            session: { userId: ALICE, connectionId: THEIRS }
+        });
+    });
+
+    it("is nobody else's once the share is gone, and never through the owner's resolver", async () => {
+        others = [row];
+        await expect(openAddress(ALICE, THEIRS)).rejects.toThrow("not there any more");
+        lent = [THEIRS];
+        await expect(addressOf(ALICE, THEIRS)).rejects.toThrow("not there any more");
     });
 });

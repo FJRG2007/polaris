@@ -122,6 +122,9 @@ interface WorkbenchProps {
     source?: DataSource;
     /** Whether "New table" is offered at all. */
     canCreateTable?: boolean;
+    /** Whether the server's own activity is offered. Not on a connection somebody
+     *  else shared: that is about the server, not the data. */
+    canWatch?: boolean;
 }
 
 /**
@@ -199,6 +202,7 @@ function Bench({
     readOnly,
     source: given,
     canCreateTable = !readOnly,
+    canWatch = true,
     database,
     databases,
     onDatabases,
@@ -506,7 +510,7 @@ function Bench({
                         onCloseOthers={(id) => change((was) => openTabs.closeOthers(was, id))}
                         onCloseAll={() => change(() => openTabs.NO_TABS)}
                         onNewQuery={() => change((was) => openTabs.openQuery(was))}
-                        onStats={() => change((was) => openTabs.openStats(was))}
+                        onStats={canWatch ? () => change((was) => openTabs.openStats(was)) : undefined}
                     />
 
                     {readOnly && (

@@ -67,6 +67,15 @@ export interface RunContextPayload {
         /** The repositories linked to this one, as read access. A Polaris
          *  field the vendored runtime gained; null keeps the run single-repo. */
         xrepo: LinkedRepoAccess | null;
+        /** A Polaris field: findings are proven before they are posted. */
+        verifyFindings: boolean;
+        /** A Polaris field: which review this run is, and for a re-review the
+         *  commit the last one read. Null on a run that reviews nothing. */
+        reviewScope: ReviewScope | null;
+        /** Polaris fields: findings (`path` and mark) not to raise again, and
+         *  the ones allowed again although a thumbs down is still on them. */
+        dismissedFindings: string[];
+        allowedFindings: string[];
     };
     apiToken: string;
     /** Always false. The upstream shape carries a funded-model program Polaris
@@ -84,7 +93,15 @@ export interface RunContextPayload {
     secretsUnavailable?: boolean;
 }
 
+export interface ReviewScope {
+    full: boolean;
+    since: string | null;
+}
+
 export interface BuildRunContextInput {
+    reviewScope?: ReviewScope | null;
+    dismissals?: { dismissed: string[]; allowed: string[] };
+
     /** Whose repository this is, and therefore whose provider keys the run
      *  spends. Their own come first; the deployment's are the fallback, and only
      *  where an administrator allows it. */
@@ -123,6 +140,8 @@ export interface BuildRunContextInput {
      *  it - whatever did would be saved as a note and doubled on the next run. */
     learnings?: string | null;
     xrepo?: LinkedRepoAccess | null;
+    /** The review setting; absent is on. */
+    verifyFindings?: boolean;
     /** Set when `model` is one only this instance can reach: the run calls the
      *  instance's model API with a key made for it (`run-model-key.ts`), and
      *  starts on the endpoint's slug instead of `model`. */
@@ -150,7 +169,10 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
     const secrets = await runSecretsFor(input.ownerId);
     const instructions = input.instructions.trim();
     const join = (...parts: Array<string | undefined>) =>
-        parts.map((part) => part?.trim() ?? "").filter(Boolean).join("\n\n");
+        parts
+            .map((part) => part?.trim() ?? "")
+            .filter(Boolean)
+            .join("\n\n");
     // The automation's words go to the mode it forces, or to every mode when it
     // forces none; standing guidance goes to every mode; the review settings
     // only to Review, which IncrementalReview reads as well.
@@ -195,7 +217,9 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
             signedCommits: false,
             repoIntelligence: false,
             progressComments: true,
-            statusChecks: true,
+            // The dashboard writes the commit's check itself (`run-check.ts`),
+            // so it ends even when the run does not.
+            statusChecks: false,
             // A merge gate must never turn itself on.
             approvalCheck: false,
             modeInstructions,
@@ -205,7 +229,11 @@ export async function buildRunContext(input: BuildRunContextInput): Promise<RunC
             xrepoBrief: null,
             xrepoLearnings: null,
             xrepoLearningsHeadings: [],
-            xrepo: input.xrepo ?? null
+            xrepo: input.xrepo ?? null,
+            verifyFindings: input.verifyFindings ?? true,
+            reviewScope: input.reviewScope ?? null,
+            dismissedFindings: input.dismissals?.dismissed ?? [],
+            allowedFindings: input.dismissals?.allowed ?? []
         },
         apiToken: input.runToken,
         oss: false,

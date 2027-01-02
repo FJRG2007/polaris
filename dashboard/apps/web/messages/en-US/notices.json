@@ -546,6 +546,14 @@
         }
     },
     "agents": {
+        "machine": {
+            "readyTitle": "{session} has its machine",
+            "readyBody": "The machine started and the agent is coming up.",
+            "pausedTitle": "{session} is paused",
+            "pausedBody": "Its machine is paused. It resumes when you use it.",
+            "stoppedTitle": "{session} was stopped",
+            "stoppedBody": "Its machine has stopped."
+        },
         "waitingTitle": "{session} needs you",
         "waitingBody": "The agent stopped to ask something and is waiting for your answer.",
         "runSucceededTitle": "Agent run on {repo} succeeded",
@@ -560,6 +568,10 @@
         "exitedBody": "The agent exited on its own. Start a new session to carry on.",
         "workKeptTitle": "The work in {session} was not pushed",
         "workKeptBody": "Polaris could not push {branch}, so it kept the session's machine and its work. Open the session to try again or discard it.",
+        "machineEndingTitle": "{session} ends soon",
+        "machineEndingBody": "It reaches the longest it may run in 15 minutes. Its work is saved to its branch first.",
+        "machineEndedTitle": "{session} ended at its time limit",
+        "machineEndedBody": "It ran for the {hours} hours allowed. Open it to see its work or go on in a new session.",
         "ciFailedTitle": "Checks failed on {session}",
         "ciFailedBody": "A check on pull request #{number} failed. Open the session to see it.",
         "prReadyTitle": "{session} has a pull request ready",
@@ -570,7 +582,25 @@
         "permissionAllow": "Allow",
         "permissionDeny": "Deny",
         "reply": "Answer",
-        "permissionAlways": "Always allow this"
+        "permissionAlways": "Always allow this",
+        "finish": {
+            "savedTitle": "{session} is done",
+            "stoppedTitle": "{session} needs you",
+            "saved": "The work is on its branch.",
+            "opened": "Pull request #{number} has what it did.",
+            "limit": "It worked for two weeks without finishing.",
+            "usage": "Your token limit is used up. An administrator sets it.",
+            "impossible": "It can't be done as asked.",
+            "idle": "It wasn't making progress.",
+            "push": "It finished, but the branch couldn't be pushed.",
+            "noChanges": "It finished without changing any file.",
+            "github": "It finished, but GitHub didn't open the pull request.",
+            "protected": "The repository asks for an approval before merging.",
+            "refused": "Your GitHub account isn't allowed to merge it.",
+            "behind": "GitHub refused to bring its branch up to date.",
+            "late": "It wasn't ready to merge in two weeks.",
+            "machine": "Its machine kept ending."
+        }
     },
     "cloudLeft": {
         "title": "{name} may still be running in CloudAMQP",

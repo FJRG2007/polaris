@@ -1118,6 +1118,34 @@
                 },
                 "getAppsConnections": {
                     "summary": "Ver lo que puede usar una app"
+                },
+                "getSessionsByIdPermission": {
+                    "summary": "Leer a qué espera una sesión",
+                    "description": "Una herramienta por permitir, un plan o preguntas; request es null si no espera nada. Requiere agents.read.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdPermission": {
+                    "summary": "Responder a lo que espera una sesión",
+                    "description": "Permitir, denegar o permitir siempre; una pregunta lleva sus respuestas. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "getSessionsByIdPorts": {
+                    "summary": "Listar qué escucha en la máquina de una sesión",
+                    "description": "Los puertos TCP de los servidores web que corren allí. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
+                },
+                "postSessionsByIdCopy": {
+                    "summary": "Clonar la máquina de sesión",
+                    "description": "Inicia hasta cinco sesiones en copias de esta máquina, cada una con su tarea. Responde antes de que empiecen; si una falla, se dice en esta sesión. Requiere agents.manage.",
+                    "params": {
+                        "id": "Id de sesión"
+                    }
                 }
             }
         },
@@ -2167,14 +2195,22 @@
                 "entra": "App Entra ID",
                 "service-account": "Cuenta servicio",
                 "pat": "Token acceso",
-                "oauth": "Entrar"
+                "oauth": "Entrar",
+                "service-principal": "App de servicio",
+                "service-key": "Clave servicio"
             },
             "about": {
                 "amazon-bedrock": "Una clave de acceso IAM o una clave de Bedrock, y la región con tus modelos.",
                 "azure": "Tu recurso de Azure OpenAI o AI Foundry, con su clave o una app de Entra ID.",
                 "google-vertex": "El archivo de clave de una cuenta de servicio con Vertex AI, y dónde usarlo.",
                 "snowflake-cortex": "El identificador de tu cuenta y un token de acceso programático.",
-                "digitalocean": "Entra en DigitalOcean o pega una clave de acceso a modelos."
+                "digitalocean": "Entra en DigitalOcean o pega una clave de acceso a modelos.",
+                "databricks": "La dirección de tu espacio, con un token o una app de servicio.",
+                "watsonx": "Una clave API de IBM Cloud, y el proyecto y la región de tus modelos.",
+                "cloudflare-ai-gateway": "Tu cuenta y pasarela, y un token API con permiso de AI Gateway.",
+                "sap-ai-core": "Una clave de servicio de AI Core, con la orquestación desplegada.",
+                "neon": "La dirección y el token de AI Gateway, en Connect de Neon.",
+                "infomaniak": "El ID de tu producto AI Tools y un token API con acceso a él."
             },
             "docs": "Cómo obtenerlos",
             "fields": {
@@ -2192,7 +2228,16 @@
                 "project": "ID proyecto",
                 "location": "Ubicación",
                 "account": "Identificador",
-                "token": "Token"
+                "token": "Token",
+                "host": "Dirección",
+                "ibmRegion": "Región",
+                "projectId": "ID proyecto",
+                "accountId": "ID de cuenta",
+                "gatewayId": "ID pasarela",
+                "serviceKey": "Clave servicio (JSON)",
+                "resourceGroup": "Grupo recursos",
+                "gatewayHost": "Dirección",
+                "productId": "ID producto"
             },
             "fieldInvalid": {
                 "accessKeyId": "Empieza por AKIA o ASIA.",
@@ -2209,7 +2254,16 @@
                 "project": "Un ID como my-project.",
                 "location": "global, us, eu o región.",
                 "account": "Como myorg-myaccount.",
-                "token": "Revisa el token."
+                "token": "Revisa el token.",
+                "host": "Una dirección de Databricks.",
+                "ibmRegion": "us-south, eu-de, eu-gb, jp-tok, au-syd o ca-tor.",
+                "projectId": "Un ID (GUID).",
+                "accountId": "32 letras y cifras.",
+                "gatewayId": "Letras, cifras, guiones.",
+                "serviceKey": "Pega la clave entera.",
+                "resourceGroup": "Letras, cifras, puntos, guiones.",
+                "gatewayHost": "La dirección de Neon, acaba en neon.tech.",
+                "productId": "Solo cifras."
             },
             "optional": "opcional",
             "deploymentsHint": "Separa con comas. Se leen del recurso si lo permite.",
@@ -2230,7 +2284,8 @@
             "denied": "Se canceló el acceso.",
             "gone": "El acceso caducó. Empieza de nuevo.",
             "invalid": "Faltan datos o no son válidos.",
-            "keepStored": "Vacío para conservar"
+            "keepStored": "Vacío para conservar",
+            "noOrchestration": "Ese grupo no tiene ninguna orquestación en marcha."
         }
     },
     "dns": {
@@ -3879,6 +3934,83 @@
             "router": "No se pudo contactar con la red. Pide un código nuevo e inténtalo otra vez.",
             "invite": "Tu cuenta no tiene ahora una invitación abierta para esta red. Pregunta a quien la gestiona.",
             "rules": "Las reglas de red de tu cuenta no permiten iniciar sesión desde esta red."
+        }
+    },
+    "watch": {
+        "title": "Conectar {device}",
+        "code": "Código {code}",
+        "system": "Sistema",
+        "version": "Versión",
+        "askedFrom": "Pedido desde",
+        "on": "En",
+        "unknown": "Sin datos",
+        "asksTo": "Verá",
+        "working": "Trabajando",
+        "page": {
+            "title": "Añadir reloj",
+            "intro": "Abre Polaris en tu reloj y escribe el código que muestra. No se añade nada hasta que lo confirmes.",
+            "address": "Tu reloj pide esta dirección: {address}"
+        },
+        "seesAgents": "Tus agentes, sus respuestas y el uso de tus planes",
+        "answers": "Responder, permitir, parar y empezar tareas por ti",
+        "talks": "Hablar con Polar",
+        "consent": "Si aceptas, este reloj podrá hacer esto en tu nombre durante un año. No abre nada más de tu cuenta.",
+        "approve": "Añadirlo",
+        "deny": "Rechazarlo",
+        "signedIn": "Añadido.",
+        "signedInHint": "Tu reloj sigue solo. Puedes quitarlo en <link>Sesiones</link>.",
+        "turnedAway": "Rechazado.",
+        "turnedAwayHint": "No se ha entregado nada.",
+        "codeLabel": "El código que muestra tu reloj",
+        "looking": "Buscando",
+        "find": "Buscar",
+        "errors": {
+            "tooMany": "Demasiados códigos probados. Espera unos minutos.",
+            "notACode": "Ese código no es de un reloj.",
+            "nothingWaiting": "No hay nada pendiente con ese código. Pide otro en el reloj.",
+            "cannotAnswer": "No se puede responder a esa solicitud.",
+            "noScopes": "Tu cuenta no puede añadir un reloj.",
+            "newDevice": "Esta sesión es demasiado nueva para añadir un dispositivo. Prueba más tarde."
+        },
+        "list": {
+            "title": "Tus relojes",
+            "none": "Todavía no hay ningún reloj.",
+            "remove": "Quitar",
+            "removeName": "Quitar {name}",
+            "addPaired": "Añadir el reloj enlazado a este móvil",
+            "sent": "Enviado. Abre Polaris en tu reloj."
+        }
+    },
+    "vscode": {
+        "page": {
+            "title": "Entrar en VS Code",
+            "intro": "Escribe el código que muestra tu editor. No se inicia sesión hasta que lo digas."
+        },
+        "title": "Entrar en {device}",
+        "code": "Código {code}",
+        "system": "Sistema",
+        "version": "Versión instalable",
+        "askedFrom": "Pedido desde",
+        "on": "En",
+        "unknown": "Sin datos",
+        "asksTo": "Pide poder",
+        "consent": "Si dices que sí, Polaris para VS Code en este ordenador recibe una clave que actúa por tu cuenta durante un año, limitada a lo que aparece arriba. Aparece en Sesiones como este ordenador, donde puedes cerrarla.",
+        "working": "Procesando",
+        "approve": "Aceptar",
+        "deny": "No",
+        "signedIn": "Sesión iniciada.",
+        "signedInHint": "Vuelve a tu editor; sigue por sí solo. Aparece en <link>Sesiones</link>.",
+        "turnedAway": "Rechazado.",
+        "turnedAwayHint": "No se ha entregado nada. El editor lo indica y se detiene.",
+        "codeLabel": "El código que muestra el editor",
+        "looking": "Buscando",
+        "find": "Buscar",
+        "errors": {
+            "tooMany": "Demasiados códigos probados. Espera unos minutos.",
+            "notACode": "Ese no es un código de tu editor.",
+            "nothingWaiting": "No hay nada esperando con ese código. Vuelve a iniciar sesión desde el editor para obtener uno nuevo.",
+            "cannotAnswer": "No se puede responder a esa solicitud.",
+            "noScopes": "Tu cuenta no tiene acceso a Polar ni a las sesiones de agentes, así que el editor no podría hacer nada."
         }
     }
 }

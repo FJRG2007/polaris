@@ -12,6 +12,8 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runAction } from "@/lib/run-action";
 import { sendAction } from "@/lib/poll-fetch";
 import { Button, cn, Textarea } from "@polaris/ui";
+import { maskTodos } from "@/lib/polar/secret-mask";
+import { useReveal } from "@/components/polar/secret-reveal";
 import { useEffect, useState, useTransition } from "react";
 import { MessageResponse } from "@/components/polar/elements/message";
 import type { AskAnswer, AskQuestion, SessionAsk, SessionTodo } from "@/lib/agents/session-asks";
@@ -22,9 +24,16 @@ const CARD = "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-car
 const TOUCH = "[@media(pointer:coarse)]:h-11";
 
 /** The agent's todo list, folded to its progress line until opened. */
-export function CodeTodos({ todos }: { todos: readonly SessionTodo[] }) {
+export function CodeTodos({
+    todos: raw,
+    canReveal = false
+}: {
+    todos: readonly SessionTodo[];
+    canReveal?: boolean;
+}) {
     const t = useTranslations("polar");
     const [open, setOpen] = useState(true);
+    const { value: todos, toggle } = useReveal(raw, maskTodos(raw), canReveal);
     if (todos.length === 0) return null;
     const done = todos.filter((todo) => todo.status === "completed").length;
     return (
@@ -61,6 +70,7 @@ export function CodeTodos({ todos }: { todos: readonly SessionTodo[] }) {
                     ))}
                 </ol>
             ) : null}
+            {open ? toggle : null}
         </section>
     );
 }
@@ -136,11 +146,13 @@ function useNumberKeys(count: number, onPick: (index: number) => void, enabled: 
 export function CodeAsk({
     requestId,
     questions,
-    onAnswered
+    onAnswered,
+    numberKeys
 }: {
     requestId: string;
     questions: readonly AskQuestion[];
     onAnswered: () => void;
+    numberKeys?: boolean;
 }) {
     const t = useTranslations("polar");
     const { error, busy, send } = useAnswer(requestId, onAnswered);
@@ -152,6 +164,7 @@ export function CodeAsk({
             error={error}
             onAnswer={(answers) => send("allow", { answers })}
             onSkip={() => send("deny", {})}
+            numberKeys={numberKeys}
         />
     );
 }
@@ -166,7 +179,8 @@ export function AskCard({
     busy,
     error,
     onAnswer,
-    onSkip
+    onSkip,
+    numberKeys = true
 }: {
     title: string;
     questions: readonly AskQuestion[];
@@ -174,6 +188,7 @@ export function AskCard({
     error: string | null;
     onAnswer: (answers: Record<string, string>) => void;
     onSkip: () => void;
+    numberKeys?: boolean;
 }) {
     const t = useTranslations("polar");
     const [index, setIndex] = useState(0);
@@ -211,7 +226,7 @@ export function AskCard({
         if (last) submit(next);
         else setIndex(index + 1);
     };
-    useNumberKeys(question.options.length, pick, !busy);
+    useNumberKeys(question.options.length, pick, !busy && numberKeys);
 
     return (
         <section aria-label={title} className={CARD}>
@@ -394,15 +409,24 @@ export function CodePlan({
 export function CodeAskCard({
     requestId,
     ask,
-    onAnswered
+    onAnswered,
+    numberKeys
 }: {
     requestId: string;
     ask: SessionAsk;
     onAnswered: () => void;
+    /** Off for a card that is not the screen's own question, so a number pressed
+     *  answers only one. */
+    numberKeys?: boolean;
 }) {
     return ask.kind === "plan" ? (
         <CodePlan requestId={requestId} plan={ask.plan} onAnswered={onAnswered} />
     ) : (
-        <CodeAsk requestId={requestId} questions={ask.questions} onAnswered={onAnswered} />
+        <CodeAsk
+            requestId={requestId}
+            questions={ask.questions}
+            onAnswered={onAnswered}
+            numberKeys={numberKeys}
+        />
     );
 }

@@ -422,6 +422,12 @@
         }
     },
     "polar": {
+        "takeOver": "Tomar el control",
+        "takenBar": "Tienes esta pestaña",
+        "giveBack": "Devolver",
+        "browserNever": "Nunca en este sitio",
+        "pick": "Señalar",
+        "picking": "Haz clic en algo de la página. Esc cancela.",
         "browserForget": "Olvidar",
         "browserBar": "Polar está controlando esta pestaña",
         "browserAsk": "¿Polar puede usar {site}?",
@@ -460,6 +466,15 @@
         "stop": "Parar",
         "browserSitesTitle": "Sitios que Polar puede usar",
         "browserSitesHint": "Polar pregunta antes de usar otro sitio.",
+        "signInAsk": "¿Dejar que Polar inicie sesión en {site} como {item}?",
+        "signInBody": "Polar nunca ve la contraseña ni el código.",
+        "signInBy": "Lo pide el agente {by}.",
+        "signInUnlock": "Abre tu bóveda para que Polar entre en {site}",
+        "signInPassword": "Contraseña maestra",
+        "signInUnlockAction": "Abrir",
+        "signInGrantsTitle": "Sitios donde Polar puede entrar",
+        "signInGrantsHint": "En los demás pregunta antes.",
+        "signInForget": "Dejar de permitir que Polar entre en {site} ({item})",
         "browserForgetSite": "Dejar de permitir {site} a Polar"
     },
     "settings": {

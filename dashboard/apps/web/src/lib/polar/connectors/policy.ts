@@ -21,6 +21,7 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { scanParamHeaders } from "@/lib/polar/connectors/param-headers";
+import { toolAppOf, toolAppSchema } from "@/lib/polar/connectors/app-shared";
 
 export const CONNECTOR_TRANSPORTS = ["http", "sse"] as const;
 export type ConnectorTransport = (typeof CONNECTOR_TRANSPORTS)[number];
@@ -181,7 +182,10 @@ export const cachedToolSchema = z.object({
     description: z.string().max(2000).default(""),
     inputSchema: z.record(z.string(), z.unknown()).default({ type: "object" }),
     readOnly: z.boolean().default(false),
-    destructive: z.boolean().default(true)
+    destructive: z.boolean().default(true),
+    /** The page it answers with (`app-shared.ts`). Absent on a list stored
+     *  before pages were read, which is read again on the tool's next call. */
+    app: toolAppSchema.optional().catch(undefined)
 });
 export type CachedTool = z.infer<typeof cachedToolSchema>;
 
@@ -220,7 +224,8 @@ const listedToolSchema = z.object({
             destructiveHint: z.boolean().optional()
         })
         .passthrough()
-        .optional()
+        .optional(),
+    _meta: z.unknown().optional()
 });
 
 /**
@@ -259,7 +264,8 @@ export function toCachedTools(
             inputSchema: schema,
             readOnly,
             // The MCP default for a tool that writes is destructive.
-            destructive: !readOnly && parsed.data.annotations?.destructiveHint !== false
+            destructive: !readOnly && parsed.data.annotations?.destructiveHint !== false,
+            app: toolAppOf(parsed.data._meta)
         });
     }
     return tools;

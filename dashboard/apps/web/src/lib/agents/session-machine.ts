@@ -22,6 +22,7 @@ import * as core from "@polaris/core";
 import type * as sdk from "@polaris/sdk";
 import { randomBytes } from "node:crypto";
 import { runStaged } from "./session-exec";
+import { EXEC_ROOT, readRuns, RUNS_SCRIPT, type SessionRun } from "./session-runs";
 import { Readable, Transform } from "node:stream";
 import type { RuntimePorts } from "@polaris/deploy";
 import { pipeThenDispose } from "@/lib/drive-stream";
@@ -38,7 +39,7 @@ const LISTING_MOST_BYTES = 8 * 1024 * 1024;
 export const UPLOAD_MOST_BYTES = 512 * 1024 * 1024;
 
 const PATH_MOST = 4096;
-const ROOT = "/tmp/polaris-exec";
+const ROOT = EXEC_ROOT;
 const EXEC_ID = /^[a-f0-9]{24}$/;
 
 export type MachineProblem =
@@ -254,6 +255,15 @@ const KILL_SCRIPT = `[ -f "$1/pid" ] || exit 91; [ -f "$1/code" ] && exit 0
 p="$(cat "$1/pid")"; kill -TERM "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null
 ( sleep 5; [ -f "$1/code" ] || kill -KILL "-$p" ) > /dev/null 2>&1 &
 exit 0`;
+
+/** The commands run this way that the machine still holds, newest first. */
+export async function listRuns(sessionId: string): Promise<SessionRun[]> {
+    return onMachine(sessionId, async ({ ports, container }) => {
+        const listed = await ports.runIn(container, ["sh", "-c", RUNS_SCRIPT, "sh", ROOT]);
+        if (listed.code !== 0) throw new SessionMachineError("failed");
+        return readRuns(listed.output);
+    });
+}
 
 /** End a command and everything it started. One already over is already done. */
 export async function killExec(sessionId: string, id: string): Promise<void> {

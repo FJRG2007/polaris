@@ -48,17 +48,26 @@ export async function freshLogin(
     login: StoredOAuth,
     persist: (secret: string) => Promise<void>,
     request: LoginRequest = loginRequest,
-    now = Date.now()
+    now = Date.now(),
+    /** The login as stored now, which another process may have renewed. */
+    reread: () => Promise<StoredOAuth | null> = async () => null
 ): Promise<StoredOAuth> {
     if (!oauthNeedsRefresh(login, now)) return login;
     return inFlight.run(rowId, async () => {
+        const stored = () => reread().catch(() => null);
+        // The caller's copy may already be spent: its refresh token with it.
+        const current = (await stored()) ?? login;
+        if (!oauthNeedsRefresh(current, now)) return current;
         try {
-            const renewed = await renew(provider, login, request, now);
-            if (renewed !== login) await persist(writeOAuthSecret(renewed));
+            const renewed = await renew(provider, current, request, now);
+            if (renewed !== current) await persist(writeOAuthSecret(renewed));
             return renewed;
         } catch (caught) {
+            // Refused because another process rotated it first: theirs works.
+            const theirs = await stored();
+            if (theirs && theirs.refresh !== current.refresh) return theirs;
             console.warn(`[provider-login] ${provider} refresh failed:`, caught instanceof Error ? caught.message : "error");
-            return login;
+            return current;
         }
     });
 }

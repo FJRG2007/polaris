@@ -30,6 +30,11 @@ const allowed: Record<string, string> = {
         "Background sync of the remote machine's clipboard; no tap and no button to report to.",
     "apps/web/src/components/image-actions.tsx":
         "Copies an image as PNG; the shared helper writes text only.",
+    "apps/web/src/components/polar/workbench/file-view.tsx":
+        "Copies an image as PNG; the shared helper writes text only.",
+    "apps/vscode/src/chat/chat.ts": "The editor's own clipboard, from the extension's host.",
+    "apps/vscode/src/context/sources.ts":
+        "Reads the terminal's selection through the editor's clipboard and puts back what was there.",
     "apps/web/src/lib/context-menu/editing.ts":
         "Copies an image as PNG from the right-click menu; text goes through the shared helper."
 };

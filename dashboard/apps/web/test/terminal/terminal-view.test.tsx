@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const terms: FakeTerminal[] = [];
 
@@ -26,6 +26,9 @@ class FakeTerminal {
     }
     parent: HTMLElement | null = null;
     loadAddon() {}
+    registerLinkProvider() {
+        return { dispose: () => undefined };
+    }
     open(parent: HTMLElement) {
         this.parent = parent;
     }
@@ -42,6 +45,10 @@ class FakeTerminal {
     }
     type(data: string) {
         this.typed?.(data);
+    }
+    pasted: string[] = [];
+    paste(text: string) {
+        this.pasted.push(text);
     }
     focus() {}
     getSelection() {
@@ -106,6 +113,29 @@ describe("terminal view", () => {
         unmount();
         expect(stop).toHaveBeenCalledTimes(1);
         expect(term.disposed).toBe(true);
+    });
+
+    it("shows a dropped image until the line it went in is sent", async () => {
+        const letGo = vi.fn();
+        Object.assign(URL, { createObjectURL: () => "blob:shot", revokeObjectURL: letGo });
+        const transport: Transport = vi.fn((sink) => {
+            sink.input(() => undefined);
+            return () => undefined;
+        });
+        const links = { local: () => undefined, upload: async () => "/tmp/shot.png " };
+        const { container } = render(<TerminalView transport={transport} transportKey="a" label="Shell" links={links} />);
+        await waitFor(() => expect(transport).toHaveBeenCalledTimes(1));
+        const files = [new File(["x"], "shot.png", { type: "image/png" }), new File(["x"], "notes.txt", { type: "text/plain" })];
+        fireEvent.drop(container.querySelector("[data-terminal-mount]")!, { dataTransfer: { files, types: ["Files"] } });
+        const shown = await screen.findByRole("img", { name: "shot.png" });
+        expect(shown.getAttribute("src")).toBe("blob:shot");
+        expect(screen.getAllByRole("img")).toHaveLength(1);
+        expect(terms[0]!.pasted).toEqual(["/tmp/shot.png "]);
+        act(() => terms[0]!.type("what is this"));
+        expect(screen.queryByRole("img", { name: "shot.png" })).not.toBeNull();
+        act(() => terms[0]!.type("\r"));
+        expect(screen.queryByRole("img", { name: "shot.png" })).toBeNull();
+        expect(letGo).toHaveBeenCalledWith("blob:shot");
     });
 
     it("drops typing and hides the key row when read-only", async () => {

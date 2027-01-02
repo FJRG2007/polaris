@@ -9,6 +9,7 @@
  * there is anything here to read, and the page says so in those terms.
  */
 
+import { EXTRA_MARK, extraPath, siblingDir, splitExtraPath } from "./extra-repos";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import * as changes from "./session-changes";
@@ -38,7 +39,9 @@ export function changesUnavailable(
     return null;
 }
 
-export async function machineOf(sessionId: string): Promise<{ workdir: string; hasMachine: boolean }> {
+export async function machineOf(
+    sessionId: string
+): Promise<{ workdir: string; hasMachine: boolean }> {
     const row = await prisma.agentSession.findUnique({
         where: { id: sessionId },
         select: { place: true, hostId: true, containerId: true, workdir: true }
@@ -57,11 +60,16 @@ export type ChangesAnswer =
 /** One page of the files a session changed. */
 export async function listSessionChanges(
     session: SessionView,
-    offset: number
+    offset: number,
+    compare?: string
 ): Promise<ChangesAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
-        const answer = await readComputerWorkspace(computer, { kind: "changes", baseRef: session.baseRef, offset });
+        const answer = await readComputerWorkspace(computer, {
+            kind: "changes",
+            baseRef: session.baseRef,
+            offset
+        });
         return computerChanges(answer);
     }
     const machine = await machineOf(session.id);
@@ -71,16 +79,53 @@ export async function listSessionChanges(
         const script = changes.listChangesScript({
             workdir: machine.workdir,
             baseRef: session.baseRef,
-            offset
+            offset,
+            compare
         });
         const result = await runInSession(session.id, script, { evenIfFinished: true });
         const listing = changes.parseChangesList(result.output);
-        if (listing) return { kind: "listing", listing };
+        if (listing) {
+            if (listing.kind !== "ok" || offset > 0 || !session.extraRepos?.length)
+                return { kind: "listing", listing };
+            return {
+                kind: "listing",
+                listing: await withExtraChanges(session, machine.workdir, listing, compare)
+            };
+        }
         console.error(`polaris: listing the changes of session ${session.id} said nothing usable`);
     } catch (error) {
         console.error(`polaris: could not read the changes of session ${session.id}:`, error);
     }
     return { kind: "unreachable" };
+}
+
+/** The first page of each other repository's changes, after the checkout's. */
+async function withExtraChanges(
+    session: SessionView,
+    workdir: string,
+    own: Extract<changes.ChangesListing, { kind: "ok" }>,
+    compare?: string
+): Promise<changes.ChangesListing> {
+    const files = [...own.files];
+    let total = own.total;
+    // Only "what is not committed" means the same in another repository.
+    const each = compare === changes.UNCOMMITTED ? compare : undefined;
+    for (const { dir } of session.extraRepos ?? []) {
+        const script = changes.listChangesScript({
+            workdir: siblingDir(workdir, dir),
+            baseRef: "",
+            offset: 0,
+            compare: each
+        });
+        const result = await runInSession(session.id, script, { evenIfFinished: true });
+        const listing = changes.parseChangesList(result.output);
+        if (listing?.kind !== "ok") continue;
+        total += listing.total;
+        files.push(
+            ...listing.files.map((file) => ({ ...file, path: extraPath(dir, file.path) }))
+        );
+    }
+    return { ...own, files, total };
 }
 
 export type DiffAnswer =
@@ -89,22 +134,39 @@ export type DiffAnswer =
     | { kind: "unreachable" };
 
 /** One file's diff against the session's base. */
-export async function sessionFileDiff(session: SessionView, path: string): Promise<DiffAnswer> {
+export async function sessionFileDiff(
+    session: SessionView,
+    path: string,
+    options: {
+        anyway?: boolean;
+        compare?: string;
+        ignoreSpace?: boolean;
+        full?: boolean;
+    } = {}
+): Promise<DiffAnswer> {
     const computer = computerCheckout(session);
     if (computer) {
-        const answer = await readComputerWorkspace(computer, { kind: "diff", baseRef: session.baseRef, path });
+        const answer = await readComputerWorkspace(computer, {
+            kind: "diff",
+            baseRef: session.baseRef,
+            path
+        });
         return computerDiff(answer);
     }
     const machine = await machineOf(session.id);
     const unavailable = changesUnavailable(session, machine.hasMachine);
     if (unavailable) return { kind: "unavailable", reason: unavailable };
+    const beside = splitExtraPath(path, session.extraRepos ?? []);
+    const compare = !beside || options.compare === changes.UNCOMMITTED ? options.compare : undefined;
     try {
         const diff = await changes.readFileDiff(async (offset) => {
             const script = changes.fileDiffScript({
-                workdir: machine.workdir,
-                baseRef: session.baseRef,
-                path,
-                offset
+                workdir: beside ? siblingDir(machine.workdir, beside.dir) : machine.workdir,
+                baseRef: beside ? "" : session.baseRef,
+                path: beside?.path ?? path,
+                offset,
+                ...options,
+                compare
             });
             return (await runInSession(session.id, script, { evenIfFinished: true })).output;
         });
@@ -115,10 +177,32 @@ export async function sessionFileDiff(session: SessionView, path: string): Promi
     }
 }
 
+/** The branches the session's checkout can be compared with; null when they
+ *  cannot be read. A person's own computer has no such reading. */
+export async function sessionCompareRefs(session: SessionView): Promise<string[] | null> {
+    if (session.place === "computer") return null;
+    const machine = await machineOf(session.id);
+    if (changesUnavailable(session, machine.hasMachine)) return null;
+    try {
+        const script = changes.compareRefsScript({
+            workdir: machine.workdir,
+            baseRef: session.baseRef
+        });
+        const result = await runInSession(session.id, script, { evenIfFinished: true });
+        return changes.parseCompareRefs(result.output);
+    } catch (error) {
+        console.error(`polaris: could not list the branches of session ${session.id}:`, error);
+        return null;
+    }
+}
+
 /** A live session on a computer that has a checkout to read: a clone of its
  *  repository or a folder chosen there. Null for any other session. */
 export function computerCheckout(
-    session: Pick<SessionView, "id" | "place" | "runnerId" | "state" | "repoFullName" | "localFolder">
+    session: Pick<
+        SessionView,
+        "id" | "place" | "runnerId" | "state" | "repoFullName" | "localFolder"
+    >
 ): { id: string; runnerId: string } | null {
     if (session.place !== "computer" || !session.runnerId) return null;
     if (core.isSessionOver(session.state)) return null;
@@ -132,7 +216,13 @@ export function computerChanges(answer: core.WorkspaceAnswer | null): ChangesAns
         case "changes":
             return {
                 kind: "listing",
-                listing: { kind: "ok", base: answer.base, total: answer.total, files: answer.files, next: answer.next }
+                listing: {
+                    kind: "ok",
+                    base: answer.base,
+                    total: answer.total,
+                    files: answer.files,
+                    next: answer.next
+                }
             };
         case "nocheckout":
         case "nobase":
@@ -183,12 +273,20 @@ export async function revertSessionChange(
     const machine = await machineOf(session.id);
     const unavailable = changesUnavailable(session, machine.hasMachine);
     if (unavailable) return { kind: "unavailable", reason: unavailable };
+    // Another repository of the session is its agent's to change.
+    if (input.path.startsWith(EXTRA_MARK)) return { kind: "unreachable" };
     const run = async (script: string) =>
         (await runInSession(session.id, script, { evenIfFinished: true })).output;
     try {
         if (!input.hunk) {
             const said = changes.parseRevert(
-                await run(changes.revertFileScript({ workdir: machine.workdir, baseRef: session.baseRef, path: input.path }))
+                await run(
+                    changes.revertFileScript({
+                        workdir: machine.workdir,
+                        baseRef: session.baseRef,
+                        path: input.path
+                    })
+                )
             );
             return said ? { kind: "done", result: said } : { kind: "unreachable" };
         }
@@ -202,16 +300,28 @@ export async function revertSessionChange(
                 })
             )
         );
-        if (diff.kind === "gone" || diff.kind === "nocheckout" || diff.kind === "nobase" || diff.kind === "failed")
+        if (
+            diff.kind === "gone" ||
+            diff.kind === "nocheckout" ||
+            diff.kind === "nobase" ||
+            diff.kind === "failed"
+        )
             return { kind: "done", result: diff.kind };
         if (diff.kind !== "diff") return { kind: "done", result: "stale" };
         const { header, hunks } = changes.splitHunks(diff.text);
         const hunk = hunks[input.hunk.index];
         if (!hunk || hunk.id !== input.hunk.id) return { kind: "done", result: "stale" };
         const patch = header + hunk.text;
-        if (Buffer.byteLength(patch, "utf8") > changes.MAX_HUNK_PATCH_BYTES) return { kind: "done", result: "large" };
+        if (Buffer.byteLength(patch, "utf8") > changes.MAX_HUNK_PATCH_BYTES)
+            return { kind: "done", result: "large" };
         const said = changes.parseRevert(
-            await run(changes.revertHunkScript({ workdir: machine.workdir, baseRef: session.baseRef, patch }))
+            await run(
+                changes.revertHunkScript({
+                    workdir: machine.workdir,
+                    baseRef: session.baseRef,
+                    patch
+                })
+            )
         );
         return said ? { kind: "done", result: said } : { kind: "unreachable" };
     } catch (error) {
@@ -291,17 +401,21 @@ export interface ShipDeps {
     create: (
         owner: string,
         repo: string,
-        input: { head: string; base: string; title: string; body: string },
+        input: { head: string; base: string; title: string; body: string; draft?: boolean },
         token: string
     ) => Promise<github.CreatePullResult>;
     record: (sessionId: string, pull: github.BranchPullRequest) => Promise<void>;
 }
 
-const defaultDeps: ShipDeps = {
+/** How a session ships by default: the push from its machine, GitHub through the App. */
+export const shipDeps: ShipDeps = {
     token: (owner) => github.githubAppInstallationToken(owner).catch(() => null),
     push: async (session) => {
         // A checkout that is gone pushed what it had when it ended.
-        if (changesUnavailable(session, (await machineOf(session.id)).hasMachine))
+        if (
+            session.place !== "computer" &&
+            changesUnavailable(session, (await machineOf(session.id)).hasMachine)
+        )
             return { kind: "none" };
         return saveSessionWork(session.id, {
             message: "Work from the agent session",
@@ -320,7 +434,13 @@ const defaultDeps: ShipDeps = {
         });
         // A baseline the poll reads first, so its facts arrive even where no
         // webhook does.
-        if (session.repo) await prFacts.seedPullFacts(sessionId, session.repo.repoFullName, pull.number, pull.url);
+        if (session.repo)
+            await prFacts.seedPullFacts(
+                sessionId,
+                session.repo.repoFullName,
+                pull.number,
+                pull.url
+            );
     }
 };
 
@@ -356,8 +476,8 @@ export type ShipSession = Pick<
 export async function openSessionPullRequest(
     session: ShipSession,
     push: string | null,
-    draft: { title: string; body: string },
-    deps: ShipDeps = defaultDeps
+    draft: { title: string; body: string; base?: string; draft?: boolean },
+    deps: ShipDeps = shipDeps
 ): Promise<ShipResult> {
     const blocked = shipBlocked(session, push);
     if (blocked) return { kind: "refused", reason: blocked };
@@ -374,9 +494,13 @@ export async function openSessionPullRequest(
         return { kind: "refused", reason: "push", pushReason: pushed.reason };
     }
 
+    // The branch that went up, which is another one than the session was given
+    // when somebody switched it since.
+    const head = ("branch" in pushed && pushed.branch) || session.branch;
+
     // A merged one only stands for the branch while nothing came after it: work
     // the agent did since is a new proposal.
-    const found = await deps.pullsForBranch(owner, repo, session.branch, token);
+    const found = await deps.pullsForBranch(owner, repo, head, token);
     const existing = found?.find((pull) => pull.state === "open") ?? null;
     if (existing) {
         await deps.record(session.id, existing);
@@ -384,13 +508,19 @@ export async function openSessionPullRequest(
     }
     const merged = found ? reusablePull(found) : null;
 
-    const base = session.baseRef || (await deps.defaultBranch(owner, repo, token));
+    const base = draft.base || session.baseRef || (await deps.defaultBranch(owner, repo, token));
     if (!base) return { kind: "refused", reason: "github" };
-    if (base === session.branch) return { kind: "refused", reason: "noChanges" };
+    if (base === head) return { kind: "refused", reason: "noChanges" };
     const created = await deps.create(
         owner,
         repo,
-        { head: session.branch, base, title: draft.title, body: draft.body },
+        {
+            head,
+            base,
+            title: draft.title,
+            body: draft.body,
+            ...(draft.draft ? { draft: true } : {})
+        },
         token
     );
     if (created.ok) {
@@ -398,7 +528,7 @@ export async function openSessionPullRequest(
         return { kind: "opened", pull: created.pull };
     }
     if (created.reason === "exists") {
-        const again = await deps.pullsForBranch(owner, repo, session.branch, token);
+        const again = await deps.pullsForBranch(owner, repo, head, token);
         const pull = again ? reusablePull(again) : null;
         if (pull) {
             await deps.record(session.id, pull);
@@ -567,7 +697,8 @@ export async function claimSessionPullRequest(
     const pull = await deps.read(owner, repo, ref.number, token);
     if (!pull) return { kind: "refused", reason: "missing" };
     if (pull.state !== "open") return { kind: "refused", reason: "notOpen" };
-    if (session.pullRequest?.number === pull.number) return { kind: "claimed", pull, takenFrom: [] };
+    if (session.pullRequest?.number === pull.number)
+        return { kind: "claimed", pull, takenFrom: [] };
     const holders = await deps.holders(session.id, pull.number);
     if (holders.length > 0 && !options.takeover) return { kind: "refused", reason: "taken" };
     await deps.record(session, pull, holders);
@@ -638,6 +769,19 @@ export function claimDeps(userId: string): ClaimDeps {
     };
 }
 
+/** Takes the pull request off the session. It stays open on GitHub; the session
+ *  stops following it and its next delivery does not link it back. */
+export async function unlinkSessionPullRequest(sessionId: string, number: number): Promise<void> {
+    await prisma.$transaction([
+        prisma.agentSession.updateMany({
+            where: { id: sessionId, prNumber: number },
+            data: { prNumber: null, prUrl: null, prUnlinked: number }
+        }),
+        prisma.sessionPullFacts.deleteMany({ where: { sessionId, number } })
+    ]);
+    timelines.forgetTimeline(sessionId);
+}
+
 export type TimelineAnswer =
     | { kind: "timeline"; timeline: timelines.PullTimeline }
     | { kind: "none" }
@@ -673,7 +817,11 @@ export async function sessionPullTimeline(
 
 export type ReplyResult =
     | { ok: true }
-    | { ok: false; reason: "noPull" | "noAuth" | "unknownThread" | "notAllowed" | "limited" | "failed"; message?: string };
+    | {
+          ok: false;
+          reason: "noPull" | "noAuth" | "unknownThread" | "notAllowed" | "limited" | "failed";
+          message?: string;
+      };
 
 /**
  * Posts on the session's pull request: a reply in one of its review threads,
@@ -681,6 +829,28 @@ export type ReplyResult =
  * pull request's own timeline has it, so an id from anywhere else is refused
  * here rather than posted wherever the token reaches.
  */
+export async function resolveOnSessionPull(
+    session: Pick<SessionView, "id" | "repoFullName" | "pullRequest">,
+    userId: string,
+    input: { threadId: string; resolved: boolean }
+): Promise<ReplyResult> {
+    if (!session.pullRequest || !session.repoFullName) return { ok: false, reason: "noPull" };
+    const [owner] = session.repoFullName.split("/") as [string, string];
+    const token = await pullRequestToken(userId, owner);
+    if (!token) return { ok: false, reason: "noAuth" };
+    // Only a thread this session's own timeline has, as with a reply.
+    const answer = await sessionPullTimeline(session, userId);
+    const known =
+        answer.kind === "timeline" &&
+        answer.timeline.entries.some(
+            (entry) => entry.kind === "thread" && entry.id === input.threadId
+        );
+    if (!known) return { ok: false, reason: "unknownThread" };
+    const result = await timelines.setThreadResolved(input.threadId, input.resolved, token);
+    timelines.forgetTimeline(session.id);
+    return result;
+}
+
 export async function replyOnSessionPull(
     session: Pick<SessionView, "id" | "repoFullName" | "pullRequest">,
     userId: string,
@@ -694,13 +864,21 @@ export async function replyOnSessionPull(
         const answer = await sessionPullTimeline(session, userId);
         const known =
             answer.kind === "timeline" &&
-            answer.timeline.entries.some((entry) => entry.kind === "thread" && entry.id === input.threadId);
+            answer.timeline.entries.some(
+                (entry) => entry.kind === "thread" && entry.id === input.threadId
+            );
         if (!known) return { ok: false, reason: "unknownThread" };
         const result = await timelines.replyToReviewThread(input.threadId, input.body, token);
         timelines.forgetTimeline(session.id);
         return result;
     }
-    const posted = await github.commentOnIssue(owner, repo, session.pullRequest.number, input.body, token);
+    const posted = await github.commentOnIssue(
+        owner,
+        repo,
+        session.pullRequest.number,
+        input.body,
+        token
+    );
     timelines.forgetTimeline(session.id);
     return posted ? { ok: true } : { ok: false, reason: "failed" };
 }

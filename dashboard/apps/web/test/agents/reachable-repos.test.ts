@@ -10,6 +10,7 @@ const OWNER = "0190a000-0000-7000-8000-000000000001";
 
 const db = {
     rows: [] as { id: string; repoFullName: string; enabled: boolean }[],
+    last: null as { repo: { id: string; repoFullName: string } } | null,
     upserted: [] as { repoFullName: string; isPrivate: boolean; config: { enabled: boolean } }[]
 };
 const gh = {
@@ -27,7 +28,8 @@ vi.mock("@polaris/db", () => ({
                 db.rows.find(
                     (row) => row.repoFullName.toLowerCase() === where.repoFullName.equals.toLowerCase()
                 ) ?? null
-        }
+        },
+        agentSession: { findFirst: async () => db.last }
     }
 }));
 vi.mock("@/lib/github-access", () => ({
@@ -48,7 +50,7 @@ vi.mock("@/lib/agents/agent-repo-service", () => ({
     }
 }));
 
-const { mergeRepoPage, reachableRepoPage, connectSessionRepo, cachedReposForUser } =
+const { mergeRepoPage, reachableRepoPage, startRepoPage, connectSessionRepo, cachedReposForUser } =
     await import("@/lib/agents/reachable-repos");
 const { repoOptionsInput } = await import("@/lib/agents/repo-options");
 const { githubRepoOf } = await import("@/lib/agents/repo-ref");
@@ -57,6 +59,7 @@ const repo = (fullName: string, isPrivate = false) => ({ fullName, defaultBranch
 
 beforeEach(() => {
     db.rows = [];
+    db.last = null;
     db.upserted = [];
     gh.repos = [];
     gh.reads = 0;
@@ -121,6 +124,25 @@ describe("reachableRepoPage", () => {
         const page = await reachableRepoPage(OWNER, repoOptionsInput.parse({ ids: [OWNER] }));
         expect(page).toEqual({ items: [{ id: OWNER, name: "acme/web" }], next: null });
         expect(gh.reads).toBe(0);
+    });
+
+    it("names a GitHub reference read back by id, and refuses one that is not a repository", async () => {
+        const ids = ["github:acme/new"];
+        const page = await reachableRepoPage(OWNER, repoOptionsInput.parse({ ids }));
+        expect(page).toEqual({ items: [{ id: "github:acme/new", name: "acme/new" }], next: null });
+        expect(repoOptionsInput.safeParse({ ids: ["github:nowhere"] }).success).toBe(false);
+        expect(repoOptionsInput.safeParse({ ids: ["acme/web"] }).success).toBe(false);
+    });
+
+    it("opens a start dialog on the repository last worked in, listed once", async () => {
+        gh.repos = [repo("acme/api"), repo("acme/web")];
+        db.rows = [{ id: "row-web", repoFullName: "acme/web", enabled: false }];
+        expect((await startRepoPage("fresh-owner")).items[0]!.name).toBe("acme/api");
+        db.last = { repo: { id: "row-web", repoFullName: "acme/web" } };
+        expect((await startRepoPage("fresh-owner")).items).toEqual([
+            { id: "row-web", name: "acme/web" },
+            { id: "github:acme/api", name: "acme/api" }
+        ]);
     });
 
     it("still lists the set-up repositories while GitHub does not answer", async () => {

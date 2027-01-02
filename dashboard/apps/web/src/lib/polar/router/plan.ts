@@ -20,12 +20,20 @@ import { wrapLanguageModel, type LanguageModel } from "ai";
 import type { PolarModelOption } from "@/lib/polar/models";
 import type { ChatCredential } from "@/lib/agents/model-keys";
 import type { FailureKind } from "@/lib/polar/provider-failure";
-import { routeMiddleware, type HandoffFrom, type RouteStep, type StepTiming } from "@/lib/polar/router/chain";
+import {
+    routeMiddleware,
+    type HandoffFrom,
+    type RouteStep,
+    type StepTiming
+} from "@/lib/polar/router/chain";
 import { noteStepStats } from "@/lib/polar/router/stats";
 import { noteRouteOutcome } from "@/lib/polar/router/outcomes";
 import { handoffNote, noteSticky } from "@/lib/polar/router/sticky";
 import { isFreeModel, polarOutputTokens, type LanguageModelV4 } from "@/lib/polar/credit";
 import { controlTagsMiddleware } from "@/lib/polar/control-tags";
+import { mayReadImages } from "@/lib/polar/router/capabilities";
+import { toolImagesMiddleware } from "@/lib/polar/router/tool-images";
+import { guardModel, isGuarded, markGuarded } from "@/lib/polar/rules/guard";
 import { toolRescueMiddleware } from "@/lib/polar/quality/rescue-middleware";
 
 /** Most steps one call may walk. */
@@ -71,6 +79,7 @@ export function breadthFirst<T extends Pick<RouteStep, "provider" | "keyId">>(
 export interface PlannedStep extends RouteStep {
     option: PolarModelOption;
     credential: ChatCredential;
+    groupId?: string;
 }
 
 /** A model to plan: the option, the keys it may spend, the effort it runs at. */
@@ -78,6 +87,8 @@ export interface PlanEntry {
     option: PolarModelOption;
     credentials: readonly ChatCredential[];
     reasoning?: RouteReasoning;
+    /** The model group this entry is a member of; its usage counts there. */
+    groupId?: string;
     /** Builds the AI SDK model for one key. */
     build: (credential: ChatCredential) => LanguageModel;
 }
@@ -90,13 +101,25 @@ export function plannedStep(entry: PlanEntry, credential: ChatCredential): Plann
     return {
         option: entry.option,
         credential,
-        model: () =>
-            (built ??= wrapLanguageModel({
-                model: entry.build(credential) as LanguageModelV4,
+        groupId: entry.groupId,
+        model: () => {
+            if (built) return built as LanguageModelV4;
+            const raw = entry.build(credential) as LanguageModelV4;
+            const wrapped = wrapLanguageModel({
+                model: raw,
                 // Outermost first: calls written as text are read back once the
                 // control markup is out (`quality/rescue-middleware.ts`).
-                middleware: [toolRescueMiddleware, controlTagsMiddleware]
-            })) as LanguageModelV4,
+                middleware: [
+                    toolRescueMiddleware,
+                    controlTagsMiddleware,
+                    toolImagesMiddleware(mayReadImages(entry.option))
+                ]
+            });
+            // A step over an already routed model is checked inside it.
+            if (isGuarded(raw)) markGuarded(wrapped);
+            built = wrapped;
+            return wrapped as LanguageModelV4;
+        },
         modelId: entry.option.model,
         provider: entry.option.provider,
         free: isFreeModel(entry.option),
@@ -165,6 +188,9 @@ export interface RouteContext {
     /** The model that answered the conversation's last turn; a different step
      *  answering is told it is taking over. */
     handoff?: HandoffFrom | null;
+    /** The caller can put a rule's question to the person and send again
+     *  (`rules/guard.ts`). Without it, a rule that asks refuses. */
+    canAsk?: boolean;
 }
 
 /** One step a call asked, with what it did. */
@@ -207,12 +233,29 @@ export function routedModel(
     let refusal: FailureKind | null = null;
     const trail: Array<{ step: PlannedStep; kind: FailureKind }> = [];
     let passed: Array<{ step: PlannedStep; kind: FailureKind }> = [];
-    const head = steps[0]!;
+    // Every step is held to the rules for the provider and model it asks
+    // (`rules/guard.ts`); who it is for is read at call time.
+    const checked = steps.map((step) => ({
+        ...step,
+        model: () => {
+            const built = step.model();
+            if (isGuarded(built)) return built;
+            return guardModel(built, () => ({
+                userId: context.userId ?? null,
+                surface: context.surface ?? "chat",
+                canAsk: context.canAsk ?? false,
+                provider: step.provider,
+                model: step.modelId,
+                costInput: step.option.costInput
+            }));
+        }
+    }));
+    const head = checked[0]!;
     // Wrapped even for one step: the router is also what cools a refused key
     // down, holds a key to its own allowance and notes the one that answered.
     const model = wrapLanguageModel({
         model: head.model(),
-        middleware: routeMiddleware(steps, {
+        middleware: routeMiddleware(checked, {
             firstYields,
             handoff: () => context.handoff ?? null,
             handoffNote,
@@ -244,7 +287,10 @@ export function routedModel(
                 refusal = first;
                 if (context.userId && context.conversation) {
                     const step = steps[index]!;
-                    noteSticky(context.userId, context.conversation, { provider: step.provider, model: step.modelId });
+                    noteSticky(context.userId, context.conversation, {
+                        provider: step.provider,
+                        model: step.modelId
+                    });
                 }
                 // What was refused before this answer did not stop the turn:
                 // a later failure lists only what refused after it, and the
@@ -258,6 +304,7 @@ export function routedModel(
             }
         })
     }) as LanguageModel;
+    markGuarded(model as object);
     return {
         model,
         steps,

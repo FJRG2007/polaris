@@ -12,7 +12,7 @@
  * the way `describe()` fences it for a run.
  */
 
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import * as core from "@polaris/core";
 import * as runtime from "./session-runtime";
 import * as sessions from "./session-service";
@@ -114,7 +114,7 @@ export async function startIssueSession(input: IssueSessionInput): Promise<strin
     }
     const prompt = issueSessionPrompt(input.instructions, input.described);
     await sessions.addSessionMessage(session.id, "user", prompt, repo.ownerId);
-    after(() => runtime.deliverFirstPrompt(session.id, prompt));
+    afterResponse(() => runtime.deliverFirstPrompt(session.id, prompt));
 
     const base = (await appBaseUrl()).replace(/\/+$/, "");
     await say(

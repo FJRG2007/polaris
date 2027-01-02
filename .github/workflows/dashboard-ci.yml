@@ -401,7 +401,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.run_checks == 'true' && needs.plan.outputs.checks_run == '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         # History without contents, so the audit below can find where this
@@ -483,11 +483,21 @@ jobs:
         with:
           path: dashboard/apps/web/*.tsbuildinfo
           key: tsbuildinfo-web-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-${{ github.sha }}
+          # One from before a dependency changed still saves most of the work.
           restore-keys: |
             tsbuildinfo-web-${{ runner.os }}-${{ hashFiles('dashboard/package-lock.json') }}-
+            tsbuildinfo-web-${{ runner.os }}-
+      - name: Add swap
+        working-directory: .
+        run: |
+          sudo fallocate -l 12G /polaris-swap
+          sudo chmod 600 /polaris-swap
+          sudo mkswap /polaris-swap
+          sudo swapon /polaris-swap
       # The web app's tsc has outgrown 8 GB: it ran out of heap on main and on
-      # pull requests (2026-12-02), holding back a publish. 12 GB of the
-      # runner's 16 GB leaves the rest for the other processes in this step.
+      # pull requests (2026-12-02), holding back a publish. From nothing, with no
+      # build info to start from, it now outgrows 12 GB too, which is all the
+      # runner's 16 GB can lend it: the rest is swap, added by the step below.
       # It also covers the app bundles under apps/game-servers, apps/places and
       # apps/hospitality
       # (apps/web/tsconfig.typecheck.json), which nothing else type-checks.
@@ -495,7 +505,7 @@ jobs:
       - name: Typecheck
         id: typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=12288
+          NODE_OPTIONS: --max-old-space-size=18432
         run: |
           workspaces=$(npm query .workspace | node ../.github/scripts/ci-workspaces.mjs typecheck except $STANDALONE_APPS)
           [ -n "$workspaces" ] || { echo "::error::No workspace with a typecheck was found."; exit 1; }
@@ -814,7 +824,7 @@ jobs:
       # 8.3 GB without, and faster without (8.2 min against 9.7). Nothing restores
       # .next/cache any more, for the same reason.
       #
-      # The 10 GB heap reaches the main process and the compile worker. The static
+      # The 12 GB heap reaches the main process and the compile worker. The static
       # generation workers after the compile get Node's default heap and used about
       # 1.3 GB each; POLARIS_BUILD_CPUS keeps them to two.
       #
@@ -834,7 +844,7 @@ jobs:
           trap 'kill "$sampler" 2>/dev/null || true' EXIT
           npm run build -w @polaris/web
         env:
-          NODE_OPTIONS: --max-old-space-size=10240
+          NODE_OPTIONS: --max-old-space-size=12288
           POLARIS_BUILD_COMPILE_CACHE: "off"
           POLARIS_BUILD_CPUS: "2"
           POLARIS_BUILD_SKIP_LINT: "1"

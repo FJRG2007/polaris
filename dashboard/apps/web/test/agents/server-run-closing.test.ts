@@ -15,6 +15,7 @@ interface Row {
     createdAt: Date;
     startedAt: Date | null;
     error?: string | null;
+    failureKind?: string | null;
     tokenHash?: string | null;
 }
 
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     rows: [] as unknown[],
     log: "",
     container: "stopped",
+    fallback: vi.fn(async (_runId: string) => ({})),
     notice: vi.fn(async (_runId: string, _state: string) => undefined),
     composeUp: vi.fn(async () => undefined),
     composeDown: vi.fn(async (_project: string) => undefined),
@@ -49,10 +51,9 @@ vi.mock("@polaris/db", () => {
     return {
         prisma: {
             agentRun: {
-                findUnique: async () => null,
+                findUnique: async ({ where }: { where: { id: string } }) =>
+                    (mocks.rows as Row[]).find((row) => row.id === where.id) ?? null,
                 findMany: async ({ where }: { where: Where }) => found(where),
-                // What the rules check reads after a run closes: no pull request.
-                findUnique: async () => null,
                 updateMany: async ({ where, data }: { where: Where; data: Partial<Row> }) => {
                     const rows = found(where);
                     rows.forEach((row) => Object.assign(row, data));
@@ -62,6 +63,7 @@ vi.mock("@polaris/db", () => {
         }
     };
 });
+vi.mock("@/lib/agents/agent-fallback", () => ({ considerFallback: mocks.fallback }));
 vi.mock("@/lib/agents/agent-notices", () => ({ noticeRunFinished: mocks.notice }));
 // Closing a run reports its status on the pull request without waiting for it.
 // Left real, that loaded GitHub and logged its failure after the file had
@@ -159,6 +161,30 @@ describe("a server run whose container stopped", () => {
             error: "The run stopped before it reported: run failed: lost the result"
         });
         expect(mocks.notice.mock.calls).toEqual([["run-1", "failed"]]);
+    });
+
+    it("keeps the reason the run gave, and tries the next model", async () => {
+        const row = add(HOUR);
+        Object.assign(row, {
+            error: "Your credit balance is too low.",
+            failureKind: "provider-billing"
+        });
+        mocks.log = "::error::run failed: agent execution failed\n";
+        expect(await closeDeadServerRuns()).toBe(1);
+        expect(row).toMatchObject({
+            state: "failed",
+            error: "Your credit balance is too low.",
+            failureKind: "provider-billing"
+        });
+        expect(mocks.fallback.mock.calls).toEqual([["run-1"]]);
+    });
+
+    it("is not a success when the run said it failed", async () => {
+        const row = add(HOUR);
+        row.failureKind = "rate-ceiling";
+        mocks.log = "2026-01-02T03:04:05.000000000Z \u00bb Task complete.\n";
+        await closeDeadServerRuns();
+        expect(row).toMatchObject({ state: "failed", failureKind: "rate-ceiling" });
     });
 
     it("is left alone seconds after it started, however long it waited", async () => {

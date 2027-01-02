@@ -20,6 +20,7 @@ import { SectionFromHash } from "./section-from-hash";
 import { SettingsWithSidebar } from "./settings-sidebar";
 import { getTranslations } from "@/lib/i18n/request";
 import { polarAccessFor } from "@/lib/polar/access";
+import { scopeChoices } from "@/lib/polar/rules/access";
 import { homePathForUser, requireUser, sessionCan } from "@/lib/session";
 import { POLAR_SETTINGS_SECTIONS } from "@/lib/polar/settings-path";
 
@@ -38,17 +39,19 @@ export default async function PolarSettingsLayout({ children }: { children: Reac
     ]);
     if (!access.use) redirect(await homePathForUser(user));
     const connectorsListed = access.connectors && !user.viewingAs;
+    const managesAccess = (await scopeChoices(user)).some((choice) => choice.level !== "user");
     const sections = POLAR_SETTINGS_SECTIONS.filter(
         (id) =>
             (connectorsListed || id !== "connectors") &&
-            (access.servers || computers || id !== "local-models")
+            (access.servers || computers || id !== "local-models") &&
+            (managesAccess || id !== "access")
     );
     return (
         <div className={cn(PAGE_BLEED, "flex")}>
             <SettingsWithSidebar sections={sections}>
                 <SectionFromHash ids={sections} />
                 {/* A page holding a wide table (`data-wide`) takes the whole width. */}
-                <div className="mx-auto flex w-full min-w-0 max-w-3xl flex-col gap-6 has-[[data-wide]]:max-w-none">
+                <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 has-[[data-wide]]:max-w-none">
                     {children}
                 </div>
             </SettingsWithSidebar>

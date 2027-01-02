@@ -31,7 +31,7 @@ const coreSourceAliases = Object.fromEntries(
 
 /** Every path except a published calendar's embed, a shared analytics link's
  *  embed and Polar's embed, in the matcher syntax Next uses for `headers()`. */
-const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|polar/embed$).*)";
+const FRAMEABLE_EXCEPT_EMBEDS = "/:path((?!cal/embed/|sa/embed/|sites/|polar/embed$).*)";
 
 /**
  * The browser extension's own origin, as `lib/polar/embed-bridge.ts` spells it
@@ -130,6 +130,7 @@ const WEBPACK_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const under = (prefix, route, names) => names.map((name) => [`${prefix}/${name}`, `${route}/${name}`]);
 const API_ALIASES = [
     ...under("/polar/v1", "/api/v1", ["chat", "completions", "messages", "responses", "models", "embeddings", "images", "audio", "usage", "t", "apps"]),
+    ...under("/polar/v1", "/api/v1", ["watch"]),
     ["/polar/v1beta", "/api/v1beta"],
     ["/polar/ollama", "/api/ollama"],
     ...under("/code/v1", "/api/v1", ["sessions", "environments"]),
@@ -279,7 +280,7 @@ const nextConfig = {
         // a session's preview and the addresses error reports are sent to: an SDK
         // posts to one ending in a slash, and on a server it follows no redirect.
         {
-            source: "/:path((?!api/agents/preview/|api/telemetry/api/).+)/",
+            source: "/:path((?!api/agents/preview/|api/agents/shared/|api/telemetry/api/).+)/",
             destination: "/:path",
             permanent: false
         },

@@ -31,6 +31,7 @@ import {
     ollamaTagSchema,
     pullableRefSchema
 } from "./local-models/index.js";
+import { computerAnswerSchema, computerOpSchema } from "./computer-control.js";
 
 /** The protocol version this build speaks. A runner announces the range it
  *  speaks in `hello`; the server refuses one that does not include this. */
@@ -182,6 +183,104 @@ export const localJobSchema = z.object({
 export type LocalJob = z.infer<typeof localJobSchema>;
 export const LOCAL_JOB_LIMIT = 8;
 
+/** The engines a computer runs a model on (`local-engine`); `auto` is the desktop's choice. */
+export const COMPUTER_ENGINES = ["ollama", "llamacpp"] as const;
+export type ComputerEngine = (typeof COMPUTER_ENGINES)[number];
+export const ENGINE_CHOICES = ["auto", ...COMPUTER_ENGINES] as const;
+export type EngineChoice = (typeof ENGINE_CHOICES)[number];
+/** Why a model runs on the engine it does, in words the dashboard has. */
+export const ENGINE_REASONS = ["chosen", "faster", "default", "unreadable", "failed"] as const;
+export type EngineReason = (typeof ENGINE_REASONS)[number];
+export const LOCAL_ENGINE_LIMITS = { loaded: 16, models: 64, files: 2, variants: 4 } as const;
+export const LLAMA_BUILD_TAG = /^b\d{3,7}$/;
+
+/** How one model is loaded. Every field absent is the engine's own choice. */
+export const computerLoadSettingsSchema = z.object({
+    engine: z.enum(ENGINE_CHOICES),
+    contextLength: z.number().int().min(512).max(1_048_576).optional(),
+    gpuLayers: z.number().int().min(0).max(999).optional(),
+    /** Minutes a model stays loaded after its last answer; 0 keeps it until unloaded. */
+    keepAliveMinutes: z.number().int().min(0).max(10_080).optional()
+});
+export type ComputerLoadSettings = z.infer<typeof computerLoadSettingsSchema>;
+
+/**
+ * The llama.cpp build the dashboard offers this computer: for each way of
+ * running it, best first, the release's file names with the SHA-256 GitHub
+ * lists for them. No address travels: the desktop builds it from the build and
+ * the name, under the official releases only.
+ */
+export const llamaOfferSchema = z.object({
+    build: z.string().regex(LLAMA_BUILD_TAG),
+    /** A build slower than this share of the last one, on the same model, is not kept. */
+    slowerThan: z.number().min(0).max(1),
+    variants: z
+        .array(
+            z.object({
+                device: z.enum(["cuda", "vulkan", "metal", "cpu"]),
+                files: z
+                    .array(
+                        z.object({
+                            name: z
+                                .string()
+                                .max(160)
+                                .regex(/^[a-z0-9][a-z0-9._-]*$/),
+                            sha256: z.string().regex(/^[0-9a-f]{64}$/)
+                        })
+                    )
+                    .min(1)
+                    .max(LOCAL_ENGINE_LIMITS.files)
+            })
+        )
+        .min(1)
+        .max(LOCAL_ENGINE_LIMITS.variants)
+});
+export type LlamaOffer = z.infer<typeof llamaOfferSchema>;
+
+const engineBytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+/** What a computer says about the engines it runs (`local-engine`). */
+export const localEngineSchema = z.object({
+    /** The person stopped the engines; a load or a turn starts them again. */
+    stopped: z.boolean(),
+    loaded: z
+        .array(
+            z.object({
+                tag: pullableRefSchema,
+                engine: z.enum(COMPUTER_ENGINES),
+                reason: z.enum(ENGINE_REASONS),
+                memoryBytes: engineBytes.optional(),
+                contextLength: z.number().int().min(0).optional()
+            })
+        )
+        .max(LOCAL_ENGINE_LIMITS.loaded),
+    /** The llama.cpp it runs now (none before the first), and builds undone here. */
+    llama: z.object({
+        build: z.string().regex(LLAMA_BUILD_TAG).optional(),
+        bad: z.array(z.string().regex(LLAMA_BUILD_TAG)).max(20)
+    }),
+    /** The load under way, or the last one that failed. */
+    loading: z
+        .object({ tag: pullableRefSchema, step: z.enum(["download", "load", "failed"]) })
+        .optional(),
+    settings: z
+        .array(computerLoadSettingsSchema.extend({ tag: pullableRefSchema }))
+        .max(LOCAL_ENGINE_LIMITS.models),
+    speeds: z
+        .array(
+            z.object({
+                tag: pullableRefSchema,
+                engine: z.enum(COMPUTER_ENGINES),
+                build: z.string().max(40).optional(),
+                tokensPerSecond: z.number().min(0).finite(),
+                ttftMs: z.number().int().min(0),
+                memoryBytes: engineBytes.optional()
+            })
+        )
+        .max(LOCAL_ENGINE_LIMITS.models)
+});
+export type LocalEngineState = z.infer<typeof localEngineSchema>;
+
 export const runnerCapabilitiesSchema = frame("capabilities", {
     os: z.object({
         platform: z.enum(RUNNER_PLATFORMS),
@@ -256,7 +355,9 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
      *  one the person installed on their own is only seen in `localModels`. */
     localRuntime: z.object({ version: shortText(40), running: z.boolean() }).optional(),
     /** Installs and pulls under way or just ended, newest last. */
-    localJobs: z.array(localJobSchema).max(LOCAL_JOB_LIMIT).optional()
+    localJobs: z.array(localJobSchema).max(LOCAL_JOB_LIMIT).optional(),
+    /** Loaded models, their settings and measurements (`local-engine`). */
+    localEngine: localEngineSchema.optional()
 });
 
 /**
@@ -291,6 +392,15 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  * - `hf-pull`: pulls one quantization of a Hub GGUF repository into its own
  *   Ollama (`local.install` with `pull-hf`) and checks the weights against the
  *   SHA-256 the Hub publishes. A runner without it is never sent one.
+ * - `local-engine`: loads and unloads models, keeps their load settings, stops
+ *   the engines, and runs llama.cpp beside Ollama (`local.install` with `load`,
+ *   `unload`, `stop-engine`; `capabilities.localEngine`).
+ * - `computer-control`: the person turned on "Let Polar use this computer" at
+ *   this computer; it takes `computer.run` and answers `computer.answer`. A
+ *   runner without it is never sent one.
+ * - `save-work`: commits what a session left in the worktree this computer
+ *   made for it and pushes it to the session's branch with this computer's own
+ *   git sign-in (`work.save`, `work.answer`).
  */
 export const RUNNER_FEATURES = [
     "toolchain",
@@ -301,7 +411,10 @@ export const RUNNER_FEATURES = [
     "workspace-snapshot",
     "local-install",
     "native-agent",
-    "hf-pull"
+    "hf-pull",
+    "local-engine",
+    "computer-control",
+    "save-work"
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -588,6 +701,31 @@ export const runnerSnapshotAnswerSchema = frame("snapshot.answer", {
     answer: snapshotAnswerSchema
 });
 
+/** What became of a session's work on a computer. `noauth` is a push that never
+ *  reached the branch: that computer's git is not signed in, or has no network. */
+const workCommits = z.number().int().min(0);
+export const workSaveAnswerSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("clean") }),
+    z.object({ kind: z.literal("pushed"), commits: workCommits }),
+    z.object({ kind: z.literal("refused"), commits: workCommits }),
+    z.object({ kind: z.literal("rejected"), commits: workCommits }),
+    z.object({ kind: z.literal("noauth"), commits: workCommits }),
+    z.object({ kind: z.literal("failed") }),
+    z.object({ kind: z.literal("missing") })
+]);
+export type WorkSaveAnswer = z.infer<typeof workSaveAnswerSchema>;
+
+export const runnerWorkAnswerSchema = frame("work.answer", {
+    requestId: id,
+    sessionId: id,
+    answer: workSaveAnswerSchema
+});
+
+export const runnerComputerAnswerSchema = frame("computer.answer", {
+    requestId: id,
+    answer: computerAnswerSchema
+});
+
 export const runnerErrorSchema = frame("error", {
     code: shortText(60),
     message: shortText(500),
@@ -609,6 +747,8 @@ export const runnerMessageSchema = z.discriminatedUnion("type", [
     runnerWorkspaceAnswerSchema,
     runnerTranscriptAnswerSchema,
     runnerSnapshotAnswerSchema,
+    runnerComputerAnswerSchema,
+    runnerWorkAnswerSchema,
     runnerErrorSchema
 ]);
 export type RunnerMessage = z.infer<typeof runnerMessageSchema>;
@@ -733,7 +873,13 @@ export const serverSessionStartSchema = frame("session.start", {
     maxAgents: z.number().int().min(1).max(AGENT_CONCURRENCY_MAX).nullable().optional(),
     /** For `cli: "polaris-native"` only, and only to a runner that announced
      *  `native-agent`. An older runner never reads it. */
-    native: runnerNativeLaunchSchema.optional()
+    native: runnerNativeLaunchSchema.optional(),
+    /** The conversation a session started again reopens, as the agent reported
+     *  it. An older runner never reads it. */
+    resume: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,128}$/)
+        .optional()
 });
 
 export const serverPromptSchema = frame("prompt", {
@@ -909,7 +1055,16 @@ export const localInstallActionSchema = z.discriminatedUnion("kind", [
             .nullable()
     }),
     z.object({ kind: z.literal("stop"), tag: pullableRefSchema, keep: z.boolean() }),
-    z.object({ kind: z.literal("remove"), tag: pullableRefSchema })
+    z.object({ kind: z.literal("remove"), tag: pullableRefSchema }),
+    /** The three `local-engine` steps; never sent to a runner without it. */
+    z.object({
+        kind: z.literal("load"),
+        tag: pullableRefSchema,
+        settings: computerLoadSettingsSchema,
+        llama: llamaOfferSchema.optional()
+    }),
+    z.object({ kind: z.literal("unload"), tag: pullableRefSchema }),
+    z.object({ kind: z.literal("stop-engine") })
 ]);
 export type LocalInstallAction = z.infer<typeof localInstallActionSchema>;
 
@@ -980,6 +1135,34 @@ export const serverSnapshotRunSchema = frame("snapshot.run", {
     action: snapshotActionSchema
 });
 
+/** Commit and push what a session left in its worktree (`save-work`). */
+export const workSaveRequestSchema = z.object({
+    /** The session's own branch, the only one it is pushed to. */
+    branch: z
+        .string()
+        .min(1)
+        .max(250)
+        .regex(/^[^-][^\s~^:?*[\\\x00-\x1f\x7f]*$/),
+    /** Never pushed to. Empty when GitHub could not be asked. */
+    defaultBranch: z.string().max(250),
+    message: z.string().min(1).max(500)
+});
+export type WorkSaveRequest = z.infer<typeof workSaveRequestSchema>;
+
+export const serverWorkSaveSchema = frame("work.save", {
+    requestId: id,
+    sessionId: id,
+    request: workSaveRequestSchema
+});
+
+/** One step on the computer's screen (`computer-control`). Steps with the same
+ *  `taskId` are one task: a computer serves one task at a time. */
+export const serverComputerRunSchema = frame("computer.run", {
+    requestId: id,
+    taskId: z.string().min(1).max(64),
+    op: computerOpSchema
+});
+
 export const serverErrorSchema = frame("error", {
     code: shortText(60),
     message: shortText(500)
@@ -1007,6 +1190,8 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     serverLocalConfigSchema,
     serverLocalInstallSchema,
     serverSnapshotRunSchema,
+    serverComputerRunSchema,
+    serverWorkSaveSchema,
     serverErrorSchema
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
@@ -1039,7 +1224,9 @@ export const RELAYED_SERVER_TYPES = [
     "transcript.read",
     "snapshot.run",
     "local.config",
-    "local.install"
+    "local.install",
+    "computer.run",
+    "work.save"
 ] as const;
 
 /** The frames a runner must have announced a feature for before it is sent
@@ -1052,7 +1239,9 @@ export const SERVER_FRAME_FEATURE: Partial<Record<ServerMessage["type"], RunnerF
     "workspace.read": "workspace-read",
     "transcript.read": "transcript-read",
     "snapshot.run": "workspace-snapshot",
-    "local.install": "local-install"
+    "local.install": "local-install",
+    "computer.run": "computer-control",
+    "work.save": "save-work"
 };
 
 /** Whether a runner speaking `range` can talk to this server. */

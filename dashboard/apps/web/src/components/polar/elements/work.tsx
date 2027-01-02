@@ -75,7 +75,9 @@ export function Work({
     const t = useTranslations("polar");
     const id = useId();
     const auto = follow ? streaming || follow.open : null;
-    const [chosen, setChosen] = useState<boolean | null>(() => (follow ? null : readOpen(messageId)));
+    const [chosen, setChosen] = useState<boolean | null>(() =>
+        follow ? null : readOpen(messageId)
+    );
     // A new default (the turn ended, every step expanded) wins over a click.
     useEffect(() => {
         if (auto !== null) setChosen(null);
@@ -101,7 +103,7 @@ export function Work({
                 aria-expanded={open}
                 aria-controls={id}
                 onClick={toggle}
-                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded px-1 py-0.5 hover:text-foreground"
+                className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded px-1 py-0.5 hover:text-foreground [@media(pointer:coarse)]:min-h-9"
             >
                 {streaming ? (
                     <ThinkingOrb state={orb} size={20} decorative />
@@ -134,7 +136,10 @@ export function Work({
                 />
             </button>
             {open ? (
-                <div id={id} className="mt-1 flex flex-col gap-1.5 border-s border-border ps-3">
+                <div
+                    id={id}
+                    className="mb-2 mt-1 flex flex-col gap-1.5 border-s border-border ps-3"
+                >
                     {children}
                 </div>
             ) : null}

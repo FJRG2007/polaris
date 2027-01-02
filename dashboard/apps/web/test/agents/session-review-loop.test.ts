@@ -13,6 +13,7 @@ import type { PullCheck } from "@/lib/github-service";
 import {
     checkFailed,
     checksTally,
+    commentOn,
     failingChecksPrompt,
     parseUnifiedDiff,
     reviewPrompt
@@ -58,8 +59,8 @@ describe("parseUnifiedDiff", () => {
 
 const WORDS = {
     intro: "Review:",
-    line: (line: number) => `line ${line}`,
-    removedLine: (line: number) => `removed line ${line}`
+    line: (line: string) => `line ${line}`,
+    removedLine: (line: string) => `removed line ${line}`
 };
 
 describe("reviewPrompt", () => {
@@ -88,6 +89,42 @@ describe("reviewPrompt", () => {
                 "  please"
             ].join("\n")
         );
+    });
+
+    it("quotes every line of a comment left on several", () => {
+        const comment = commentOn(
+            { path: "src/a.ts", side: "new", start: 3, end: 5, code: ["-old", "+new", " same"] },
+            " Undo this "
+        );
+        expect(comment).toEqual({
+            path: "src/a.ts",
+            side: "new",
+            line: 5,
+            start: 3,
+            code: "-old\n+new\n same",
+            body: "Undo this"
+        });
+        expect(reviewPrompt([comment], WORDS)).toBe(
+            [
+                "Review:",
+                "",
+                "src/a.ts:",
+                "- line 3-5:",
+                "  ```diff",
+                "  -old",
+                "  +new",
+                "   same",
+                "  ```",
+                "  Undo this"
+            ].join("\n")
+        );
+    });
+
+    it("keeps whole lines of a long selection, within what a comment carries", () => {
+        const code = Array.from({ length: 50 }, () => "x".repeat(100));
+        const held = commentOn({ path: "a", side: "new", start: 1, end: 50, code }, "b").code;
+        expect(held.length).toBeLessThanOrEqual(2000);
+        expect(held.split("\n").every((line) => line.length === 100)).toBe(true);
     });
 
     it("is empty when every comment is blank", () => {

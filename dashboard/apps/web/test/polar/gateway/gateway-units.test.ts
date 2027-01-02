@@ -38,6 +38,7 @@ vi.mock("@/lib/rate-limit-service", () => ({
 }));
 vi.mock("@/lib/polar/access", () => ({ polarKeySources: async () => new Map(), polarCredentialsFor: async () => [] }));
 
+const { UNRESTRICTED } = await import("@/lib/polar/company/rules");
 const { embedWithFailover, embeddingFamilyOf, memberOrder, usableFamilies, EMBEDDING_FAMILIES } = await import("@/lib/polar/gateway/embeddings");
 const { gatewayAdmission, credentialBucket, profileModel, withProfilePrompt } = await import("@/lib/polar/gateway/call");
 const { gatewayUsageReport, monthOf, nextMonthStart } = await import("@/lib/polar/gateway/usage-report");
@@ -130,6 +131,14 @@ describe("admission", () => {
         db.limited = new Set(["polar-api:u1"]);
         expect(await gatewayAdmission(caller)).toBeNull();
         expect(await gatewayAdmission(caller, { perUser: true })).toMatchObject({ type: "rate_limit_error" });
+    });
+
+    it("refuses pictures and speech an organization turned off", async () => {
+        const off = { ...caller, access: { company: { ...UNRESTRICTED, features: ["chat" as const] } } };
+        const refused = { type: "permission_error" };
+        expect(await gatewayAdmission(off as never, { feature: "media" })).toMatchObject(refused);
+        expect(await gatewayAdmission(off as never, { feature: "voice" })).toMatchObject(refused);
+        expect(await gatewayAdmission(off as never)).toBeNull();
     });
 
     it("pins the model and puts the prompt first, with nothing for a caller without a profile", () => {

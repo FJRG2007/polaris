@@ -24,7 +24,7 @@ import type { ModelProviderSeed } from "@/lib/integrations/model-providers";
  * skipped until the install updates. Raise it when a field is added that an
  * older build would misread rather than ignore.
  */
-export const PROVIDER_CATALOG_LEVEL = 1;
+export const PROVIDER_CATALOG_LEVEL = 2;
 
 /** Why a provider stopped being offered, as the screens word it. */
 export const LIFECYCLE_REASONS = ["shutdown", "renamed", "merged", "unsupported", "unlisted"] as const;
@@ -94,6 +94,9 @@ export const providerRecordSchema = z
         baseUrl: httpsUrl.optional(),
         wire: z.enum(["openai", "anthropic"]).optional(),
         anthropicBaseUrl: httpsUrl.optional(),
+        /** Only these two: a record never names a header that means something
+         *  else on the request. */
+        keyHeader: z.enum(["api-key", "x-api-key"]).optional(),
         /** A logo key the shared logo lookup (`IntegrationLogo`) knows, when it
          *  is not the slug itself. Never a URL: logos ship with the image. */
         logo: z.string().regex(SLUG).optional(),

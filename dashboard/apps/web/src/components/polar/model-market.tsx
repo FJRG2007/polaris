@@ -28,8 +28,9 @@ import { ModelTable } from "@/components/polar/model-market-table";
 import { ModelDrawer } from "@/components/polar/model-market-drawer";
 import type { MarketSort } from "@/lib/marketplace/search";
 import { ScopePicker, type ScopeChoice } from "@/components/polar/model-market-scope";
-import { EMPTY_FILTERS, placeFilters, type Filters } from "@/components/polar/model-market-filters";
-import { filtersFromAddress } from "@/lib/marketplace/address";
+import { EMPTY_FILTERS, placeFilters, placeOf, type Filters } from "@/components/polar/model-market-filters";
+import { filtersFromAddress, orderFromAddress } from "@/lib/marketplace/address";
+import { PLACE_ORDERS, type PlaceOrder } from "@/lib/marketplace/place-order";
 import { HubResults } from "@/components/polar/model-market-hub";
 import { DownloadDialog } from "@/components/polar/model-market-download";
 import { FactsTargetPicker, useMarketFacts } from "@/components/polar/model-market-facts";
@@ -94,6 +95,19 @@ function keepPage(page: KeptPage): void {
         );
     } catch {
         // Storage full or blocked: the next visit asks again.
+    }
+}
+
+/** The order picked for the list of what can be installed, kept in this browser per person. */
+const ORDER_KEY = "polaris.market.order";
+type KeptOrder = PlaceOrder | "newest";
+
+function readOrder(viewerId: string): KeptOrder | null {
+    try {
+        const raw = window.localStorage.getItem(`${ORDER_KEY}:${viewerId}`);
+        return raw === "newest" ? raw : (PLACE_ORDERS.find((order) => order === raw) ?? null);
+    } catch {
+        return null;
     }
 }
 
@@ -186,8 +200,11 @@ function HuggingFaceDialog({
 
 export function MarketSection({
     scopes,
-    admin
+    admin,
+    viewerId = ""
 }: {
+    /** Whose choice of order is remembered on this device. */
+    viewerId?: string;
     scopes: MarketScopes;
     admin?: MarketAdminActions;
 }) {
@@ -202,7 +219,11 @@ export function MarketSection({
     const address = useSearchParams();
     // A link from elsewhere (Local models' "Find models") opens the list narrowed.
     const [filters, setFilters] = useState<Filters>(() => {
-        const asked = filtersFromAddress(address);
+        const asked = {
+            ...filtersFromAddress(address),
+            // A link ordered by a machine is about what can be installed on it.
+            ...(orderFromAddress(address) ? placeFilters("install") : {})
+        };
         // Opens on what the person can use now, unless a link asked for
         // something else or it is the deployment's own list.
         const ready = scopes !== "instance" && Object.keys(asked).length === 0;
@@ -226,6 +247,12 @@ export function MarketSection({
     const [hfConnected, setHfConnected] = useState<boolean | null>(null);
     const [hfDialog, setHfDialog] = useState(false);
     const [sort, setSort] = useState<MarketSort | null>(null);
+    // Null until chosen: the list of what can be installed then opens on Best.
+    const [chosen, setChosen] = useState<KeptOrder | null>(() => orderFromAddress(address));
+    useEffect(() => {
+        setChosen((current) => current ?? readOrder(viewerId));
+    }, [viewerId]);
+    const [runsWellCount, setRunsWellCount] = useState<number | null>(null);
     const [view, setView] = useCatalogView();
     // The list on screen came from the tab's copy and is being checked again.
     const [fromKept, setFromKept] = useState(false);
@@ -263,6 +290,40 @@ export function MarketSection({
     );
     const local = useMarketFacts(items, isLocal);
 
+    const installing = placeOf(filters) === "install";
+    const measured = canDownload && local.target?.measured ? local.target : null;
+    // Only the list of what can be installed is ordered by a machine.
+    const order: PlaceOrder | null =
+        installing && measured && !sort && chosen !== "newest" ? (chosen ?? "best") : null;
+    const placeKind = installing ? measured?.kind : undefined;
+    const placeId = installing ? measured?.id : undefined;
+    // Not yet known whether there is a machine: asking now would show one order, then another.
+    const waiting =
+        installing && canDownload && !sort && chosen !== "newest" && local.targets === null;
+
+    const remember = useCallback(
+        (next: KeptOrder) => {
+            setChosen(next);
+            try {
+                window.localStorage.setItem(`${ORDER_KEY}:${viewerId}`, next);
+            } catch {
+                // Kept for this visit only.
+            }
+        },
+        [viewerId]
+    );
+    const onSort = (next: MarketSort | null) => {
+        setSort(next);
+        if (!next && installing) remember("newest");
+    };
+    const onOrder = (next: PlaceOrder | null) => {
+        touched.current = true;
+        setSort(null);
+        remember(next ?? "newest");
+        if (next && !installing)
+            setFilters((previous) => ({ ...previous, ...placeFilters("install") }));
+    };
+
     const installError = useCallback((message: string) => setError(message), []);
     const installs = useRowInstalls(readInstalled, installError);
 
@@ -298,9 +359,12 @@ export function MarketSection({
             minContext: filters.minContext,
             sort,
             cursor,
-            scope
+            scope,
+            place: placeKind && placeId ? { kind: placeKind, id: placeId } : null,
+            order,
+            runsWell: filters.runsWell ? true : null
         }),
-        [filters, scope, sort]
+        [filters, scope, sort, order, placeKind, placeId]
     );
 
     /** The first page of a new question; whatever was asking before is dropped. */
@@ -327,6 +391,7 @@ export function MarketSection({
         if (!result) return;
         setItems(result.items);
         setNext(result.nextCursor);
+        setRunsWellCount(result.runsWell);
         keepPage({ key, items: result.items, next: result.nextCursor });
     }, [query, t]);
 
@@ -357,9 +422,10 @@ export function MarketSection({
 
     // Typing waits a beat; every other filter applies at once.
     useEffect(() => {
+        if (waiting) return;
         const timer = setTimeout(() => void load(), filters.q ? 300 : 0);
         return () => clearTimeout(timer);
-    }, [load, filters.q]);
+    }, [load, filters.q, waiting]);
 
     // The row flips at once and goes back if the server refuses.
     const toggle = async (model: MarketItem) => {
@@ -527,7 +593,21 @@ export function MarketSection({
     };
 
     const speedOf = (model: MarketItem) =>
-        isLocal(model) ? <SpeedCell model={model} local={local.factsFor(model)} /> : null;
+        isLocal(model) ? (
+            <SpeedCell model={model} local={local.factsFor(model)} figureFirst={order !== null} />
+        ) : null;
+
+    const machine = local.target ? local.placeName(local.target) : null;
+    const placeOrder = {
+        value: order,
+        machine,
+        blocked: measured
+            ? null
+            : local.target && canDownload
+              ? ("unmeasured" as const)
+              : ("no-place" as const),
+        onChange: onOrder
+    };
 
     const renderCard = (model: MarketItem) => (
         <ModelCard
@@ -580,11 +660,12 @@ export function MarketSection({
             {scopes === "account-and-orgs" ? (
                 <ScopePicker choice={choice} onChoose={setChoice} />
             ) : null}
-            <p className={settingType.hint}>{t(`scope.hint.${scope.kind}`)}</p>
+            {/* Above the strip the catalog's search draws over the page's padding. */}
+            <p className={cn(settingType.hint, "relative z-20")}>{t(`scope.hint.${scope.kind}`)}</p>
 
             {picked.length > 0 ? (
                 <div
-                    className="flex flex-wrap items-center gap-2"
+                    className="relative z-20 flex flex-wrap items-center gap-2"
                     role="group"
                     aria-label={t("picked.title")}
                 >
@@ -633,7 +714,7 @@ export function MarketSection({
             ) : null}
 
             {note ? (
-                <p className={settingType.hint} role="status">
+                <p className={cn(settingType.hint, "relative z-20")} role="status">
                     {note}
                 </p>
             ) : null}
@@ -643,7 +724,13 @@ export function MarketSection({
                 facets={facets}
                 onFilters={patch}
                 sort={sort}
-                onSort={setSort}
+                onSort={onSort}
+                placeOrder={placeOrder}
+                runsWell={
+                    installing && measured && machine
+                        ? { machine, count: runsWellCount }
+                        : null
+                }
                 view={view}
                 onView={setView}
                 items={items}
@@ -675,13 +762,19 @@ export function MarketSection({
                             placeName={local.placeName}
                         />
                     ) : null}
+                    {order && machine ? (
+                        <p className={settingType.hint} role="status">
+                            {t("order.shown", { machine })}
+                        </p>
+                    ) : null}
                     </>
                 }
                 table={
                     <ModelTable
                         items={items}
                         sort={sort}
-                        onSort={setSort}
+                        onSort={onSort}
+                        placeOrder={installing && measured ? placeOrder : null}
                         hasMore={next !== null}
                         loading={more}
                         dimmed={loading && !fromKept && items !== null}

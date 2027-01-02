@@ -13,17 +13,21 @@ import { useLocale, useTranslations } from "@/components/i18n/i18n-provider";
 export function ModelCatalogCard({
     model,
     speed,
+    speedFirst = false,
     actions,
     onOpen
 }: {
     model: MarketItem;
     /** The local speed rating, for a model that runs here. */
     speed: ReactNode;
+    /** The list is ordered by speed: the rating leads the card. */
+    speedFirst?: boolean;
     actions: ReactNode;
     onOpen: (model: MarketItem) => void;
 }) {
     const t = useTranslations("modelMarket");
     const locale = useLocale();
+    const rating = speed ? <div className="flex min-w-0 justify-start">{speed}</div> : null;
     const released = model.releasedAt
         ? new Date(model.releasedAt).toLocaleDateString(locale, { dateStyle: "medium" })
         : null;
@@ -45,7 +49,7 @@ export function ModelCatalogCard({
                             type="button"
                             className={cn(
                                 settingType.body,
-                                "block w-full truncate rounded text-start font-medium hover:underline"
+                                "block w-full truncate rounded text-start font-medium hover:underline pointer-coarse:py-1"
                             )}
                             title={`${model.name}\n${model.modelId}`}
                             aria-label={t("table.open", { name: model.name })}
@@ -59,6 +63,7 @@ export function ModelCatalogCard({
                     </div>
                     {model.added ? <Badge className="shrink-0">{t("table.added")}</Badge> : null}
                 </div>
+                {speedFirst ? rating : null}
                 <div className="flex min-w-0 flex-wrap gap-1">
                     {capabilitiesOf(model).map((capability) => (
                         <Badge key={capability}>{t(`capability.${capability}`)}</Badge>
@@ -70,7 +75,7 @@ export function ModelCatalogCard({
                     {figure(t("card.context"), compactTokens(model.contextTokens, locale))}
                 </dl>
                 <p className={settingType.hint}>{t("card.perMillion")}</p>
-                {speed ? <div className="flex min-w-0 justify-start">{speed}</div> : null}
+                {speedFirst ? null : rating}
                 <div className="mt-auto flex min-w-0 flex-col gap-2 border-t border-border pt-2">
                     <div className={cn(settingType.hint, "flex min-w-0 flex-wrap items-center gap-2")}>
                         {isDeprecated(model) ? (

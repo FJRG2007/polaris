@@ -6,18 +6,24 @@
  * (`readFile`) rather than through `runIn`, whose output is a capped string:
  * a repository's file list passes that cap long before it is large.
  *
- * A container session has these, and so does one on the person's own computer
- * whose desktop answers workspace reads (`computer-workspace.ts`). One on
- * somebody's own server is that server's files, and its shell is the way to them.
+ * A container session has these, one straight on a server has them over SSH
+ * (`session-host-ports.ts`), and so does one on the person's own computer whose
+ * desktop answers workspace reads (`computer-workspace.ts`).
  *
  * The one file outside the checkout read here is a subagent's own transcript,
  * at the exact place Claude Code writes it (`subagentTranscriptPath`), and from
  * wherever the session lives.
  */
 
+import { EXTRA_MARK, extraPath, siblingDir, splitExtraPath } from "./extra-repos";
+import { storedExtraRepos, type ExtraRepo } from "./extra-repos";
+import { prisma } from "@polaris/db";
+import { wakeMachine } from "./machine/pause";
+import { createHash } from "node:crypto";
 import * as core from "@polaris/core";
 import { DEFAULT_WORKDIR } from "./session-work";
-import { withContainerPorts } from "./session-ports";
+import { containerPorts, withContainerPorts } from "./session-ports";
+import { hostPorts, hostRoots, writeHostFile, type SessionPorts } from "./session-host-ports";
 import { sessionPlacement } from "./session-service";
 import { runInSession } from "./session-runtime";
 import { readTranscript } from "./session-transcript";
@@ -32,11 +38,12 @@ export const MAX_FILE_BYTES = 512 * 1024;
 const MAX_LIST_BYTES = 4 * 1024 * 1024;
 
 export type FilesAnswer =
-    | { kind: "files"; paths: string[]; truncated: boolean }
-    | { kind: "unavailable" };
+    { kind: "files"; paths: string[]; truncated: boolean } | { kind: "unavailable" };
 
 export type FileAnswer =
-    | { kind: "text"; path: string; text: string }
+    /** `version` names these very bytes, for a save to be checked against;
+     *  absent when the file cannot be written from here without losing some. */
+    | { kind: "text"; path: string; text: string; version?: string }
     | { kind: "binary"; path: string }
     | { kind: "tooLarge"; path: string; bytes: number }
     | { kind: "missing"; path: string }
@@ -55,7 +62,10 @@ export function checkoutPath(path: string): string | null {
     return trimmed;
 }
 
-export async function readAll(stream: ReadableStream<Uint8Array>, limit: number): Promise<Buffer | null> {
+export async function readAll(
+    stream: ReadableStream<Uint8Array>,
+    limit: number
+): Promise<Buffer | null> {
     const reader = stream.getReader();
     const chunks: Buffer[] = [];
     let size = 0;
@@ -77,6 +87,9 @@ export async function readAll(stream: ReadableStream<Uint8Array>, limit: number)
 }
 
 export async function containerOf(sessionId: string) {
+    // Opening its files is using it.
+    // A timed read leaves it asleep and finds no answer.
+    await wakeMachine(sessionId).catch(() => false);
     const placement = await sessionPlacement(sessionId);
     if (!placement || placement.place !== "local" || !placement.containerId) return null;
     if (core.isSessionOver(placement.state)) return null;
@@ -87,8 +100,111 @@ export async function containerOf(sessionId: string) {
     };
 }
 
+/**
+ * Writes the listing to the second argument: what git sees in a checkout, or,
+ * in a workspace opened with no repository, the files that are there without
+ * the folders a tool filled.
+ */
+export const LIST_FILES_SCRIPT = [
+    'cd "$1" || exit 1',
+    "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then",
+    // Names as they are: git writes an accent as an escape unless told not to.
+    '  git -c core.quotePath=false ls-files -co --exclude-standard > "$2"',
+    "else",
+    "  find . \\( -name node_modules -o -name .git -o -name .venv -o -name __pycache__ \\) -prune -o -type f -print | sed 's|^\\./||' > \"$2\"",
+    "fi"
+].join("\n");
+
+/** A session's checkout, wherever it is: how to reach it and where to leave a
+ *  listing. `containerId` is empty for one straight on a server. */
+export interface SessionCheckout {
+    readonly containerId: string;
+    readonly workdir: string;
+    readonly scratch: string;
+    /** Ports to let go of with `dispose`, for a read that outlives the call. */
+    readonly open: () => Promise<SessionPorts>;
+    readonly use: <T>(work: (ports: SessionPorts) => Promise<T>) => Promise<T>;
+    /** Only for a server's checkout: a container is written by its machine API. */
+    readonly write?: (
+        path: string,
+        body: ReadableStream<Uint8Array> | null,
+        size: number
+    ) => Promise<void>;
+}
+
+/** The checkout of a live session, in its container or on its server. Never
+ *  for anything that runs a caller's command or ends a process. */
+export async function checkoutOf(
+    sessionId: string,
+    /** The folder of another repository beside the checkout. */
+    beside?: string
+): Promise<SessionCheckout | null> {
+    const own = await containerOf(sessionId);
+    const container =
+        own && beside ? { ...own, workdir: siblingDir(own.workdir, beside) } : own;
+    if (container) {
+        return {
+            containerId: container.containerId,
+            workdir: container.workdir,
+            scratch: "/tmp",
+            open: () => containerPorts(container.hostId),
+            use: (work) => withContainerPorts(container.hostId, work)
+        };
+    }
+    const placement = await sessionPlacement(sessionId);
+    if (!placement || placement.place !== "host" || !placement.hostId || !placement.workdir)
+        return null;
+    if (core.isSessionOver(placement.state)) return null;
+    const hostId = placement.hostId;
+    const workdir = beside ? siblingDir(placement.workdir, beside) : placement.workdir;
+    const roots = await hostRoots(sessionId, hostId, workdir).catch((error) => {
+        console.error(`[agent-session] ${sessionId}: could not reach its server:`, error);
+        return null;
+    });
+    if (!roots) return null;
+    const open = () => hostPorts(hostId, roots);
+    return {
+        containerId: "",
+        workdir: roots.workdir,
+        scratch: roots.scratch,
+        open,
+        use: async (work) => {
+            const ports = await open();
+            try {
+                return await work(ports);
+            } finally {
+                await ports.dispose?.();
+            }
+        },
+        write: (path, body, size) => writeHostFile(hostId, roots.workdir, path, body, size)
+    };
+}
+
 /** Every tracked and new file, ignored ones left out, as git sees them. */
 export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> {
+    const own = await listRootFiles(sessionId);
+    if (own.kind !== "files") return own;
+    const paths = [...own.paths];
+    let truncated = own.truncated;
+    for (const { dir } of await extraReposOf(sessionId)) {
+        const other = await listRootFiles(sessionId, dir);
+        if (other.kind !== "files") continue;
+        truncated ||= other.truncated;
+        paths.push(...other.paths.map((path) => extraPath(dir, path)));
+    }
+    return { kind: "files", paths, truncated };
+}
+
+/** The other repositories of a session, as stored with it. */
+export async function extraReposOf(sessionId: string): Promise<ExtraRepo[]> {
+    const row = await prisma.agentSession.findUnique({
+        where: { id: sessionId },
+        select: { extraRepos: true }
+    });
+    return storedExtraRepos(row?.extraRepos);
+}
+
+async function listRootFiles(sessionId: string, beside?: string): Promise<FilesAnswer> {
     const runnerId = await computerSessionRunner(sessionId);
     if (runnerId) {
         const answer = await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "files" });
@@ -96,15 +212,15 @@ export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> 
             ? { kind: "files", paths: [...answer.paths].sort(), truncated: answer.truncated }
             : { kind: "unavailable" };
     }
-    const container = await containerOf(sessionId);
+    const container = await checkoutOf(sessionId, beside);
     if (!container) return { kind: "unavailable" };
-    const listing = `/tmp/polaris-files-${sessionId}.txt`;
+    const listing = `${container.scratch}/polaris-files-${sessionId}-${beside ?? ""}.txt`;
     try {
-        return await withContainerPorts(container.hostId, async (ports) => {
+        return await container.use(async (ports) => {
             const listed = await ports.runIn(container.containerId, [
                 "sh",
                 "-c",
-                'cd "$1" && git ls-files -co --exclude-standard > "$2"',
+                LIST_FILES_SCRIPT,
                 "sh",
                 container.workdir,
                 listing
@@ -130,14 +246,21 @@ export async function listSessionFiles(sessionId: string): Promise<FilesAnswer> 
 
 /** One file's text, or why it is not shown. */
 export async function readSessionFile(sessionId: string, rawPath: string): Promise<FileAnswer> {
-    const path = checkoutPath(rawPath);
+    const beside = rawPath.startsWith(EXTRA_MARK)
+        ? splitExtraPath(rawPath, await extraReposOf(sessionId))
+        : null;
+    const path = checkoutPath(beside?.path ?? rawPath);
     if (!path) return { kind: "missing", path: rawPath };
     const runnerId = await computerSessionRunner(sessionId);
-    if (runnerId) return computerFile(await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "file", path }), path);
-    const container = await containerOf(sessionId);
+    if (runnerId)
+        return computerFile(
+            await readComputerWorkspace({ id: sessionId, runnerId }, { kind: "file", path }),
+            path
+        );
+    const container = await checkoutOf(sessionId, beside?.dir);
     if (!container) return { kind: "unavailable" };
     try {
-        return await withContainerPorts(container.hostId, async (ports) => {
+        return await container.use(async (ports) => {
             const sized = await ports.runIn(container.containerId, [
                 "sh",
                 "-c",
@@ -158,10 +281,59 @@ export async function readSessionFile(sessionId: string, rawPath: string): Promi
             // A NUL in the first stretch is a binary file; drawing it as text
             // is a screen of replacement characters.
             if (body.subarray(0, 8000).includes(0)) return { kind: "binary" as const, path };
-            return { kind: "text" as const, path, text: body.toString("utf8") };
+            const text = body.toString("utf8");
+            // Not UTF-8: read as well as it can be, and never written back.
+            const whole = Buffer.from(text, "utf8").equals(body);
+            return {
+                kind: "text" as const,
+                path: beside ? rawPath : path,
+                text,
+                ...(whole && !beside ? { version: blobVersion(body) } : {})
+            };
         });
     } catch (error) {
         console.error(`[agent-session] ${sessionId}: could not read ${path}:`, error);
+        return { kind: "unavailable" };
+    }
+}
+
+/** The name git gives these bytes, which is what a save compares. Pure. */
+export function blobVersion(bytes: Uint8Array): string {
+    return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
+export type CommittedFile = { text: string } | { kind: "unavailable" };
+
+/** A file as the branch's last commit has it; empty for one that is new. */
+export async function readCommittedFile(
+    sessionId: string,
+    rawPath: string
+): Promise<CommittedFile> {
+    const path = checkoutPath(rawPath);
+    const container = path ? await checkoutOf(sessionId) : null;
+    if (!path || !container) return { kind: "unavailable" };
+    const copy = `${container.scratch}/polaris-committed-${sessionId}-${createHash("sha1").update(path).digest("hex")}`;
+    try {
+        return await container.use(async (ports) => {
+            const written = await ports.runIn(container.containerId, [
+                "sh",
+                "-c",
+                'cd "$1" && { git show "HEAD:./$2" > "$3" 2>/dev/null || : > "$3"; }',
+                "sh",
+                container.workdir,
+                path,
+                copy
+            ]);
+            if (written.code !== 0) return { kind: "unavailable" as const };
+            const body = await readAll(
+                await ports.readFile(container.containerId, copy),
+                MAX_FILE_BYTES
+            );
+            await ports.runIn(container.containerId, ["rm", "-f", copy]);
+            return body ? { text: body.toString("utf8") } : { kind: "unavailable" as const };
+        });
+    } catch (error) {
+        console.error(`[agent-session] ${sessionId}: could not read the committed ${path}:`, error);
         return { kind: "unavailable" };
     }
 }
@@ -187,11 +359,11 @@ export const MAX_SUBAGENT_ROWS = 500;
 /** Chunks of a subagent's transcript read at most (`TRANSCRIPT_CHUNK_BYTES` each). */
 const SUBAGENT_CHUNKS = 48;
 
-/** `~/.claude/projects/<project>/.../subagents/<agent>.jsonl`, from the home
- *  or absolute. A config home moved by `CLAUDE_CONFIG_DIR` is still a
+/** `~/.claude/projects/<project>/.../subagents/<agent>.jsonl`, or a workflow's
+ *  `subagents/workflows/<run>/<agent>.jsonl`, from the home or absolute. A config home moved by `CLAUDE_CONFIG_DIR` is still a
  *  `.claude*` directory. No step up, nothing a shell would read. */
 const SUBAGENT_TRANSCRIPT =
-    /^(?:~|(?:\/[A-Za-z0-9._-]+)+)\/\.claude[A-Za-z0-9_-]*\/projects\/(?:[A-Za-z0-9._-]+\/)+subagents\/[A-Za-z0-9._-]+\.jsonl$/;
+    /^(?:~|(?:\/[A-Za-z0-9._-]+)+)\/\.claude[A-Za-z0-9_-]*\/projects\/(?:[A-Za-z0-9._-]+\/)+subagents\/(?:workflows\/[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+\.jsonl$/;
 
 /**
  * A subagent transcript's path, or null for anything else. The path came from

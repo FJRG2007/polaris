@@ -14,6 +14,7 @@ import { useStagedChanges } from "./staged-changes";
 import type { ProjectCapability } from "@polaris/core";
 import { isInFlightStatus } from "@/lib/deploy/status";
 import { ProjectAccessProvider } from "./access-context";
+import { PolarHere } from "@/components/polar/polar-here";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useState, type ReactNode } from "react";
 import { List, ShieldCheck, Waypoints } from "lucide-react";
@@ -100,7 +101,11 @@ export function ProjectDetail({
             }
         };
         const open = () => {
-            if (source || document.visibilityState === "hidden" || typeof EventSource === "undefined")
+            if (
+                source ||
+                document.visibilityState === "hidden" ||
+                typeof EventSource === "undefined"
+            )
                 return;
             const next = new EventSource(
                 `/api/deploy/projects/stream?projectId=${encodeURIComponent(project.id)}`
@@ -184,11 +189,7 @@ export function ProjectDetail({
     const can = (capability: ProjectCapability): boolean => capabilities.includes(capability);
 
     return (
-        <ProjectAccessProvider
-            capabilities={capabilities}
-            isOwner={isOwner}
-            mayExport={mayExport}
-        >
+        <ProjectAccessProvider capabilities={capabilities} isOwner={isOwner} mayExport={mayExport}>
             <div className="flex w-full flex-col gap-4">
                 {!localReady && canManage && (
                     <div className="rounded-lg border border-warning-edge bg-warning-soft px-4 py-3 text-sm text-muted-foreground">
@@ -211,6 +212,10 @@ export function ProjectDetail({
                         {active && <EnvSummary environment={active} />}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        <PolarHere
+                            about={{ kind: "deploy project", id: project.id, name: project.name }}
+                            canManage={canManage}
+                        />
                         {canManage && can("service.create") && active && (
                             <NewServiceButton environmentId={active.id} onChanged={refresh} />
                         )}

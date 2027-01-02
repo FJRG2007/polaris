@@ -12,6 +12,7 @@
  * hostile by default: anything a content script holds, the page can read.
  */
 
+import type { SignInGrant } from "@/lib/polar-sign-in";
 import type { VpnState } from "@/lib/vpn";
 import type { UpdateNotice } from "@/lib/update";
 import type { UpdaterTrouble } from "@/lib/self-update";
@@ -450,14 +451,25 @@ export type Request =
     | { readonly kind: "polarBrowser" }
     /** Withdraws one site, or every one when no site is named. */
     | { readonly kind: "forgetPolarSites"; readonly site?: string }
+    /** Withdraws one "always sign in" answer. */
+    | {
+          readonly kind: "forgetPolarSignIn";
+          readonly asker: string;
+          readonly origin: string;
+          readonly item: string;
+      }
     /** The site question's answer, from the extension's own grant window. */
     | {
           readonly kind: "polarBrowserGrant";
           readonly id: string;
-          readonly grant: "once" | "always" | "deny";
+          readonly grant: "once" | "always" | "never" | "deny";
       }
     /** The Stop button on the bar inside a tab Polar is using. */
     | { readonly kind: "polarBrowserStop" }
+    /** Take over and Give back on that bar, and what was typed in between. */
+    | { readonly kind: "polarBrowserTakeOver" }
+    | { readonly kind: "polarBrowserGiveBack" }
+    | { readonly kind: "polarBrowserTyped"; readonly values: readonly string[] }
     /** The VPN's servers and where this browser leaves from now. */
     | { readonly kind: "vpn" }
     | { readonly kind: "vpnConnect"; readonly nodeId: string }
@@ -604,7 +616,11 @@ export type Reply =
     | { readonly ok: true; readonly status: VaultStatus }
     | {
           readonly ok: true;
-          readonly polarBrowser: { readonly sites: readonly string[] };
+          readonly polarBrowser: {
+              readonly sites: readonly string[];
+              readonly signIns: readonly SignInGrant[];
+              readonly blocked: readonly string[];
+          };
       }
     | {
           readonly ok: true;
@@ -725,6 +741,10 @@ export const FROM_PAGE: ReadonlySet<Request["kind"]> = new Set([
     // Stop on the bar in a tab Polar is using. It can only ever stop Polar,
     // so a page that found a way to send it gains nothing.
     "polarBrowserStop",
+    // The rest of that bar: each only narrows what Polar does or reads.
+    "polarBrowserTakeOver",
+    "polarBrowserGiveBack",
+    "polarBrowserTyped",
     "blocked",
     "itemsFor",
     "fill",

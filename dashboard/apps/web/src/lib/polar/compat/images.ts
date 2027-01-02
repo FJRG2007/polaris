@@ -5,9 +5,16 @@
  * link that needs nothing hosted and that every client can open.
  */
 
+import { companyLimitReached } from "@/lib/polar/company/limits";
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { generateImage } from "ai";
 import { compatCaller } from "@/lib/polar/compat/auth";
-import { compatError, errorResponse, isCompatError, providerError } from "@/lib/polar/compat/errors";
+import {
+    compatError,
+    errorResponse,
+    isCompatError,
+    providerError
+} from "@/lib/polar/compat/errors";
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { imageRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
@@ -16,7 +23,6 @@ import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
 import { appRoom } from "@/lib/polar/gateway/app-plan";
 import { IMAGE_MODELS, resolveImageModel } from "@/lib/polar/gateway/media";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
-
 
 /** One picture as OpenAI answers it. Pure. */
 export function imageDatum(base64: string, mediaType: string, format: "url" | "b64_json") {
@@ -28,7 +34,7 @@ export async function createImages(request: Request): Promise<Response> {
     if (isCompatError(caller)) return errorResponse(caller, "openai");
     const body = await readJsonBody(request, imageRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
-    const admitted = await gatewayAdmission(caller, { perUser: true });
+    const admitted = await gatewayAdmission(caller, { perUser: true, feature: "media" });
     if (admitted) return errorResponse(admitted, "openai");
 
     const rules = await appRoom(caller.profile, (slug) =>
@@ -52,16 +58,31 @@ export async function createImages(request: Request): Promise<Response> {
             "openai"
         );
     }
-    if (resolved.credential.source === "instance" && (await polarLimitReached(caller.userId))) {
+    if (
+        (resolved.credential.source === "instance" && (await polarLimitReached(caller.userId))) ||
+        (await companyLimitReached(caller.userId, resolved.provider, resolved.modelId, resolved.credential))
+    ) {
         return errorResponse(
-            compatError("rate_limit_error", "This account has reached the usage limit an administrator set for the shared model key."),
+            compatError(
+                "rate_limit_error",
+                "This account has reached the usage limit an administrator set for the shared model key."
+            ),
             "openai"
         );
     }
     try {
+        const [prompt] = await guardTexts(
+            {
+                userId: caller.userId,
+                provider: resolved.provider,
+                model: resolved.modelId,
+                surface: "image"
+            },
+            [body.prompt]
+        );
         const result = await generateImage({
             model: resolved.model,
-            prompt: body.prompt,
+            prompt: prompt!,
             n: body.n ?? 1,
             size: body.size as `${number}x${number}` | undefined,
             maxRetries: 0,
@@ -83,7 +104,10 @@ export async function createImages(request: Request): Promise<Response> {
             surface: "api",
             gateway: usageClient(caller)
         }).catch((error: unknown) => {
-            console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
+            console.error(
+                "polar api: usage not recorded",
+                error instanceof Error ? error.message : error
+            );
         });
         const format = body.response_format ?? "b64_json";
         return Response.json(

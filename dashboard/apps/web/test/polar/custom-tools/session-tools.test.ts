@@ -12,6 +12,8 @@ vi.mock("@/lib/agents/session-permissions", async (actual) => ({
     denialMessage: (await actual<typeof import("@/lib/agents/session-permissions")>()).denialMessage
 }));
 vi.mock("@/lib/agents/agent-notices", () => ({ pushPermissionRequest: vi.fn(async () => undefined) }));
+// A session somebody is watching: unattended ones have their own tests.
+vi.mock("@/lib/agents/session-finish", () => ({ unattendedPermission: async () => null }));
 vi.mock("@/lib/polar/custom-tools/runtime", () => ({ sandboxTools: offer.sandboxTools }));
 
 import * as shared from "@/lib/polar/custom-tools/shared";

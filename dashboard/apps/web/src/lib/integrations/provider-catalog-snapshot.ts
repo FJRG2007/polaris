@@ -46,6 +46,15 @@ let feedRecords: readonly ModelProviderSeed[] | null = null;
 /** Hold the feed's records, which then stand over the image's slug by slug. */
 export function holdFeedRecords(records: readonly ModelProviderSeed[] | null): void {
     feedRecords = records;
+    curated = null;
+}
+
+let curated: Map<string, ModelProviderSeed> | null = null;
+
+/** The curated record of a provider, for what the stored row does not hold. */
+export function curatedProvider(slug: string): ModelProviderSeed | undefined {
+    curated ??= new Map(mergeCurated(bundled, feedRecords).map((seed) => [seed.slug, seed]));
+    return curated.get(slug);
 }
 
 /** The curated providers: the feed's over the image's, as catalog rows. */

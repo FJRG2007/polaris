@@ -8,6 +8,7 @@
  * nothing here rather than an error.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { HfSearchHit } from "@/lib/polar/local-models/hf";
@@ -23,6 +24,7 @@ export function HubResults({
     query: string;
     onDownload: (repo: string, name: string) => void;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("modelMarket");
     const [sort, setSort] = useState<(typeof SORTS)[number]>("downloads");
     const [format, setFormat] = useState<"gguf" | "mlx">("gguf");
@@ -111,8 +113,8 @@ export function HubResults({
                             {hit.gated ? <Badge variant="warning">{t("hub.gated")}</Badge> : null}
                             <span className={cn(settingType.small, "text-muted-foreground")}>
                                 {t("hub.stats", {
-                                    downloads: hit.downloads.toLocaleString(),
-                                    likes: hit.likes.toLocaleString()
+                                    downloads: display.number(hit.downloads),
+                                    likes: display.number(hit.likes)
                                 })}
                             </span>
                             {hit.format === "gguf" ? (

@@ -6,12 +6,14 @@
  * queued while the agent works, and the transcript download.
  */
 
+import { CliHistoryDialog } from "@/components/polar/cli-history";
 import { useDisplayFormat } from "@/components/display-format";
 import { saveFile } from "@/components/transfers/move-file";
+import { useState } from "react";
 import * as codeStatus from "@/lib/polar/code-status";
 import type { PolarCodeThread } from "@/lib/polar/code";
 import { QueueItem } from "@/components/polar/elements/queue";
-import { AlertTriangle, Download, GitBranch, Keyboard, MoreHorizontal, Workflow, X } from "lucide-react";
+import { AlertTriangle, Download, GitBranch, History, Keyboard, MoreHorizontal, Workflow, X } from "lucide-react";
 import { counterText } from "@/components/polar/polar-subagents";
 import { formatTokens, formatUsd } from "@/lib/polar/usage-format";
 import type { TranscriptFormat } from "@/lib/polar/code-transcript";
@@ -260,6 +262,7 @@ export function CodeQueuedList({
  *  the bar so only what most turns use stays in sight. */
 export function CodeSessionMenu({ sessionId, onKeysHelp }: { sessionId: string; onKeysHelp: () => void }) {
     const t = useTranslations("polar");
+    const [history, setHistory] = useState(false);
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -273,6 +276,10 @@ export function CodeSessionMenu({ sessionId, onKeysHelp }: { sessionId: string; 
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-48">
+                <DropdownMenuItem onSelect={() => setHistory(true)}>
+                    <History />
+                    {t("code.cliHistory.menu")}
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => downloadTranscript(sessionId, "md", t("code.export.markdown"))}>
                     <Download />
                     {t("code.export.asMarkdown")}
@@ -286,6 +293,7 @@ export function CodeSessionMenu({ sessionId, onKeysHelp }: { sessionId: string; 
                     {t("code.keys.shortcuts")}
                 </DropdownMenuItem>
             </DropdownMenuContent>
+            <CliHistoryDialog sessionId={sessionId} open={history} onOpenChange={setHistory} />
         </DropdownMenu>
     );
 }

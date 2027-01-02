@@ -1,9 +1,8 @@
 "use client";
 
 /**
- * Code's one picker: a model, from one of the person's sources. Drawn as the
- * chat's model selector (provider marks, a fuzzy search, rows added as the
- * list scrolls), with each source - a subscription, an API key, the
+ * Code's one picker: a model, from one of the person's sources. It opens the
+ * same menu as the chat's (`model-picker-menu.tsx`), with each source - a subscription, an API key, the
  * deployment's keys, a machine's own sign-in - as a group, "Recent" on top and
  * the groups in the person's own order. A search instead ranks the maker's
  * own group first (`isFirstParty`), and each model row draws its maker's own
@@ -11,35 +10,35 @@
  * `resolveCodeEngine`'s business; no tool is named here.
  */
 
+import { LimitsLeft } from "@/components/polar/access/limits-left";
 import Fuse from "fuse.js";
+import { cn } from "@polaris/ui";
 import * as core from "@polaris/core";
-import Link from "next/link";
-import { MARKETPLACE_PATH } from "@/lib/marketplace/address";
-import { useEffect, useMemo, useState } from "react";
-import {
-    ArrowDownUp,
-    Check,
-    ChevronLeft,
-    ChevronRight,
-    History,
-    KeyRound,
-    Shuffle
-} from "lucide-react";
-import { cn, MenuSearch } from "@polaris/ui";
-import {
-    SheetMenu,
-    SheetMenuContent,
-    SheetMenuItem,
-    SheetMenuLabel,
-    SheetMenuSeparator,
-    SheetMenuTrigger
-} from "@/components/polar/elements/sheet-menu";
-import { applyOrder } from "@/lib/polar/picker-order";
-import { SourceProblemNotes } from "@/components/polar/elements/source-problem-notes";
-import type { SourceProblem } from "@/lib/polar/source-problems";
+import { KeyRound, Shuffle } from "lucide-react";
+import { repoSlugKey } from "@/lib/agents/repo-model";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
 import { AgentLogo, IntegrationLogo } from "@/components/logos";
+import { cleanModelId, isModelId } from "@/lib/polar/model-id";
+import { useCallback, useMemo, type ReactNode } from "react";
+import type { SourceProblem } from "@/lib/polar/source-problems";
+import { applyOrder, favoriteKey } from "@/lib/polar/picker-order";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
+import { claudeProviderOf, planProviderOf } from "@/lib/polar/chatgpt-plan/accounts";
+import { SheetMenuItem, SheetMenuLabel } from "@/components/polar/elements/sheet-menu";
+import {
+    ModelPickerMenu,
+    type PickerGroup,
+    type PickerRow
+} from "@/components/polar/elements/model-picker-menu";
+import {
+    effortPanel,
+    speedPanel,
+    type ModelSpeed,
+    makerLogo,
+    MODEL_TRIGGER,
+    type ModelEffort
+} from "@/components/polar/elements/model-selector";
 import {
     AUTOMATIC_PICK,
     isAutomaticPick,
@@ -50,18 +49,6 @@ import {
     type CodeSource,
     type CodeSourceModel
 } from "@/lib/polar/agents/code-sources";
-import { repoSlugKey } from "@/lib/agents/repo-model";
-import { cleanModelId, isModelId } from "@/lib/polar/model-id";
-import { claudeProviderOf, planProviderOf } from "@/lib/polar/chatgpt-plan/accounts";
-import {
-    firstModels,
-    MODEL_TRIGGER,
-    MODELS_PAGE,
-    MoreModels,
-    type ModelEffort
-} from "@/components/polar/elements/model-selector";
-import { SourceOrderList } from "@/components/polar/elements/source-order";
-import { usePickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 
 type Words = NamespaceTranslator<"polar">;
 
@@ -100,15 +87,9 @@ export function SourceMark({ source, className }: { source: CodeSource; classNam
     );
 }
 
-function Mark({ on }: { on: boolean }) {
-    return <Check className={cn("ms-auto size-3.5 shrink-0 text-primary", !on && "opacity-0")} />;
-}
-
-interface Row {
-    readonly source: string;
+interface Row extends PickerRow {
     readonly title: string;
-    readonly model: CodeSourceModel;
-    readonly name: string;
+    readonly entry: CodeSourceModel;
 }
 
 /** The most sources a typed model id is offered with, so a long list of keys
@@ -166,56 +147,24 @@ function isRowId(
     return isModelId(typed, model.provider, model.model, known);
 }
 
-const same = (pick: CodePick | null, source: string, model: string | null) =>
-    pick?.source === source && pick.model === model;
-
-/** The effort steps, drawn inside the model menu with a way back to the list. */
-function EffortSteps({ effort, onBack }: { effort: ModelEffort; onBack: () => void }) {
-    const t = useTranslations("polar");
-    const top = effort.levels.length > 2 ? effort.levels.at(-1) : undefined;
-    return (
-        <>
-            <SheetMenuItem
-                onSelect={(event) => {
-                    event.preventDefault();
-                    onBack();
-                }}
-            >
-                <ChevronLeft className="size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 truncate">{t("effort.title")}</span>
-            </SheetMenuItem>
-            <p className="px-2 pt-1 pb-2 text-xs text-muted-foreground">{t("effort.intro")}</p>
-            {effort.levels.map((level) => (
-                <SheetMenuItem
-                    key={level}
-                    role="menuitemradio"
-                    aria-checked={level === effort.value}
-                    onSelect={() => effort.onChange(level)}
-                >
-                    <span className="min-w-0 truncate" title={effort.labelOf(level)}>
-                        {effort.labelOf(level)}
-                    </span>
-                    {level === effort.recommended ? (
-                        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
-                            {t("effort.recommended")}
-                        </span>
-                    ) : level === top ? (
-                        <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning">
-                            {t("effort.moreUsage")}
-                        </span>
-                    ) : null}
-                    <Check
-                        aria-hidden
-                        className={
-                            level === effort.value
-                                ? "ms-auto size-3.5 shrink-0 text-primary"
-                                : "ms-auto size-3.5 shrink-0 opacity-0"
-                        }
-                    />
-                </SheetMenuItem>
-            ))}
-        </>
-    );
+/** A source as the picker's menu lists it. */
+function codeGroup(
+    source: CodeSource,
+    models: readonly Row[],
+    blocked: string | undefined,
+    t: Words
+): PickerGroup<Row> {
+    return {
+        key: source.key,
+        title: sourceTitle(source, t),
+        detail: sourceDetail(source, t),
+        mark: (className) => <SourceMark source={source} className={className} />,
+        notes: source.readiness === "missing" ? [t("code.notSignedIn")] : [],
+        blocked,
+        // A plan, or a tool signed in with one: there is no bill per token.
+        included: source.kind === "subscription" || source.kind === "machine",
+        models
+    };
 }
 
 export function CodeModelPicker({
@@ -227,6 +176,7 @@ export function CodeModelPicker({
     open,
     onOpenChange,
     effort = null,
+    speed = null,
     problems = null,
     unavailable = null,
     triggerClassName,
@@ -262,17 +212,11 @@ export function CodeModelPicker({
     /** The picked tool's effort steps, chosen inside this menu; none when it
      *  takes no effort level. */
     effort?: ModelEffort | null;
+    /** Set where the session's model has a faster tier. */
+    speed?: ModelSpeed | null;
 }) {
     const t = useTranslations("polar");
-    const { prefs, setOrder, failed } = usePickerPrefs();
-    // The effort steps drawn in place of the list, the way a submenu opens,
-    // which works the same in a dropdown and in a phone sheet.
-    const [choosingEffort, setChoosingEffort] = useState(false);
-    const [query, setQuery] = useState("");
-    const [ordering, setOrdering] = useState(false);
-    const [limit, setLimit] = useState(MODELS_PAGE);
-    useEffect(() => setLimit(MODELS_PAGE), [query]);
-
+    const { prefs } = usePickerPrefs();
     const ordered = useMemo(
         () => applyOrder(sources ?? [], (source) => source.key, prefs.order),
         [sources, prefs.order]
@@ -282,11 +226,22 @@ export function CodeModelPicker({
     const rows = useMemo<Row[]>(
         () =>
             ordered.flatMap((source) =>
-                source.models.map((model) => ({
+                source.models.map((entry) => ({
                     source: source.key,
                     title: `${sourceTitle(source, t)} ${sourceDetail(source, t) ?? ""}`,
-                    model,
-                    name: model.model ? model.name : t("code.sources.default")
+                    entry,
+                    model: entry.model,
+                    name: rowName(entry),
+                    facts: entry.facts,
+                    mark: entry.model
+                        ? () => (
+                              <IntegrationLogo
+                                  slug={makerLogo(entry.model!) ?? modelMaker(entry)}
+                                  name={modelMaker(entry)}
+                                  className="size-3.5 shrink-0"
+                              />
+                          )
+                        : undefined
                 }))
             ),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,66 +250,108 @@ export function CodeModelPicker({
     const index = useMemo(
         () =>
             new Fuse(rows, {
-                keys: ["name", "model.model", "title"],
+                keys: ["name", "model", "title"],
                 threshold: 0.35,
                 ignoreLocation: true
             }),
         [rows]
     );
-    const searching = query.trim().length > 0;
-    // The models a pasted id names, ones this caller can pick first.
-    const exact = useMemo(() => {
-        if (!searching) return [];
-        const usable = (row: Row) => Number(!unavailable?.[row.source]);
-        return rows
-            .filter((row) => {
-                const owner = ordered.find((entry) => entry.key === row.source);
-                return owner ? isRowId(query, owner, row.model, modelIds) : false;
-            })
-            .sort((left, right) => usable(right) - usable(left));
-    }, [ordered, rows, query, searching, modelIds, unavailable]);
-    const groups = useMemo(() => {
-        const fuzzy = searching ? index.search(query.trim()).map((result) => result.item) : rows;
-        const found = [...exact, ...fuzzy.filter((row) => !exact.includes(row))];
-        const grouped = ordered
-            .map((source) => ({ source, models: found.filter((row) => row.source === source.key) }))
-            .filter((group) => group.models.length > 0);
-        if (!searching) return grouped;
-        // A model's maker answers first (Anthropic for "claude"), then the
-        // resellers; the person's own order holds within each (a stable sort).
-        const firstParty = (group: (typeof grouped)[number]) =>
-            group.models.some((row) => isFirstParty(group.source, row.model));
-        const place = (group: (typeof grouped)[number]) => {
-            const at = exact.findIndex((row) => row.source === group.source.key);
-            return at < 0 ? exact.length : at;
-        };
-        return [...grouped].sort(
-            (left, right) =>
-                place(left) - place(right) || Number(firstParty(right)) - Number(firstParty(left))
+    const grouped = useCallback(
+        (found: readonly Row[]) =>
+            ordered
+                .map((entry) =>
+                    codeGroup(
+                        entry,
+                        found.filter((row) => row.source === entry.key),
+                        unavailable?.[entry.key],
+                        t
+                    )
+                )
+                .filter((group) => group.models.length > 0),
+        [ordered, unavailable, t]
+    );
+    const groups = useMemo(() => grouped(rows), [grouped, rows]);
+    /** The models a pasted id names, ones this caller can pick first. */
+    const exactRows = useCallback(
+        (query: string) => {
+            const usable = (row: Row) => Number(!unavailable?.[row.source]);
+            return rows
+                .filter((row) => {
+                    const owner = ordered.find((entry) => entry.key === row.source);
+                    return owner ? isRowId(query, owner, row.entry, modelIds) : false;
+                })
+                .sort((left, right) => usable(right) - usable(left));
+        },
+        [rows, ordered, unavailable, modelIds]
+    );
+    const find = useCallback(
+        (query: string) => {
+            const exact = exactRows(query);
+            const fuzzy = index.search(query.trim()).map((result) => result.item);
+            // A model's maker answers first (Anthropic for "claude"), then the
+            // resellers; the person's own order holds within each (a stable sort).
+            const firstParty = (group: PickerGroup<Row>) => {
+                const owner = ordered.find((entry) => entry.key === group.key);
+                return Number(
+                    owner ? group.models.some((row) => isFirstParty(owner, row.entry)) : false
+                );
+            };
+            const place = (group: PickerGroup<Row>) => {
+                const at = exact.findIndex((row) => row.source === group.key);
+                return at < 0 ? exact.length : at;
+            };
+            return grouped([...exact, ...fuzzy.filter((row) => !exact.includes(row))]).sort(
+                (left, right) => place(left) - place(right) || firstParty(right) - firstParty(left)
+            );
+        },
+        [exactRows, index, ordered, grouped]
+    );
+    /** Any model id can be typed: a tool's list, however it was read, is never
+     *  the whole of what it accepts. */
+    const typedRows = (query: string): ReactNode => {
+        const typed = cleanModelId(query);
+        const exact = exactRows(query);
+        // A listed model's full id is that model, never a new name to send elsewhere.
+        if (exact.length > 0 && exact.every((row) => row.model !== typed)) return null;
+        if (!core.SAFE_MODEL_ID.test(typed)) return null;
+        const targets = typedTargets(
+            ordered.filter((entry) => !unavailable?.[entry.key]),
+            typed,
+            t
         );
-    }, [ordered, rows, index, query, searching, exact]);
-    const { shown, more } = useMemo(() => firstModels(groups, limit), [groups, limit]);
-    // Any model id can be typed: a tool's list, however it was read, is never
-    // the whole of what it accepts.
-    const typed = cleanModelId(query);
-    // A listed model's full id is that model, never a new name to send elsewhere.
-    const qualified = exact.length > 0 && exact.every((row) => row.model.model !== typed);
-    const typedSources = useMemo(
-        () => (searching && !qualified && core.SAFE_MODEL_ID.test(typed) ? typedTargets(ordered.filter((entry) => !unavailable?.[entry.key]), typed, t) : []),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [ordered, searching, typed, qualified]
-    );
-    const recent = useMemo(
-        () =>
-            prefs.recent.flatMap((pick) => {
-                const source = ordered.find((entry) => entry.key === pick.source);
-                if (source && unavailable?.[source.key]) return [];
-                const model = source?.models.find((entry) => entry.model === pick.model);
-                return source && model ? [{ source, model }] : [];
-            }),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [prefs.recent, ordered]
-    );
+        if (targets.length === 0) return null;
+        return (
+            <div data-typed-model>
+                <SheetMenuLabel>{t("picker.typed")}</SheetMenuLabel>
+                {targets.map(({ source: entry, title, detail }) => {
+                    const owner = detail ? `${title} - ${detail}` : title;
+                    return (
+                        <SheetMenuItem
+                            key={`typed-${entry.key}`}
+                            onSelect={() =>
+                                onChange({
+                                    source: entry.key,
+                                    provider: entry.models[0]?.provider ?? "",
+                                    model: typed
+                                })
+                            }
+                        >
+                            <SourceMark source={entry} className="size-3.5 shrink-0" />
+                            <span className="min-w-0 truncate" title={typed}>
+                                {t("picker.useTyped", { model: typed })}
+                            </span>
+                            <span
+                                className="min-w-0 shrink truncate text-xs text-muted-foreground"
+                                title={owner}
+                            >
+                                {owner}
+                            </span>
+                        </SheetMenuItem>
+                    );
+                })}
+            </div>
+        );
+    };
 
     const source = ordered.find((entry) => entry.key === value?.source) ?? null;
     const model = source?.models.find((entry) => entry.model === (value?.model ?? null)) ?? null;
@@ -364,22 +361,33 @@ export function CodeModelPicker({
         : source
           ? `${model ? rowName(model) : (value?.model ?? t("code.sources.default"))} - ${sourceTitle(source, t)}`
           : (unknownLabel ?? t("picker.none"));
-    const pick = (entry: CodeSource, row: CodeSourceModel) =>
-        onChange({ source: entry.key, provider: row.provider, model: row.model });
 
     return (
-        <SheetMenu
+        <ModelPickerMenu
+            note={<LimitsLeft />}
+            title={t("code.model")}
+            disabled={disabled || sources === null}
             open={open}
-            onOpenChange={(next) => {
-                onOpenChange?.(next);
-                if (next) return;
-                setQuery("");
-                setOrdering(false);
-                setChoosingEffort(false);
-                setLimit(MODELS_PAGE);
-            }}
-        >
-            <SheetMenuTrigger disabled={disabled || sources === null}>
+            onOpenChange={onOpenChange}
+            groups={groups}
+            find={find}
+            picked={value && !auto ? favoriteKey(value.source, value.model) : null}
+            onPick={(row) =>
+                onChange({ source: row.source, provider: row.entry.provider, model: row.model })
+            }
+            extra={typedRows}
+            problems={problems}
+            panels={[...effortPanel(effort, t), ...speedPanel(speed, t)]}
+            automatic={
+                automatic
+                    ? {
+                          picked: auto,
+                          hint: automaticHint ?? t("picker.automaticHint"),
+                          onPick: () => onChange(AUTOMATIC_PICK)
+                      }
+                    : null
+            }
+            trigger={
                 <button
                     type="button"
                     title={label}
@@ -397,262 +405,7 @@ export function CodeModelPicker({
                         {label}
                     </span>
                 </button>
-            </SheetMenuTrigger>
-            <SheetMenuContent
-                title={t("code.model")}
-                align="start"
-                className="max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain pt-2"
-                onEscapeKeyDown={(event) => {
-                    if (!query) return;
-                    event.preventDefault();
-                    setQuery("");
-                }}
-            >
-                {effort && choosingEffort ? (
-                    <EffortSteps effort={effort} onBack={() => setChoosingEffort(false)} />
-                ) : ordering ? (
-                    <>
-                        <SheetMenuLabel>{t("picker.order")}</SheetMenuLabel>
-                        <SourceOrderList
-                            entries={ordered.map((entry) => ({
-                                key: entry.key,
-                                name: [sourceTitle(entry, t), sourceDetail(entry, t)]
-                                    .filter(Boolean)
-                                    .join(" - "),
-                                icon: <SourceMark source={entry} className="size-3.5 shrink-0" />
-                            }))}
-                            order={prefs.order}
-                            onOrder={setOrder}
-                        />
-                        {failed ? (
-                            <p role="alert" className="px-2 pb-1 text-xs text-danger-ink">
-                                {t("picker.orderFailed")}
-                            </p>
-                        ) : null}
-                        <SheetMenuSeparator />
-                        <SheetMenuItem
-                            onSelect={(event) => {
-                                event.preventDefault();
-                                setOrdering(false);
-                            }}
-                        >
-                            {t("picker.orderDone")}
-                        </SheetMenuItem>
-                    </>
-                ) : (
-                    <>
-                        {!searching ? <SourceProblemNotes problems={problems} /> : null}
-                        {rows.length > 0 ? (
-                            <MenuSearch
-                                value={query}
-                                onChange={setQuery}
-                                placeholder={t("picker.search")}
-                            />
-                        ) : null}
-                        {searching && groups.length === 0 && typedSources.length === 0 ? (
-                            <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-                                {t("picker.noMatch")}
-                            </p>
-                        ) : null}
-                        {!searching && automatic ? (
-                            <>
-                                <SheetMenuItem
-                                    onSelect={() => onChange(AUTOMATIC_PICK)}
-                                    className="items-start"
-                                >
-                                    <Shuffle
-                                        className="mt-0.5 size-3.5 shrink-0 text-primary"
-                                        aria-hidden
-                                    />
-                                    <span className="flex min-w-0 flex-col">
-                                        <span className="truncate">{t("picker.automatic")}</span>
-                                        <span className="text-xs text-muted-foreground">
-                                            {automaticHint ?? t("picker.automaticHint")}
-                                        </span>
-                                    </span>
-                                    <Mark on={auto} />
-                                </SheetMenuItem>
-                                <SheetMenuSeparator />
-                            </>
-                        ) : null}
-                        {!searching && recent.length > 0 ? (
-                            <>
-                                <SheetMenuLabel className="flex items-center gap-1.5">
-                                    <History className="size-3.5 shrink-0" aria-hidden />
-                                    {t("picker.recent")}
-                                </SheetMenuLabel>
-                                {recent.map((entry) => (
-                                    <SheetMenuItem
-                                        key={`recent-${entry.source.key}-${entry.model.model ?? ""}`}
-                                        onSelect={() => pick(entry.source, entry.model)}
-                                    >
-                                        <SourceMark
-                                            source={entry.source}
-                                            className="size-3.5 shrink-0"
-                                        />
-                                        <span
-                                            className="min-w-0 truncate"
-                                            title={rowName(entry.model)}
-                                        >
-                                            {rowName(entry.model)}
-                                        </span>
-                                        <span className="min-w-0 shrink truncate text-xs text-muted-foreground">
-                                            {sourceTitle(entry.source, t)}
-                                        </span>
-                                    </SheetMenuItem>
-                                ))}
-                                <SheetMenuSeparator />
-                            </>
-                        ) : null}
-                        {shown.map((group) => {
-                            const detail = sourceDetail(group.source, t);
-                            return (
-                                <div key={group.source.key} data-source={group.source.key}>
-                                    <SheetMenuLabel className="flex min-w-0 items-center gap-1.5">
-                                        <SourceMark
-                                            source={group.source}
-                                            className="size-3.5 shrink-0"
-                                        />
-                                        <span
-                                            className="min-w-0 truncate"
-                                            title={sourceTitle(group.source, t)}
-                                        >
-                                            {sourceTitle(group.source, t)}
-                                        </span>
-                                        {detail ? (
-                                            <span
-                                                className="min-w-0 truncate text-xs font-normal text-muted-foreground"
-                                                title={detail}
-                                            >
-                                                {detail}
-                                            </span>
-                                        ) : null}
-                                    </SheetMenuLabel>
-                                    {group.source.readiness === "missing" ? (
-                                        <p className="px-2 pb-1 text-xs text-muted-foreground">
-                                            {t("code.notSignedIn")}
-                                        </p>
-                                    ) : null}
-                                    {unavailable?.[group.source.key] ? (
-                                        <p
-                                            data-unavailable
-                                            className="px-2 pb-1 text-xs text-muted-foreground"
-                                        >
-                                            {unavailable[group.source.key]}
-                                        </p>
-                                    ) : null}
-                                    {group.models.map((row) => (
-                                        <SheetMenuItem
-                                            key={row.model.model ?? "default"}
-                                            disabled={Boolean(unavailable?.[group.source.key])}
-                                            onSelect={() => pick(group.source, row.model)}
-                                        >
-                                            {row.model.model ? (
-                                                <IntegrationLogo
-                                                    slug={modelMaker(row.model)}
-                                                    name={modelMaker(row.model)}
-                                                    className="size-3.5 shrink-0"
-                                                />
-                                            ) : null}
-                                            <span className="min-w-0 truncate" title={row.name}>
-                                                {row.name}
-                                            </span>
-                                            <Mark
-                                                on={same(value, group.source.key, row.model.model)}
-                                            />
-                                        </SheetMenuItem>
-                                    ))}
-                                </div>
-                            );
-                        })}
-                        {typedSources.length > 0 ? (
-                            <div data-typed-model>
-                                <SheetMenuLabel>{t("picker.typed")}</SheetMenuLabel>
-                                {typedSources.map(({ source: entry, title, detail }) => {
-                                    const owner = detail ? `${title} - ${detail}` : title;
-                                    return (
-                                        <SheetMenuItem
-                                            key={`typed-${entry.key}`}
-                                            onSelect={() =>
-                                                onChange({
-                                                    source: entry.key,
-                                                    provider: entry.models[0]?.provider ?? "",
-                                                    model: typed
-                                                })
-                                            }
-                                        >
-                                            <SourceMark
-                                                source={entry}
-                                                className="size-3.5 shrink-0"
-                                            />
-                                            <span className="min-w-0 truncate" title={typed}>
-                                                {t("picker.useTyped", { model: typed })}
-                                            </span>
-                                            <span
-                                                className="min-w-0 shrink truncate text-xs text-muted-foreground"
-                                                title={owner}
-                                            >
-                                                {owner}
-                                            </span>
-                                        </SheetMenuItem>
-                                    );
-                                })}
-                            </div>
-                        ) : null}
-                        {more ? (
-                            <MoreModels
-                                onMore={() => setLimit((current) => current + MODELS_PAGE)}
-                                label={t("picker.more")}
-                            />
-                        ) : null}
-                        {searching ? null : (
-                            <>
-                                <SheetMenuSeparator />
-                                {effort ? (
-                                    <SheetMenuItem
-                                        onSelect={(event) => {
-                                            event.preventDefault();
-                                            setChoosingEffort(true);
-                                        }}
-                                    >
-                                        <span className="min-w-0 flex-1 truncate">
-                                            {t("effort.title")}
-                                        </span>
-                                        <span className="min-w-0 truncate text-xs text-muted-foreground">
-                                            {effort.value === null
-                                                ? t("effort.default")
-                                                : effort.labelOf(effort.value)}
-                                        </span>
-                                        <ChevronRight
-                                            className="size-3.5 shrink-0 text-muted-foreground"
-                                            aria-hidden
-                                        />
-                                    </SheetMenuItem>
-                                ) : null}
-                                {ordered.length > 1 ? (
-                                    <SheetMenuItem
-                                        onSelect={(event) => {
-                                            event.preventDefault();
-                                            setOrdering(true);
-                                        }}
-                                    >
-                                        <ArrowDownUp className="size-3.5 shrink-0" aria-hidden />
-                                        {t("picker.order")}
-                                    </SheetMenuItem>
-                                ) : null}
-                                <SheetMenuItem asChild>
-                                    <Link href={MARKETPLACE_PATH}>{t("picker.browse")}</Link>
-                                </SheetMenuItem>
-                                <SheetMenuItem asChild>
-                                    <Link href="/polar/settings/providers">
-                                        {t("picker.manage")}
-                                    </Link>
-                                </SheetMenuItem>
-                            </>
-                        )}
-                    </>
-                )}
-            </SheetMenuContent>
-        </SheetMenu>
+            }
+        />
     );
 }

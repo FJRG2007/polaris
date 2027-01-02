@@ -11,6 +11,7 @@ import type { ModelMessage } from "ai";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { warnNearLimit } from "@/lib/polar/gateway/app-warnings";
 import { appAdmission } from "@/lib/polar/gateway/app-admission";
+import { UNRESTRICTED, allowsFeature, type Feature } from "@/lib/polar/company/rules";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
 import type { GatewayUsageClient } from "@/lib/polar/usage";
@@ -80,8 +81,11 @@ const CAP_REACHED = {
  *  call may not run. */
 export async function gatewayAdmission(
     caller: CompatCaller,
-    { perUser = false }: { perUser?: boolean } = {}
+    { perUser = false, feature }: { perUser?: boolean; feature?: Feature } = {}
 ): Promise<CompatError | null> {
+    // The company's switches hold on every wire, not only the chat ones.
+    if (feature && !allowsFeature(caller.access.company ?? UNRESTRICTED, feature))
+        return compatError("permission_error", "Your organization has turned this off for this account.");
     if (perUser) {
         const user = await rateLimit(`polar-api:${caller.userId}`, CALLS_PER_USER_MINUTE, 60_000);
         if (!user.ok) return limited(user.retryAfterMs, "Too many requests to Polar from this account. Try again shortly.");

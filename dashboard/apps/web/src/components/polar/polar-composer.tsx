@@ -13,8 +13,9 @@
  * and saying so beats a composer that is missing buttons.
  */
 
+import { useWindowDrop } from "@/components/polar/use-window-drop";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Undo2, WandSparkles, X } from "lucide-react";
 import { cn } from "@polaris/ui";
 import type { Payer } from "@/lib/polar/shared";
 import type { VoiceAvailability } from "@/lib/polar/voice-call";
@@ -24,6 +25,7 @@ import {
     useCallback,
     useMemo,
     useRef,
+    useState,
     type ReactNode,
     type Ref,
     type TextareaHTMLAttributes
@@ -34,7 +36,11 @@ import {
     isAttachShortcut,
     type PlusMenuView
 } from "@/components/polar/composer-plus-menu";
-import { ImproveButton } from "@/components/polar/improve-button";
+import { ImproveControl, useImprove } from "@/components/polar/improve-button";
+import {
+    ComposerOverflowContext,
+    type OverflowItem
+} from "@/components/polar/composer-overflow";
 import { PermissionModeSwitch } from "@/components/polar/permission-mode-switch";
 import { AttachmentList, type AttachmentData } from "@/components/polar/elements/attachments";
 import { DictationButton, VoiceModeButton, type VoiceNotice } from "@/components/polar/polar-voice";
@@ -44,8 +50,12 @@ import {
     PromptInputHeader,
     PromptInputSubmit,
     PromptInputTextarea,
-    PromptInputTools
+    PromptInputTools,
+    type PromptHighlight
 } from "@/components/polar/elements/prompt-input";
+import { pasteBecomesFile } from "@/lib/polar/long-paste";
+import { recallPrompt } from "@/lib/polar/prompt-recall";
+import type { ConversationServers } from "@/components/polar/menu/menu-store";
 
 /** What the microphone needs, owned by Polar's chat and lent to Code. */
 export interface PolarVoiceKit {
@@ -69,6 +79,8 @@ export type ComposerAttach =
           readonly onFailed: (message: string) => void;
           readonly onRemove: (file: AttachmentData) => void;
           readonly onRetry: (file: AttachmentData) => void;
+          /** Set where nothing around the composer takes a drop itself. */
+          readonly takesDrops?: boolean;
       };
 
 /** A voice conversation from this composer, or why there is none. */
@@ -81,6 +93,7 @@ type TextareaExtras = Omit<
 >;
 
 export function PolarComposer({
+    dictation,
     kit,
     notice,
     onNotice,
@@ -93,7 +106,12 @@ export function PolarComposer({
     maxLength = 20_000,
     textareaRef,
     textareaProps,
+    marks = [],
+    servers,
+    onMake,
+    onComputer,
     onSubmit,
+    sent,
     header,
     beforeInput,
     picker,
@@ -112,6 +130,8 @@ export function PolarComposer({
     className
 }: {
     kit: PolarVoiceKit;
+    /** Offers Polar's dictation on a phone too. */
+    dictation?: boolean;
     notice: VoiceNotice | null;
     onNotice: (notice: VoiceNotice | null) => void;
     inputId: string;
@@ -125,7 +145,16 @@ export function PolarComposer({
     textareaRef?: Ref<HTMLTextAreaElement>;
     /** Keys, paste and the like, for a side that does more with the box. */
     textareaProps?: TextareaExtras;
+    /** The references in the text, marked behind it. */
+    marks?: readonly PromptHighlight[];
+    /** This conversation's connector switches, offered in the "+" menu. */
+    servers?: ConversationServers;
+    onMake?: (kind: "image" | "video") => void;
+    /** Aim the next message at the person's computer. */
+    onComputer?: () => void;
     onSubmit: () => void;
+    /** What was sent before here, oldest first, for arrow up to bring back. */
+    sent?: readonly string[];
     /** Chips above the box: the page, a reply, an edit. */
     header?: ReactNode;
     /** Drawn between the notices and the box. */
@@ -167,6 +196,7 @@ export function PolarComposer({
 }) {
     const t = useTranslations("polar");
     const own = useRef<HTMLTextAreaElement | null>(null);
+    const recalled = useRef<number | null>(null);
     const openFiles = useRef<(() => void) | null>(null);
     const registerOpenFiles = useCallback((open: (() => void) | null) => {
         openFiles.current = open;
@@ -180,6 +210,15 @@ export function PolarComposer({
     const latest = useRef(value);
     latest.current = value;
     const files = "files" in attach ? attach.files : [];
+    // A phone's row holds four controls; the rest are offered inside "+".
+    const [overflow, setOverflow] = useState<readonly OverflowItem[]>([]);
+    const registerOverflow = useCallback((id: string, item: OverflowItem | null) => {
+        setOverflow((now) => {
+            const rest = now.filter((one) => one.id !== id);
+            return item ? [...rest, item] : rest;
+        });
+    }, []);
+    const improve = useImprove({ value, onChange: onValueChange, purpose: "prompt", disabled });
     // A ceiling on subagents typed in the message is marked, as Claude Code
     // marks a keyword it acts on; in backticks it is only quoted.
     const budget = useMemo(() => readPromptBudget(value), [value]);
@@ -195,6 +234,11 @@ export function PolarComposer({
         : null;
     const empty = !value.trim() && files.length === 0 && !sendable;
 
+    useWindowDrop(
+        own,
+        "files" in attach && attach.takesDrops && !attach.disabled && !hidden ? attach.onFiles : null
+    );
+
     const setRef = (node: HTMLTextAreaElement | null) => {
         own.current = node;
         if (typeof textareaRef === "function") textareaRef(node);
@@ -205,6 +249,20 @@ export function PolarComposer({
         <BorderBeam active={streaming} className={cn(hidden && "hidden", className)}>
             <PromptInput
                 onSubmit={onSubmit}
+                onDragOver={(event) => {
+                    if (!("files" in attach) || !attach.takesDrops) return;
+                    if (!event.dataTransfer.types.includes("Files")) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = attach.disabled ? "none" : "copy";
+                }}
+                onDrop={(event) => {
+                    if (!("files" in attach) || !attach.takesDrops) return;
+                    if (!event.dataTransfer.types.includes("Files")) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!attach.disabled) attach.onFiles(Array.from(event.dataTransfer.files));
+                }}
                 onKeyDownCapture={(event) => {
                     // Shift+Tab moves to the next permission mode, as in Claude Code.
                     if (
@@ -260,17 +318,62 @@ export function PolarComposer({
                     ref={setRef}
                     id={inputId}
                     value={value}
-                    highlight={highlight}
+                    marks={highlight ? [highlight, ...marks] : marks}
                     maxLength={maxLength}
                     disabled={disabled}
                     placeholder={placeholder}
                     onChange={(event) => onValueChange(event.target.value)}
                     onSubmitKey={onSubmit}
+                    onKeyDown={(event) => {
+                        textareaProps?.onKeyDown?.(event);
+                        if (event.defaultPrevented || !sent) return;
+                        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+                            return;
+                        const step =
+                            event.key === "ArrowUp"
+                                ? "older"
+                                : event.key === "ArrowDown"
+                                  ? "newer"
+                                  : null;
+                        if (!step) return;
+                        // Inside a message of several lines the arrows move the
+                        // caret; only from its first or last line do they walk.
+                        const box = event.currentTarget;
+                        const beyond =
+                            step === "older"
+                                ? value.slice(0, box.selectionStart)
+                                : value.slice(box.selectionEnd);
+                        if (beyond.includes("\n")) return;
+                        const next = recallPrompt(sent, value, recalled.current, step);
+                        if (!next) return;
+                        event.preventDefault();
+                        recalled.current = next.at;
+                        onValueChange(next.value);
+                    }}
+                    onPaste={(event) => {
+                        textareaProps?.onPaste?.(event);
+                        if (event.defaultPrevented || !("files" in attach) || attach.disabled)
+                            return;
+                        const copied = Array.from(event.clipboardData.files);
+                        if (copied.length > 0) {
+                            event.preventDefault();
+                            attach.onFiles(copied);
+                            return;
+                        }
+                        const pasted = event.clipboardData.getData("text/plain");
+                        const box = event.currentTarget;
+                        const held = value.length - (box.selectionEnd - box.selectionStart);
+                        if (!pasteBecomesFile(pasted, held, maxLength)) return;
+                        event.preventDefault();
+                        const name = t("composer.pastedText", { n: files.length + 1 });
+                        attach.onFiles([new File([pasted], `${name}.txt`, { type: "text/plain" })]);
+                    }}
                 />
                 {/* Whenever the panel is narrow, not only on a phone, the controls
                     wrap onto a second row instead of running past the edge. */}
+                <ComposerOverflowContext.Provider value={registerOverflow}>
                 <PromptInputFooter>
-                    <PromptInputTools>
+                    <PromptInputTools className="max-sm:flex-nowrap">
                         <ComposerPlusMenu
                             attach={attach}
                             attachId={attachId}
@@ -280,9 +383,23 @@ export function PolarComposer({
                                 own.current?.focus();
                             }}
                             views={views}
+                            servers={servers}
+                            onMake={onMake}
+                            onComputer={onComputer}
                             registerOpenFiles={registerOpenFiles}
+                            overflow={[
+                                {
+                                    id: "improve",
+                                    label: improve.label,
+                                    Icon: improve.undoable ? Undo2 : WandSparkles,
+                                    disabled: improve.busy || (!improve.undoable && improve.off),
+                                    onSelect: improve.undoable ? improve.undo : improve.run
+                                },
+                                ...overflow
+                            ]}
                         />
                         <DictationButton
+                            always={dictation}
                             available={kit.voice.dictation}
                             disabled={disabled}
                             refusal={inCall ? t("voice.dictateInCall") : undefined}
@@ -297,11 +414,13 @@ export function PolarComposer({
                                 own.current?.focus();
                             }}
                         />
-                        <ImproveButton
-                            value={value}
-                            onChange={onValueChange}
-                            purpose="prompt"
-                            disabled={disabled}
+                        {/* Shown on a phone only while it works or can be
+                            undone, so neither is hidden inside a closed menu. */}
+                        <ImproveControl
+                            improve={improve}
+                            className={
+                                improve.busy || improve.undoable ? undefined : "max-sm:hidden"
+                            }
                         />
                         {picker}
                         {permissionMode ? (
@@ -337,6 +456,7 @@ export function PolarComposer({
                         <PromptInputSubmit {...submit} />
                     )}
                 </PromptInputFooter>
+                </ComposerOverflowContext.Provider>
             </PromptInput>
         </BorderBeam>
     );
@@ -387,7 +507,7 @@ function VoiceNoticeLine({
             ) : null}
             <button
                 type="button"
-                className="ms-auto text-muted-foreground hover:text-foreground"
+                className="relative ms-auto text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3.5"
                 aria-label={t("voice.dismiss")}
                 title={t("voice.dismiss")}
                 onClick={onDismiss}

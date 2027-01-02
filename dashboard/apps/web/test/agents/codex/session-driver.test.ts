@@ -7,26 +7,43 @@ import { CodexNormalizer } from "@/lib/agents/codex/normalize";
 import type { HistoryRow } from "@/lib/agents/transcript-decoders";
 import type { PermissionStatus } from "@/lib/agents/session-permissions";
 import { chatAvailable, usesAcp, usesAppServer } from "@/lib/agents/acp/providers";
-import { CODEX_APP_SERVER_ARGV, decisionFor, hasAppServer, MODE_SETTINGS } from "@/lib/agents/codex/protocol";
-import { CodexAppServerMissing, CodexSessionDriver, type CodexDriverDeps } from "@/lib/agents/codex/session-driver";
+import {
+    CODEX_APP_SERVER_ARGV,
+    decisionFor,
+    hasAppServer,
+    mcpAskAnswer,
+    mcpAskPrompt,
+    MODE_SETTINGS,
+    readMcpAsk
+} from "@/lib/agents/codex/protocol";
+import {
+    CodexAppServerMissing,
+    CodexSessionDriver,
+    type CodexDriverDeps
+} from "@/lib/agents/codex/session-driver";
 
-const NEW_HELP = "Usage: codex app-server [OPTIONS] [COMMAND]\n\nCommands:\n  generate-json-schema\n";
-const OLD_HELP = "Codex CLI\n\nUsage: codex [OPTIONS] [PROMPT]\n       codex [OPTIONS] <COMMAND> [ARGS]\n";
+const NEW_HELP =
+    "Usage: codex app-server [OPTIONS] [COMMAND]\n\nCommands:\n  generate-json-schema\n";
+const OLD_HELP =
+    "Codex CLI\n\nUsage: codex [OPTIONS] [PROMPT]\n       codex [OPTIONS] <COMMAND> [ARGS]\n";
 
 const pipes: StdioPipe[] = [];
 afterEach(() => {
     for (const pipe of pipes.splice(0)) pipe.stop();
 });
 
-function harness(options: {
-    vendorSessionId?: string | null;
-    mode?: core.SessionPermissionMode | null;
-    answer?: PermissionStatus;
-    help?: string | null;
-    resumeRefused?: CodexDriverDeps["resumeRefused"];
-    env?: Record<string, string>;
-    timeouts?: CodexDriverDeps["timeouts"];
-} = {}) {
+function harness(
+    options: {
+        vendorSessionId?: string | null;
+        mode?: core.SessionPermissionMode | null;
+        picked?: { model: string | null; fast: boolean };
+        answer?: PermissionStatus;
+        help?: string | null;
+        resumeRefused?: CodexDriverDeps["resumeRefused"];
+        env?: Record<string, string>;
+        timeouts?: CodexDriverDeps["timeouts"];
+    } = {}
+) {
     const pipe = new StdioPipe(options.env);
     pipes.push(pipe);
     const rows: HistoryRow[] = [];
@@ -41,7 +58,8 @@ function harness(options: {
         session: async () => ({
             workdir: "/work",
             vendorSessionId: options.vendorSessionId ?? null,
-            mode: options.mode === undefined ? "full" : options.mode
+            mode: options.mode === undefined ? "full" : options.mode,
+            ...options.picked
         }),
         help: async () => (options.help === undefined ? NEW_HELP : options.help),
         resumeRefused: options.resumeRefused,
@@ -70,7 +88,10 @@ function harness(options: {
             failures.push(message);
         },
         touch: () => undefined,
-        drafts: () => ({ set: (id, text) => drafts.push([id, text]), end: () => drafts.push("end") }),
+        drafts: () => ({
+            set: (id, text) => drafts.push([id, text]),
+            end: () => drafts.push("end")
+        }),
         log: () => undefined,
         pipeOptions: { minPollMs: 5, maxPollMs: 20 },
         sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 10)))
@@ -106,6 +127,39 @@ describe("Codex app-server: what is pure", () => {
         expect(decisionFor("allow", ["decline", "cancel"])).toBe("cancel");
     });
 
+    it("asks before a tool server's tool, and answers in the form's own words", () => {
+        const params = {
+            threadId: "thr",
+            turnId: null,
+            serverName: "polaris",
+            mode: "form",
+            message: "Allow this?",
+            requestedSchema: { type: "object", properties: {} },
+            _meta: {
+                codex_approval_kind: "mcp_tool_call",
+                tool_name: "tasks_comment",
+                tool_params: { task: "POL-1" },
+                persist: ["session", "always"]
+            }
+        };
+        const ask = readMcpAsk(params)!;
+        expect(mcpAskPrompt(ask)).toMatchObject({
+            tool: "mcp__polaris__tasks_comment",
+            detail: '{"task":"POL-1"}',
+            input: { task: "POL-1" }
+        });
+        expect(mcpAskAnswer(ask, "allow")).toEqual({ action: "accept", content: {}, _meta: null });
+        expect(mcpAskAnswer(ask, "always")).toEqual({
+            action: "accept",
+            content: {},
+            _meta: { persist: "session" }
+        });
+        expect(mcpAskAnswer(ask, "deny")).toMatchObject({ action: "decline" });
+        expect(mcpAskAnswer(ask, "expired")).toMatchObject({ action: "cancel" });
+        // A form a server sends itself is not an approval of a tool.
+        expect(readMcpAsk({ ...params, _meta: null })).toBeNull();
+    });
+
     it("offers Chat for Codex on a container or a server, not on a computer", () => {
         expect(usesAppServer("codex")).toBe(true);
         expect(usesAppServer("claude")).toBe(false);
@@ -129,19 +183,41 @@ describe("Codex app-server: what is pure", () => {
         const normalizer = new CodexNormalizer("thr", () => 1);
         const command = { type: "commandExecution", id: "c", command: "ls", status: "inProgress" };
         expect(normalizer.started(command).map((row) => row.vendorId)).toEqual(["thr:c:call"]);
-        const done = normalizer.completed({ ...command, status: "failed", exitCode: 2, aggregatedOutput: "no" });
+        const done = normalizer.completed({
+            ...command,
+            status: "failed",
+            exitCode: 2,
+            aggregatedOutput: "no"
+        });
         expect(done).toEqual([
-            { vendorId: "thr:c:result", role: "agent", kind: "result", subject: "error", ref: "c", body: "no", at: 1 }
+            {
+                vendorId: "thr:c:result",
+                role: "agent",
+                kind: "result",
+                subject: "error",
+                ref: "c",
+                body: "no",
+                at: 1
+            }
         ]);
         expect(normalizer.completed({ ...command, status: "failed" })).toEqual([]);
-        expect(normalizer.started({ type: "reasoning", id: "r", summary: [], content: [] })).toEqual([]);
-        expect(normalizer.completed({ type: "contextCompaction", id: "k" })[0]).toMatchObject({ subject: "compacted" });
-        expect(normalizer.completed({ type: "agentMessage", id: "m", text: "  hi " })[0]).toMatchObject({
+        expect(
+            normalizer.started({ type: "reasoning", id: "r", summary: [], content: [] })
+        ).toEqual([]);
+        expect(normalizer.completed({ type: "contextCompaction", id: "k" })[0]).toMatchObject({
+            subject: "compacted"
+        });
+        expect(
+            normalizer.completed({ type: "agentMessage", id: "m", text: "  hi " })[0]
+        ).toMatchObject({
             role: "agent",
             kind: "text",
             body: "hi"
         });
-        expect(normalizer.finish("interrupted", "t")[0]).toMatchObject({ kind: "marker", subject: "interrupted" });
+        expect(normalizer.finish("interrupted", "t")[0]).toMatchObject({
+            kind: "marker",
+            subject: "interrupted"
+        });
         expect(normalizer.finish("completed", "t")).toEqual([]);
     });
 });
@@ -156,9 +232,20 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         expect(started).toEqual([["codex", "app-server"]]);
         expect(vendorIds).toEqual(["thr_123"]);
         const sent = pipe.received();
-        expect(methods(pipe).slice(0, 4)).toEqual(["initialize", "initialized", "thread/start", "turn/start"]);
-        expect(sent[0]!.params).toEqual({ clientInfo: { name: "polaris", title: "Polaris", version: "1" } });
-        expect(sent[2]!.params).toEqual({ cwd: "/work", approvalPolicy: "never", sandbox: "danger-full-access" });
+        expect(methods(pipe).slice(0, 4)).toEqual([
+            "initialize",
+            "initialized",
+            "thread/start",
+            "turn/start"
+        ]);
+        expect(sent[0]!.params).toEqual({
+            clientInfo: { name: "polaris", title: "Polaris", version: "1" }
+        });
+        expect(sent[2]!.params).toEqual({
+            cwd: "/work",
+            approvalPolicy: "never",
+            sandbox: "danger-full-access"
+        });
         expect(sent[3]!.params).toEqual({
             threadId: "thr_123",
             input: [{ type: "text", text: "run tests" }],
@@ -168,10 +255,15 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         // The request Polaris does not model was answered, with an error.
         expect(sent).toContainEqual({
             answered: "item/tool/requestUserInput",
-            reply: { id: "srv-1", error: { code: -32601, message: "Polaris does not answer this request." } }
+            reply: {
+                id: "srv-1",
+                error: { code: -32601, message: "Polaris does not answer this request." }
+            }
         });
         expect(sent).toContainEqual({ id: "srv-2", result: { decision: "accept" } });
-        expect(asked).toEqual([{ tool: "shell", detail: "npm test\nRun the test suite" }]);
+        expect(asked).toMatchObject([
+            { tool: "shell", detail: "npm test\nRun the test suite", command: "npm test" }
+        ]);
 
         expect(rows.map((row) => [row.role, row.kind, row.subject, row.body])).toEqual([
             ["user", "text", "", "run tests"],
@@ -179,7 +271,12 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
             ["agent", "result", "", "42 passed"],
             ["agent", "text", "", "All done."]
         ]);
-        expect(events.map((event) => event.kind)).toEqual(["prompt", "permission", "tool.start", "turn.end"]);
+        expect(events.map((event) => event.kind)).toEqual([
+            "prompt",
+            "permission",
+            "tool.start",
+            "turn.end"
+        ]);
         driver.close();
     });
 
@@ -188,6 +285,14 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         await driver.prompt("run tests");
         await until(() => !driver.busy);
         await driver.settled();
+        const thought = drafts.slice(0, drafts.indexOf("end") + 1);
+        expect(thought).toEqual([
+            ["thought:1", "**Reading"],
+            ["thought:1", "**Reading it**"],
+            ["thought:1", "**Reading it**\n\n**Checking**"],
+            "end"
+        ]);
+        drafts.splice(0, thought.length);
         const grown = drafts.filter((call) => call !== "end");
         expect(grown.map((call) => call[1])).toEqual(["All ", "All done."]);
         expect(new Set(grown.map((call) => call[0])).size).toBe(1);
@@ -208,11 +313,43 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         driver.close();
     });
 
+    it("runs every turn on the model and speed the session is set to by then", async () => {
+        const picked = { model: "gpt-small" as string | null, fast: false };
+        const { driver, pipe, ended } = harness({ picked });
+        const said = async (text: string) => {
+            const before = ended.length;
+            await driver.prompt(text);
+            await until(() => ended.length > before);
+            const turns = pipe.received().filter((frame) => frame.method === "turn/start");
+            return turns.at(-1)!.params as Record<string, unknown>;
+        };
+        const first = await said("one");
+        expect(first.model).toBe("gpt-small");
+        expect(first).not.toHaveProperty("serviceTier");
+        picked.model = "gpt-main";
+        picked.fast = true;
+        expect(await said("two")).toMatchObject({ model: "gpt-main", serviceTier: "priority" });
+        // Codex keeps both for the turns after, so the default is said too.
+        picked.model = "gpt-small";
+        picked.fast = false;
+        expect(await said("three")).toMatchObject({ model: "gpt-small", serviceTier: "default" });
+        picked.model = null;
+        expect((await said("four")).model).toBe("gpt-main");
+        expect(await said("five")).not.toHaveProperty("model");
+        const opened = pipe.received().find((frame) => frame.method === "thread/start");
+        expect(opened?.params).toMatchObject({ model: "gpt-small" });
+    });
+
     it("reopens the stored thread instead of starting one", async () => {
         const { driver, pipe } = harness({ vendorSessionId: "thr_123" });
         await driver.prompt("hello");
         await until(() => !driver.busy);
-        expect(methods(pipe).slice(0, 4)).toEqual(["initialize", "initialized", "thread/resume", "turn/start"]);
+        expect(methods(pipe).slice(0, 4)).toEqual([
+            "initialize",
+            "initialized",
+            "thread/resume",
+            "turn/start"
+        ]);
         expect(pipe.received()[2]!.params).toEqual({ threadId: "thr_123", excludeTurns: true });
         driver.close();
     });
@@ -310,7 +447,11 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         await driver.prompt("break");
         await until(() => !driver.busy);
         await driver.settled();
-        expect(events.at(-1)).toEqual({ kind: "turn.failed", detail: FAILURE_SENTENCES.usage, subject: "" });
+        expect(events.at(-1)).toEqual({
+            kind: "turn.failed",
+            detail: FAILURE_SENTENCES.usage,
+            subject: ""
+        });
         // Codex's own words reach the account rotation.
         await until(() => failures.length === 1);
         driver.close();
@@ -330,9 +471,15 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         await driver.prompt("hello");
         await until(() => !driver.busy);
         const turn = pipe.received().find((frame) => frame.method === "turn/start");
-        expect(turn?.params).toMatchObject({ approvalPolicy: "on-request", sandboxPolicy: { type: "readOnly" } });
+        expect(turn?.params).toMatchObject({
+            approvalPolicy: "on-request",
+            sandboxPolicy: { type: "readOnly" }
+        });
         const thread = pipe.received().find((frame) => frame.method === "thread/start");
-        expect(thread?.params).toMatchObject({ approvalPolicy: "on-request", sandbox: "read-only" });
+        expect(thread?.params).toMatchObject({
+            approvalPolicy: "on-request",
+            sandbox: "read-only"
+        });
         driver.close();
     });
 
@@ -341,15 +488,21 @@ describe("CodexSessionDriver against a fake app-server on stdio", () => {
         await expect(driver.prompt("hello")).rejects.toBeInstanceOf(CodexAppServerMissing);
         expect(started).toEqual([]);
         const unreadable = harness({ help: null });
-        await expect(unreadable.driver.prompt("hello")).rejects.toBeInstanceOf(CodexAppServerMissing);
+        await expect(unreadable.driver.prompt("hello")).rejects.toBeInstanceOf(
+            CodexAppServerMissing
+        );
     });
 });
 
 describe("CodexSessionDriver when Codex stops answering", () => {
-    const sent = (pipe: StdioPipe, method: string) => pipe.received().filter((frame) => frame.method === method);
+    const sent = (pipe: StdioPipe, method: string) =>
+        pipe.received().filter((frame) => frame.method === method);
 
     it("gives up on a silent initialize with a reason the person can read", async () => {
-        const { driver } = harness({ env: { FAKE_SILENT: "initialize" }, timeouts: { initialize: 50 } });
+        const { driver } = harness({
+            env: { FAKE_SILENT: "initialize" },
+            timeouts: { initialize: 50 }
+        });
         await expect(driver.prompt("hello")).rejects.toMatchObject({
             name: "AcpRefusal",
             message: FAILURE_SENTENCES.timeout
@@ -359,10 +512,17 @@ describe("CodexSessionDriver when Codex stops answering", () => {
     });
 
     it("fails the turn when turn/start is never answered", async () => {
-        const { driver, events } = harness({ env: { FAKE_SILENT: "turn/start" }, timeouts: { turnStart: 100 } });
+        const { driver, events } = harness({
+            env: { FAKE_SILENT: "turn/start" },
+            timeouts: { turnStart: 100 }
+        });
         await driver.prompt("hello");
         expect(driver.busy).toBe(false);
-        expect(events.at(-1)).toEqual({ kind: "turn.failed", detail: FAILURE_SENTENCES.timeout, subject: "" });
+        expect(events.at(-1)).toEqual({
+            kind: "turn.failed",
+            detail: FAILURE_SENTENCES.timeout,
+            subject: ""
+        });
         driver.close();
     });
 
@@ -385,13 +545,19 @@ describe("CodexSessionDriver when Codex stops answering", () => {
         expect(await driver.cancel()).toBe(true);
         await sending;
         await until(() => !driver.busy);
-        expect(sent(pipe, "turn/interrupt")[0]?.params).toEqual({ threadId: "thr_123", turnId: "turn_1" });
+        expect(sent(pipe, "turn/interrupt")[0]?.params).toEqual({
+            threadId: "thr_123",
+            turnId: "turn_1"
+        });
         expect(events.at(-1)?.kind).toBe("turn.end");
         driver.close();
     });
 
     it("ends a stopped turn whose id never arrives", async () => {
-        const { driver, pipe, events } = harness({ env: { FAKE_SILENT: "turn/start" }, timeouts: { stop: 50 } });
+        const { driver, pipe, events } = harness({
+            env: { FAKE_SILENT: "turn/start" },
+            timeouts: { stop: 50 }
+        });
         const sending = driver.prompt("hello");
         await until(() => sent(pipe, "turn/start").length > 0);
         expect(await driver.cancel()).toBe(true);
@@ -402,7 +568,10 @@ describe("CodexSessionDriver when Codex stops answering", () => {
     });
 
     it("ends the turn when the interrupt is never answered", async () => {
-        const { driver, events } = harness({ env: { FAKE_SILENT: "turn/interrupt" }, timeouts: { interrupt: 50 } });
+        const { driver, events } = harness({
+            env: { FAKE_SILENT: "turn/interrupt" },
+            timeouts: { interrupt: 50 }
+        });
         await driver.prompt("hold");
         expect(await driver.cancel()).toBe(true);
         await until(() => !driver.busy);
@@ -422,7 +591,10 @@ describe("CodexSessionDriver when Codex stops answering", () => {
 
 describe("CodexSessionDriver reopening a thread", () => {
     it("retries a passing failure and keeps the thread", async () => {
-        const { driver, pipe } = harness({ vendorSessionId: "thr_123", env: { FAKE_RESUME_FAILS: "1" } });
+        const { driver, pipe } = harness({
+            vendorSessionId: "thr_123",
+            env: { FAKE_RESUME_FAILS: "1" }
+        });
         await driver.prompt("hello");
         expect(methods(pipe).filter((method) => method === "thread/resume")).toHaveLength(2);
         expect(methods(pipe)).not.toContain("thread/start");
@@ -430,7 +602,10 @@ describe("CodexSessionDriver reopening a thread", () => {
     });
 
     it("fails visibly instead of starting a new thread when it keeps failing", async () => {
-        const { driver, pipe, vendorIds } = harness({ vendorSessionId: "thr_123", env: { FAKE_RESUME_FAILS: "9" } });
+        const { driver, pipe, vendorIds } = harness({
+            vendorSessionId: "thr_123",
+            env: { FAKE_RESUME_FAILS: "9" }
+        });
         await expect(driver.prompt("hello")).rejects.toMatchObject({ name: "AcpRefusal" });
         expect(methods(pipe)).not.toContain("thread/start");
         expect(vendorIds).toEqual([]);
@@ -448,8 +623,12 @@ describe("why Codex failed", () => {
     });
 
     it("takes only Codex's own words for a missing thread", () => {
-        expect(isMissingThread(new CodexRpcError(-32600, "no rollout found for thread id abc"))).toBe(true);
-        expect(isMissingThread(new CodexRpcError(-32603, "failed to read thread: busy"))).toBe(false);
+        expect(
+            isMissingThread(new CodexRpcError(-32600, "no rollout found for thread id abc"))
+        ).toBe(true);
+        expect(isMissingThread(new CodexRpcError(-32603, "failed to read thread: busy"))).toBe(
+            false
+        );
         expect(isMissingThread(new Error("thread not found"))).toBe(false);
     });
 });

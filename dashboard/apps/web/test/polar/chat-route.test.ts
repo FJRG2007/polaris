@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { MockLanguageModelV4 } from "ai/test";
 import { tool, type LanguageModelV4StreamPart, type UIMessage } from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetPolarRuns } from "@/lib/polar/runs";
+import { resetPolarRuns, stopPolarRun } from "@/lib/polar/runs";
 
 const USER = {
     id: "11111111-1111-4111-8111-111111111111",
@@ -140,6 +140,12 @@ vi.mock("@/lib/polar/user-hooks/chat", async (importOriginal) => ({
 }));
 // Running commands on a server needs deploy.manage; nobody here has it unless a
 // test says so, and the tool behind it is a stand-in that never opens SSH.
+// Nobody here has a computer paired, so nothing is controlled or written down.
+vi.mock("@/lib/audit-service", () => ({ recordAudit: async () => undefined }));
+vi.mock("@/lib/polar/computer-tools", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/polar/computer-tools")>()),
+    controllableComputers: async () => []
+}));
 vi.mock("@/lib/session", () => ({
     sessionCan: async (_user: unknown, permission: string) =>
         state.commands || state.permissions.has(permission)
@@ -300,7 +306,9 @@ const OPTION = {
     providerName: "Anthropic",
     model: "m-1",
     name: "M 1",
-    reasoning: false
+    reasoning: false,
+    inputs: [],
+    attachments: true
 };
 
 vi.mock("@/lib/polar/models", () => ({
@@ -722,6 +730,23 @@ describe("what a request has to look like", () => {
             state.recorded.filter((entry) => (entry as { messageId?: string }).messageId === id);
         await vi.waitFor(() => expect(mine()).toHaveLength(1));
         expect(mine()[0]).toMatchObject({ payer: "own", threadId: THREAD });
+    });
+
+    it("counts a stopped answer by estimate", async () => {
+        let release = () => {};
+        state.hold = new Promise<void>((resolve) => (release = resolve));
+        const answer = await post(body());
+        await vi.waitFor(() => expect(state.prompts).toHaveLength(1));
+        expect(stopPolarRun(USER.id, THREAD)).toBe(true);
+        release();
+        await answer.text();
+        await vi.waitFor(() =>
+            expect(state.recorded).toContainEqual(
+                expect.objectContaining({ usage: expect.objectContaining({ inputTokens: expect.any(Number) }) })
+            )
+        );
+        const [entry] = state.recorded as { usage: { inputTokens: number } }[];
+        expect(entry!.usage.inputTokens).toBeGreaterThan(0);
     });
 
     it("streams an answer and saves the turn", async () => {

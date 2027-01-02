@@ -4,6 +4,7 @@
  * message starts with.
  */
 
+import { ranked } from "@/lib/polar/menu/rank";
 import * as polarShared from "@/lib/polar/shared";
 
 /** How well a shortcut answers what was typed after the "/": 0 when it starts
@@ -18,12 +19,12 @@ export function shortcutRank(shortcut: string, query: string): number | null {
 }
 
 /** The items whose shortcut matches, best first, ties in their own order. */
-export function rankedByShortcut<T>(items: readonly T[], key: (item: T) => string, query: string): T[] {
-    return items
-        .map((item, index) => ({ item, index, rank: shortcutRank(key(item), query) }))
-        .filter((entry): entry is { item: T; index: number; rank: number } => entry.rank !== null)
-        .sort((a, b) => a.rank - b.rank || a.index - b.index)
-        .map((entry) => entry.item);
+export function rankedByShortcut<T>(
+    items: readonly T[],
+    key: (item: T) => string,
+    query: string
+): T[] {
+    return ranked(items, key, query);
 }
 
 /** What was typed after the "/", or null once it is not a lone "/" token (a

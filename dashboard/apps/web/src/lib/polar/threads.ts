@@ -145,7 +145,7 @@ export async function polarSidebar(
         prisma.polarProject.findMany({
             // A shelf that lists nothing still answers in the same shape.
             where: scope ? { ownerId: userId, ...scope } : { id: { in: [] } },
-            select: { id: true, name: true, instructions: true },
+            select: { id: true, name: true, instructions: true, repo: true },
             orderBy: [{ updatedAt: "desc" }, { id: "desc" }]
         })
     ]);
@@ -162,7 +162,7 @@ export async function polarSidebar(
                   orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
                   take: lent.length
               });
-    projects.push(...shared.map((project) => ({ ...project, shared: true })));
+    projects.push(...shared.map((project) => ({ ...project, repo: "", shared: true })));
     return {
         threads: recent.threads,
         more: recent.more,
@@ -334,7 +334,7 @@ export async function ensurePolarThread(
     /** The open workspace's shelf: a new chat is filed only into a project on it. */
     org?: PolarOrg,
     resumed = false
-): Promise<{ temporary: boolean; projectId: string | null } | null> {
+): Promise<{ temporary: boolean; projectId: string | null; created?: boolean } | null> {
     const existing = await prisma.polarThread.findUnique({
         where: { id },
         select: { userId: true, temporary: true, projectId: true }
@@ -375,7 +375,7 @@ export async function ensurePolarThread(
             temporary
         }
     });
-    return { temporary, projectId: inProject };
+    return { temporary, projectId: inProject, created: true };
 }
 
 /**
@@ -493,9 +493,19 @@ export async function polarThreadInstructions(
 ): Promise<string | null> {
     const thread = await prisma.polarThread.findFirst({
         where: { id: threadId, userId },
-        select: { project: { select: { instructions: true } } }
+        select: { projectId: true, project: { select: { instructions: true } } }
     });
-    const text = thread?.project?.instructions.trim();
+    if (!thread) return null;
+    // The project's collections are said with its instructions. A read that
+    // fails leaves the instructions standing.
+    const note = thread.projectId
+        ? await import("@/lib/polar/knowledge/service")
+              .then(async (knowledge) =>
+                  knowledge.attachedNote(await knowledge.attachedKnowledge(userId, [{ projectId: thread.projectId! }]))
+              )
+              .catch(() => "")
+        : "";
+    const text = [thread.project?.instructions.trim(), note].filter(Boolean).join("\n\n");
     return text ? text : null;
 }
 

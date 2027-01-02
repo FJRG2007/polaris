@@ -17,6 +17,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { storedFactsOf } from "@/lib/marketplace/place-order";
 import type { ModelFacts } from "@/lib/polar/local-models/facts";
 import type { HfRefusal } from "@/lib/polar/local-models/hf-service";
 
@@ -59,10 +60,13 @@ export function factsPatch(
     return patch;
 }
 
-/** Writes one repository's facts onto every row holding its weights, and marks them read. */
+/**
+ * Writes one repository's facts onto every row holding its weights, keeps them
+ * for the orders by machine (`place-order.ts`), and marks the rows read.
+ */
 export async function applyFacts(
     repo: string,
-    facts: Pick<ModelFacts, "paramsB" | "contextLength"> | null,
+    facts: (Pick<ModelFacts, "paramsB" | "contextLength"> & Partial<ModelFacts>) | null,
     now = new Date()
 ): Promise<number> {
     const rows = await prisma.modelMarketEntry.findMany({
@@ -79,7 +83,10 @@ export async function applyFacts(
     }
     await prisma.modelMarketEntry.updateMany({
         where: { weightsRepo: repo },
-        data: { enrichedAt: now }
+        data: {
+            enrichedAt: now,
+            ...(facts?.quants ? { localFacts: storedFactsOf(facts as ModelFacts) } : {})
+        }
     });
     return changed;
 }

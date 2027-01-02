@@ -14,6 +14,7 @@
  * the way Next's own action format did. Read it with `readPoll`.
  */
 
+import { passively } from "@/lib/agents/machine/passive";
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
@@ -42,7 +43,9 @@ export function pollRoute<Q extends z.ZodTypeAny>(
             return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE });
         const url = new URL(request.url);
         const startedAt = Date.now();
-        const response = await answer(request, query.safeParse(Object.fromEntries(url.searchParams)), read);
+        const parsed = query.safeParse(Object.fromEntries(url.searchParams));
+        // A read on a timer is not use: it must not resume a paused machine.
+        const response = await passively(() => answer(request, parsed, read));
         // Polaris' own reads, timed into its own Telemetry project. Loaded on
         // use, so a poll route does not carry the telemetry store in its graph.
         void import("@/lib/telemetry/capture").then((capture) =>

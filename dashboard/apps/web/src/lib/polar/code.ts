@@ -12,6 +12,14 @@
  * not have to carry the whole Agents catalog onto every page.
  */
 
+import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
+import { continuationText } from "@/lib/polar/goals";
+import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
+import { sendOnce } from "@/lib/polar/sent-once";
+import { jobNotesOf } from "@/lib/polar/job-notes";
+import { NOTED_JOBS, withNote } from "@/lib/polar/job-notes-shared";
+import { pausedSessionIds } from "@/lib/agents/machine/db";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 import * as codeMessages from "@/lib/polar/code-messages";
 import { turnStop, type TurnStop } from "@/lib/polar/turn-stops";
 import * as search from "@/lib/agents/session-search";
@@ -20,10 +28,14 @@ import * as steps from "@/lib/polar/code-steps";
 import * as core from "@polaris/core";
 import { repoAgentFiles, type RepoAgentFile } from "@/lib/polar/agents/repo-agents";
 import { z } from "zod";
-import { after } from "next/server";
+import { placeAttachments } from "@/lib/agents/session-runtime";
+import { ATTACHMENTS_DIR, attachmentFileName, sessionAttachmentsFor } from "@/lib/agents/session-attachments";
+import { afterResponse } from "@/lib/after-response";
 import { getTranslations } from "@/lib/i18n/request";
 import { GOAL_CONDITION_MAX, readGoal, type PolarGoal } from "@/lib/polar/goals";
-import { clearSessionGoal, setSessionGoal } from "@/lib/agents/session-goal";
+import { finishModeSchema, type FinishMode } from "@/lib/polar/finish";
+import { clearSessionGoal, setSessionGoal, changeSessionGoal } from "@/lib/agents/session-goal";
+import { changeFinish, nudgeFinish, startFinish } from "@/lib/agents/session-finish";
 import { prisma } from "@polaris/db";
 import * as acpProviders from "@/lib/agents/acp/providers";
 import * as acpHandoff from "@/lib/agents/acp/handoff";
@@ -33,6 +45,7 @@ import {
     githubAppInstallationToken,
     githubAppInstallUrl,
     listOpenIssues,
+    readIssueRef,
     listRepoBranches,
     readIssue,
     repoDefaultBranch,
@@ -59,12 +72,14 @@ import * as transcript from "@/lib/polar/code-transcript";
 import { getCatalogModel } from "@/lib/agents/model-catalog";
 import {
     dedupeCodeRows,
+    KEPT_MOST,
     POLAR_CODE_PAGE,
     polarCodeEditSchema,
     polarCodeInterruptSchema,
     polarCodeQueueSchema,
     polarCodeSubagentSchema,
-    threadEvents
+    threadEvents,
+    withoutEchoes
 } from "@/lib/polar/code-history";
 import { agentText, SESSION_EVENT_KEYS, sessionStateWord } from "@/lib/agents/words";
 import { lastChangeAt, lastToolAt, shownSessionBranch } from "@/lib/agents/session-branch";
@@ -72,16 +87,22 @@ import * as repoOptions from "@/lib/agents/repo-options";
 import * as reachable from "@/lib/agents/reachable-repos";
 import { githubRepoOf } from "@/lib/agents/repo-ref";
 import { githubCredentialsForUser } from "@/lib/github-access";
-import { installGapMessage, type GithubInstallGap } from "@/lib/github-app-reach";
+import { connectPickedRepo } from "@/lib/agents/pick-repo";
+import type { GithubInstallGap } from "@/lib/github-app-reach";
 import {
     getSession,
     hideSessionFromPolar,
+    hideSessionsFromPolar,
+    pinSessionsInPolar,
     renameSession,
     sessionSubagentEvents,
     subagentTranscriptRef,
     type SessionView
 } from "@/lib/agents/session-service";
 import { subagentTreeFromEvents, type SubagentNode } from "@/lib/agents/session-subagents";
+import { scrubOutput } from "@/lib/polar/live/shape";
+import { maskEntries } from "@/lib/polar/secret-mask";
+import { withCodeMentions } from "@/lib/polar/menu/code";
 import { readSubagentTranscript, type SubagentTranscriptAnswer } from "@/lib/agents/session-files";
 import { keepSpare } from "@/lib/agents/session-spares";
 import { queuePosition } from "@/lib/agents/session-queue";
@@ -99,6 +120,7 @@ import {
     setSessionModeAction,
     setSessionSurfaceAction,
     setSessionEffortAction,
+    setSessionFastAction,
     sessionAccountsAction,
     switchSessionAccountAction,
     switchSessionAgentAction,
@@ -123,6 +145,26 @@ export interface PolarCodeRow {
     /** Whether it can still be told something. */
     readonly live: boolean;
     readonly createdAt: string;
+    /** The agent it runs, by catalog id, and when it last did something. A
+     *  list cached before they were read has neither. */
+    readonly cli?: string;
+    readonly lastAt?: string;
+    /** Set while the person keeps it pinned. */
+    readonly pinnedAt?: string | null;
+    /** The pull request it opened. */
+    readonly pull?: { readonly number: number; readonly url: string } | null;
+    /** Its machine is asleep. */
+    readonly asleep?: boolean;
+    /** Its latest turn ended in an error. */
+    readonly turnFailed?: boolean;
+    /** The person stopped its latest turn. */
+    readonly interrupted?: boolean;
+    /** Something it left running in the background is still running. */
+    readonly watching?: boolean;
+    /** A schedule or another session started it, not the person. */
+    readonly automated?: boolean;
+    /** Where it runs: `polaris`, `computer`, or a server's name. */
+    readonly machine?: string;
 }
 
 export interface PolarCodeOverview {
@@ -139,7 +181,7 @@ export interface PolarCodeEntry {
     readonly at: string;
     /** A message somebody said, a line of what the agent did, or one of its
      *  tool calls. */
-    readonly type: "message" | "event" | "tool";
+    readonly type: "message" | "event" | "tool" | "thinking";
     readonly role: string;
     readonly text: string;
     readonly detail: string;
@@ -157,9 +199,16 @@ export interface PolarCodeThread {
     /** Whether this reader may steer it: the terminal and the files are only
      *  offered to somebody who could start a session. */
     readonly canManage: boolean;
+    /** Whether this reader started it: only they may see a masked value. Absent
+     *  on a thread cached before masking. */
+    readonly starter?: boolean;
     /** The agent's question waiting on an answer, for somebody who may steer
      *  the session; null when nothing is waiting. */
     readonly permission: PendingPermission | null;
+    /** What the sessions this one started are waiting on, answerable here. */
+    readonly childAsks?: readonly ChildAsk[];
+    /** Older messages than these can still be read. */
+    readonly hasEarlier?: boolean;
     /** How full the agent's context is, as its last turn reported it; null
      *  when no turn was read or the model's window is not known. `used` is
      *  the input side (fresh, cache reads, cache writes), the way Claude
@@ -273,6 +322,15 @@ function rowOf(
         state: core.AgentSessionState;
         lastEventAt: string | null;
         createdAt: string;
+        cli: string;
+        pinnedAt?: string | null;
+        pullRequest?: { number: number; url: string } | null;
+        turnFailed?: boolean;
+        turnInterrupted?: boolean;
+        watching?: boolean;
+        spawnedById?: string | null;
+        place?: string;
+        hostName?: string | null;
     },
     events: Parameters<typeof shownSessionBranch>[1] = []
 ): PolarCodeRow {
@@ -291,8 +349,28 @@ function rowOf(
             session.lastEventAt !== null
         ),
         live: !core.isSessionOver(session.state),
-        createdAt: session.createdAt
+        createdAt: session.createdAt,
+        cli: session.cli,
+        lastAt: session.lastEventAt ?? session.createdAt,
+        pinnedAt: session.pinnedAt ?? null,
+        pull: session.pullRequest ?? null,
+        turnFailed: session.turnFailed ?? false,
+        interrupted: session.turnInterrupted ?? false,
+        watching: session.watching ?? false,
+        automated: Boolean(session.spawnedById),
+        machine: session.place === "computer" ? "computer" : (session.hostName ?? "polaris")
     };
+}
+
+/** Of these sessions, the ones a schedule started by its own clock. */
+async function scheduledSessionIds(ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const runs = await prisma.agentSessionScheduleRun.findMany({
+        where: { sessionId: { in: [...ids] }, trigger: "schedule" },
+        select: { sessionId: true },
+        distinct: ["sessionId"]
+    });
+    return new Set(runs.flatMap((run) => (run.sessionId ? [run.sessionId] : [])));
 }
 
 /**
@@ -307,7 +385,9 @@ export async function polarCodeOverview(
     const access = await accessOf(user);
     if (access === "none") return { access, sessions: [], next: null };
     // One more than a page, to know whether there is another.
-    const [list, t] = await Promise.all([
+    // The first page also has what is pinned or still going, however old.
+    const [kept, list, t] = await Promise.all([
+        after ? [] : listSessionsAction(KEPT_MOST, { mine: true, polar: true, kept: true }),
         listSessionsAction(POLAR_CODE_PAGE + 1, {
             mine: true,
             polar: true,
@@ -317,9 +397,22 @@ export async function polarCodeOverview(
     ]);
     const page = list.slice(0, POLAR_CODE_PAGE);
     const last = page.at(-1);
+    const shown = [...page, ...kept];
+    // A machine asleep says so, in place of what its session was last doing.
+    const asleep = await pausedSessionIds(shown.map((session) => session.id));
+    const words = asleep.size > 0 ? await getTranslations("polar") : null;
+    const scheduled = await scheduledSessionIds(shown.map((session) => session.id));
     return {
         access,
-        sessions: dedupeCodeRows(page.map((session) => rowOf(t, session))),
+        sessions: dedupeCodeRows(
+            shown.map((session) => {
+                const made = rowOf(t, session);
+                const row = scheduled.has(session.id) ? { ...made, automated: true } : made;
+                return words && asleep.has(session.id)
+                    ? { ...row, asleep: true, stateLabel: words("machine.state.paused") }
+                    : row;
+            })
+        ),
         // The last session read, not the last one listed: a repeat dropped from
         // the page must not be read again on the next.
         next: list.length > POLAR_CODE_PAGE && last ? sessionCursor(last) : null
@@ -365,15 +458,59 @@ async function queuedReason(
     return { reason: refusal ? agentText(t, refusal) : null, position };
 }
 
+/** A request a session this one started is held on. */
+export interface ChildAsk {
+    readonly sessionId: string;
+    readonly title: string;
+    readonly permission: PendingPermission;
+}
+
+/** The most children's requests drawn on their parent at once. */
+const CHILD_ASKS_MAX = 5;
+
+/** The open requests of the live sessions this person started from `parentId`,
+ *  the longest waiting children first. Only their own: answering one is the
+ *  same check as answering it on its own screen. */
+async function childAsksOf(userId: string, parentId: string): Promise<ChildAsk[]> {
+    const children = await prisma.agentSession.findMany({
+        where: {
+            startedById: userId,
+            OR: [{ spawnedById: parentId }, { parentId }],
+            state: { notIn: ["stopped", "failed"] }
+        },
+        orderBy: { createdAt: "asc" },
+        take: 50,
+        select: { id: true, title: true }
+    });
+    if (children.length === 0) return [];
+    const open = await prisma.agentPermissionRequest.findMany({
+        where: { sessionId: { in: children.map((child) => child.id) }, status: "pending" },
+        orderBy: { createdAt: "asc" },
+        take: CHILD_ASKS_MAX,
+        distinct: ["sessionId"],
+        select: { sessionId: true }
+    });
+    const asks = await Promise.all(
+        open.map(async ({ sessionId }) => {
+            const permission = await pendingPermission(sessionId);
+            const title = children.find((child) => child.id === sessionId)?.title ?? "";
+            return permission ? { sessionId, title, permission } : null;
+        })
+    );
+    return asks.filter((ask): ask is ChildAsk => ask !== null);
+}
+
 /** One session as the thread shows it, or null when it is not this account's. */
 export async function polarCodeThread(
     user: SessionUser,
-    sessionId: string
+    sessionId: string,
+    /** Pages of messages back, newest first. */
+    pages = 1
 ): Promise<PolarCodeThread | null> {
     const access = await accessOf(user);
     if (access === "none") return null;
     const [detail, t, { context, model }, { todos, goal }, subagents] = await Promise.all([
-        sessionDetailAction(sessionId, true),
+        sessionDetailAction(sessionId, true, pages),
         getTranslations("agents"),
         contextOf(sessionId),
         todosOf(sessionId),
@@ -387,6 +524,14 @@ export async function polarCodeThread(
             ? await pendingPermission(sessionId)
             : null;
     const permission = asked && (await getSession(sessionId, user.id)) ? asked : null;
+    // A child's request that cannot be read leaves this session's thread readable.
+    const childAsks =
+        access === "manage"
+            ? await childAsksOf(user.id, sessionId).catch((error: unknown) => {
+                  console.warn("polaris: the child sessions' requests could not be read:", error);
+                  return [];
+              })
+            : [];
     const messages: PolarCodeEntry[] = codeMessages
         .shownMessages(detail.messages)
         .map((message) => ({
@@ -411,11 +556,27 @@ export async function polarCodeThread(
             detail: step.input,
             step
         }));
+    // What it wrote of its reasoning, folded where it came between the steps.
+    const thoughts: PolarCodeEntry[] = (detail.tools ?? [])
+        .filter((row) => row.kind === "thinking")
+        .map((row) => ({
+            id: row.id,
+            at: row.at,
+            type: "thinking",
+            role: "agent",
+            text: row.body,
+            detail: ""
+        }));
     const shownEvents =
         tools.length > 0
             ? detail.events.filter((event) => !steps.STEP_EVENT_KINDS.has(event.kind))
             : detail.events;
-    const events: PolarCodeEntry[] = threadEvents(shownEvents).map((event, index) => {
+    const events: PolarCodeEntry[] = threadEvents(
+        withoutEchoes(
+            shownEvents,
+            messages.filter((entry) => entry.role === "user").map((entry) => entry.text)
+        )
+    ).map((event, index) => {
         const key = SESSION_EVENT_KEYS[event.kind];
         return {
             id: `event:${event.kind}:${event.at}:${index}`,
@@ -439,14 +600,17 @@ export async function polarCodeThread(
     });
     // Stable on equal times, so a prompt and the event it caused keep the order
     // they were written in.
-    const entries = [...messages, ...events, ...tools].sort((a, b) => a.at.localeCompare(b.at));
+    const entries = [...messages, ...events, ...tools, ...thoughts].sort((a, b) => a.at.localeCompare(b.at));
     return {
         session: rowOf(t, detail.session, detail.events),
         entries,
         error: detail.session.error ? agentText(t, detail.session.error) : null,
         view: detail.session,
         canManage: access === "manage",
+        starter: detail.session.ownerId === user.id,
         permission,
+        childAsks,
+        hasEarlier: detail.messages.length >= THREAD_PAGE * pages && pages < THREAD_PAGES_MAX,
         context,
         model,
         waiting:
@@ -647,16 +811,7 @@ export async function polarCodeConnectRepo(
         return { error: (await getTranslations("polar"))("code.noAccess") };
     const parsed = connectRepoInput.safeParse(raw);
     if (!parsed.success) return { error: t("text.pickRepository") };
-    const result = await reachable.connectSessionRepo(user.id, parsed.data.fullName);
-    if ("id" in result) return { id: result.id, name: result.name };
-    if (result.kind === "gap") {
-        const message = installGapMessage(result.gap, parsed.data.fullName);
-        return { error: t(message.key, message.values), githubGap: result.gap };
-    }
-    return {
-        error:
-            result.kind === "unchecked" ? t("errors.accessUnchecked") : t("errors.unreachableRepo")
-    };
+    return connectPickedRepo(user.id, parsed.data.fullName);
 }
 
 /** A repository's branches for the composer's branch chip. */
@@ -741,6 +896,21 @@ export async function polarCodeIssues(
     return items ? { items } : null;
 }
 
+/** One issue or pull request of a repository the person connected, by number. */
+export async function polarCodeRef(
+    user: SessionUser,
+    repoFullName: string,
+    number: number
+): Promise<Awaited<ReturnType<typeof readIssueRef>>> {
+    if ((await accessOf(user)) !== "manage") return null;
+    const repo = await prisma.agentRepo.findFirst({
+        where: { repoFullName, ownerId: user.id, enabled: true },
+        select: { id: true }
+    });
+    const reach = repo ? await repoReach(user.id, repo.id) : null;
+    return reach ? readIssueRef(reach.owner, reach.name, number, reach.token) : null;
+}
+
 /**
  * The first prompt with the issue and skill the composer named folded in, read
  * here rather than taken from the browser. A string for the prompt, or the
@@ -784,13 +954,29 @@ export function orderBranches(names: readonly string[], defaultBranch: string | 
     return defaultBranch ? [defaultBranch, ...rest] : rest;
 }
 
-/** Start a session: the Agents app's own start, with its own validation. */
+/** Start a session: the Agents app's own start, with its own validation. On a
+ *  saved machine of the person's when one was picked. */
 export async function polarCodeStart(
     user: SessionUser,
     raw: unknown
 ): Promise<{ id?: string; error?: string }> {
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
+    const { savedMachineId, ...body } = (raw ?? {}) as { savedMachineId?: unknown } & Record<string, unknown>;
+    if (savedMachineId === undefined || savedMachineId === null) return startCodeSession(user, body);
+    const picked = z.string().uuid().safeParse(savedMachineId);
+    if (!picked.success || !(await ownsSavedMachine(user.id, picked.data)))
+        return { error: (await getTranslations("polar"))("machine.errors.noSaved") };
+    return startingFrom(picked.data, () => startCodeSession(user, body));
+}
+
+async function startCodeSession(
+    user: SessionUser,
+    raw: unknown
+): Promise<{ id?: string; error?: string }> {
+    const pointed = await withCodeMentions(user, raw, "prompt");
+    if ("error" in pointed) return { error: pointed.error };
+    raw = pointed.body;
     const started = await promptWithStarters(user, raw);
     if (started && "error" in started) return { error: started.error };
     const typed = started
@@ -804,11 +990,13 @@ export async function polarCodeStart(
     const {
         agentId: _agentId,
         goal: rawGoal,
+        finish: rawFinish,
         surface: rawSurface,
         ...body
     } = (raw ?? {}) as {
         agentId?: unknown;
         goal?: unknown;
+        finish?: unknown;
         surface?: unknown;
     } & Record<string, unknown>;
     const surface = startSurfaceSchema.safeParse(rawSurface ?? "terminal");
@@ -821,6 +1009,12 @@ export async function polarCodeStart(
         return {
             error: (await getTranslations("polar"))("goal.tooLong", { max: GOAL_CONDITION_MAX })
         };
+    // What happens with the work when nobody is there; only a repository has
+    // somewhere to put it.
+    const finish = finishModeSchema.nullable().safeParse(rawFinish ?? null);
+    if (!finish.success || (finish.data && typeof body.repoId !== "string"))
+        return { error: (await getTranslations("polar"))("code.finish.needsRepo") };
+    const toward = { condition: goal.data, finish: finish.data, task: typed };
     // A repository listed from GitHub with no agent row yet gets one now - the
     // composer does this on picking it, a start by name (`polarCodeStartLike`)
     // does it here.
@@ -843,7 +1037,8 @@ export async function polarCodeStart(
     // signs in with its own account, so there is no key to resolve for it.
     const cli = (input as { cli?: unknown } | null)?.cli;
     const keyed = typeof cli === "string" && core.MODEL_CHOICE_AGENT_CLIS.includes(cli);
-    if (keyed && choice.success && choice.data) {
+    // A model group holds no key: the call resolves it member by member.
+    if (keyed && choice.success && choice.data && choice.data.provider !== MODEL_GROUP_PROVIDER) {
         const credential = await polarCredentialFor(
             user.id,
             choice.data.provider,
@@ -861,13 +1056,13 @@ export async function polarCodeStart(
                     },
                     asAgent?.rules ?? []
                 ),
-                goal.data
+                toward
             ),
             surface.data
         );
     }
     return withSurface(
-        await withGoal(await startSessionAction(input, asAgent?.rules ?? []), goal.data),
+        await withGoal(await startSessionAction(input, asAgent?.rules ?? []), toward),
         surface.data
     );
 }
@@ -892,7 +1087,7 @@ export function startSurfaceFor(
     picked: acpProviders.SessionSurface
 ): acpProviders.SessionSurface {
     if (picked === "chat") return acpProviders.chatAvailable(cli, place) ? "chat" : "terminal";
-    return acpHandoff.handsOff(cli, place) ? "chat" : "terminal";
+    return acpHandoff.handsOff(cli, place) || acpProviders.startsInChat(cli, place) ? "chat" : "terminal";
 }
 
 /**
@@ -921,13 +1116,16 @@ async function withSurface<T extends { id?: string }>(
 
 const startGoalSchema = z.string().trim().min(1).max(GOAL_CONDITION_MAX).nullable();
 
-/** Puts the start's `/goal` on the session just created. Its first prompt is
- *  delivered once the machine is up, well after this, so that turn is judged. */
+/** Puts the start's `/goal`, or the one a task left to finish on its own works
+ *  toward, on the session just created. Its first prompt is delivered once the
+ *  machine is up, well after this, so that turn is judged. */
 async function withGoal<T extends { id?: string }>(
     started: T,
-    condition: string | null
+    toward: { condition: string | null; finish: FinishMode | null; task: string }
 ): Promise<T> {
-    if (started.id && condition) await setSessionGoal(started.id, condition);
+    if (!started.id) return started;
+    if (toward.finish) await startFinish(started.id, toward.finish, toward.task, toward.condition);
+    else if (toward.condition) await setSessionGoal(started.id, toward.condition);
     return started;
 }
 
@@ -944,18 +1142,54 @@ export async function polarCodeWarm(user: SessionUser, raw?: unknown): Promise<{
     if ((await accessOf(user)) !== "manage") return { warm: false };
     const { task } = warmSchema.parse(raw);
     const warm = await keepSpare(user.id);
-    if (warm && task) after(() => prepareSpare(user.id, task));
+    if (warm && task) afterResponse(() => prepareSpare(user.id, task));
     return { warm };
 }
 
 /** Say the next thing to a running session, through the Agents app's own reply. */
+const onceSchema = z.object({
+    /** The message's own id: sent again with it, nothing is sent twice. */
+    clientKey: z.string().uuid().optional(),
+    /** It waited on the device for the network. */
+    later: z.boolean().optional()
+});
+
 export async function polarCodePrompt(
     user: SessionUser,
     input: unknown
-): Promise<{ error?: string; queued?: boolean; steered?: boolean; denied?: boolean }> {
-    if ((await accessOf(user)) !== "manage")
-        return { error: (await getTranslations("polar"))("code.noAccess") };
-    return promptSessionAction(input);
+): Promise<{
+    error?: string;
+    queued?: boolean;
+    steered?: boolean;
+    denied?: boolean;
+    held?: boolean;
+}> {
+    const t = await getTranslations("polar");
+    if ((await accessOf(user)) !== "manage") return { error: t("code.noAccess") };
+    const once = onceSchema.safeParse(input);
+    if (!once.success) return { error: t("code.offline.unreadable") };
+    const { clientKey, later } = once.data;
+    const { clientKey: _key, later: _later, job, ...body } = input as Record<string, unknown>;
+    const noted = z.enum(NOTED_JOBS).safeParse(job);
+    if (noted.success && typeof body.text === "string")
+        body.text = withNote(body.text, (await jobNotesOf(user.id))[noted.data]);
+    const send = async () => {
+        const pointed = await withCodeMentions(user, body, "text");
+        if ("error" in pointed) return { error: pointed.error };
+        return promptSessionAction(pointed.body);
+    };
+    if (!clientKey) return send();
+    // A message answers a question the agent has open by refusing it. One that
+    // waited must not refuse a question its writer never saw: it waits longer.
+    if (later) {
+        const id = z.string().uuid().safeParse(body.sessionId);
+        if (id.success && (await getSession(id.data, user.id)) && (await pendingPermission(id.data)))
+            return { held: true };
+    }
+    const outcome = await sendOnce(user.id, clientKey, send);
+    if ("sent" in outcome) return outcome.sent;
+    if (outcome.claimed === "sent") return {};
+    return outcome.claimed === "busy" ? { held: true } : { error: t("code.offline.unsure") };
 }
 
 const polarCodeGoalSchema = z.discriminatedUnion("action", [
@@ -966,7 +1200,24 @@ const polarCodeGoalSchema = z.discriminatedUnion("action", [
             condition: z.string().trim().min(1).max(GOAL_CONDITION_MAX)
         })
         .strict(),
-    z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict()
+    z.object({ action: z.literal("clear"), sessionId: z.string().trim().uuid() }).strict(),
+    z.object({ action: z.literal("pause"), sessionId: z.string().trim().uuid() }).strict(),
+    z.object({ action: z.literal("resume"), sessionId: z.string().trim().uuid() }).strict(),
+    z
+        .object({
+            action: z.literal("edit"),
+            sessionId: z.string().trim().uuid(),
+            condition: z.string().trim().min(1).max(GOAL_CONDITION_MAX)
+        })
+        .strict(),
+    /** What happens with the work when it is done; null hands it back. */
+    z
+        .object({
+            action: z.literal("finish"),
+            sessionId: z.string().trim().uuid(),
+            finish: finishModeSchema.nullable()
+        })
+        .strict()
 ]);
 
 /**
@@ -990,6 +1241,29 @@ export async function polarCodeGoal(
     }
     if (core.isSessionOver(session.state) || core.isSessionQueued(session.state))
         return { error: t("code.goalFailed") };
+    if (parsed.data.action === "pause" || parsed.data.action === "edit") {
+        const changed = await changeSessionGoal(session.id, parsed.data);
+        return changed ? {} : { error: t("code.goalFailed") };
+    }
+    if (parsed.data.action === "resume") {
+        const next = await changeSessionGoal(session.id, parsed.data);
+        if (!next) return { error: t("code.goalFailed") };
+        // It goes on from here: the turn it was held before is sent now.
+        return promptSessionAction({
+            sessionId: session.id,
+            text: continuationText(next),
+            attachments: []
+        });
+    }
+    if (parsed.data.action === "finish") {
+        if (parsed.data.finish && !session.repoFullName)
+            return { error: t("code.finish.needsRepo") };
+        await changeFinish(session.id, parsed.data.finish);
+        // An idle session goes on from here; judging it takes a model, so the
+        // press is answered first.
+        afterResponse(() => nudgeFinish(session.id));
+        return {};
+    }
     const goal = await setSessionGoal(session.id, parsed.data.condition);
     const sent = await promptSessionAction({
         sessionId: session.id,
@@ -1027,7 +1301,12 @@ export async function polarCodeSubagentTranscript(
     if (!parsed.success) return null;
     const { sessionId, agentId } = parsed.data;
     if (!(await getSession(sessionId, user.id))) return null;
-    return readSubagentTranscript(sessionId, await subagentTranscriptRef(sessionId, agentId));
+    const read = await readSubagentTranscript(
+        sessionId,
+        await subagentTranscriptRef(sessionId, agentId)
+    );
+    if (read.kind !== "rows") return read;
+    return { ...read, rows: read.rows.map((row) => ({ ...row, body: scrubOutput(row.body) })) };
 }
 
 /** Change a running Claude session's model from its thread. */
@@ -1140,6 +1419,16 @@ export async function polarCodeEffort(
     if ((await accessOf(user)) !== "manage")
         return { error: (await getTranslations("polar"))("code.noAccess") };
     return setSessionEffortAction(input);
+}
+
+/** Switch a running Claude session's fast mode, from its thread. */
+export async function polarCodeFast(
+    user: SessionUser,
+    input: unknown
+): Promise<{ error?: string }> {
+    if ((await accessOf(user)) !== "manage")
+        return { error: (await getTranslations("polar"))("code.noAccess") };
+    return setSessionFastAction(input);
 }
 
 /** The accounts a running session could move to, from its thread. */
@@ -1263,11 +1552,24 @@ const STOP_ANSWER_MS = 3_000;
  * session for Agents too, so it needs the right to manage. False when nothing
  * changed.
  */
-export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{ ok: boolean }> {
+export async function polarCodeEdit(
+    user: SessionUser,
+    body: unknown
+): Promise<{ ok: boolean; ids?: string[] }> {
     const parsed = polarCodeEditSchema.safeParse(body);
     if (!parsed.success) return { ok: false };
     const access = await accessOf(user);
     const edit = parsed.data;
+    if ("sessionIds" in edit) {
+        if (access === "none") return { ok: false };
+        if (edit.action === "archive") {
+            const ids = await hideSessionsFromPolar(edit.sessionIds, user.id);
+            return { ok: ids.length > 0, ids };
+        }
+        return {
+            ok: (await pinSessionsInPolar(edit.sessionIds, user.id, edit.action === "pin")) > 0
+        };
+    }
     if (edit.action === "delete") {
         if (access === "none") return { ok: false };
         const row = await prisma.agentSession.findFirst({
@@ -1282,7 +1584,7 @@ export async function polarCodeEdit(user: SessionUser, body: unknown): Promise<{
                 (stopped) => (stopped.error ? false : hide()),
                 () => hide()
             );
-            after(() => stopping);
+            afterResponse(() => stopping);
             const settled = await Promise.race([
                 stopping,
                 new Promise<null>((resolve) => setTimeout(() => resolve(null), STOP_ANSWER_MS))
@@ -1360,7 +1662,7 @@ export async function polarCodeQueue(
         if (stopped.error) return stopped;
         // A stop that reports no turn end (an agent that just sits at its
         // prompt afterwards) still gets it: claiming a row twice cannot send it twice.
-        after(async () => {
+        afterResponse(async () => {
             await new Promise((resolve) => setTimeout(resolve, QUEUE_NOW_GRACE_MS));
             const now = await getSession(edit.sessionId, user.id).catch(() => null);
             if (now && core.isSessionListening(now.state))
@@ -1394,9 +1696,11 @@ export async function polarCodeTranscript(
         createdAt: thread.session.createdAt
     };
     const t = await getTranslations("polar");
+    // A file travels: masked whoever downloads it.
+    const entries = maskEntries(thread.entries);
     const body =
         format === "md"
-            ? transcript.transcriptMarkdown(session, thread.entries, {
+            ? transcript.transcriptMarkdown(session, entries, {
                   you: t("code.transcript.you"),
                   agent: t("code.transcript.agent"),
                   polaris: t("code.transcript.polaris"),
@@ -1405,6 +1709,33 @@ export async function polarCodeTranscript(
                   started: t("code.transcript.started"),
                   steps: t("code.transcript.steps")
               })
-            : transcript.transcriptJsonl(session, thread.entries);
+            : transcript.transcriptJsonl(session, entries);
     return { ...transcript.transcriptFile(session, format), body };
+}
+
+const dropSchema = z.object({
+    sessionId: z.string().uuid(),
+    attachments: z.array(z.string().min(1).max(100)).min(1).max(10)
+});
+
+/** Puts files dropped on a session's terminal in its checkout and answers where. */
+export async function polarCodeDrop(
+    user: SessionUser,
+    input: unknown
+): Promise<{ paths?: string[]; error?: string }> {
+    const t = await getTranslations("polar");
+    if ((await accessOf(user)) !== "manage") return { error: t("code.noAccess") };
+    const parsed = dropSchema.safeParse(input);
+    if (!parsed.success) return { error: t("code.offline.unreadable") };
+    const session = await getSession(parsed.data.sessionId, user.id);
+    if (!session || session.place !== "local") return { error: t("bench.drop.failed") };
+    const found = await sessionAttachmentsFor(user.id, parsed.data.attachments);
+    if ("refusal" in found) return { error: t("bench.drop.failed") };
+    // Named by the upload, so a second drop never writes over the first.
+    const files = found.files.map((file) => ({
+        ...file,
+        path: `${ATTACHMENTS_DIR}/${file.id.slice(-8)}-${attachmentFileName(0, file.name)}`
+    }));
+    await placeAttachments(session, user.id, files);
+    return { paths: files.map((file) => file.path) };
 }

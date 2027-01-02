@@ -49,7 +49,12 @@ export const createSessionBody = z
         model: z.string().trim().max(265).default(""),
         /** The Code environment, by id or name. Empty takes the one kept for the
          *  repository, else the key owner's default; "none" runs in none. */
-        environment: z.string().trim().max(80).default("")
+        environment: z.string().trim().max(80).default(""),
+        /** What happens with the work when nobody follows the session: it never
+         *  stops to ask, and when it is done it pushes its branch, opens a pull
+         *  request, or merges that with the person's account once its checks
+         *  pass. Needs `repo`. Left out, the session waits for the person. */
+        finish: z.enum(["branch", "pull", "merge"]).optional()
     })
     .strict();
 export type CreateSessionBody = z.input<typeof createSessionBody>;
@@ -300,3 +305,52 @@ export const meSchema = z.object({
     user: z.object({ id: z.string(), email: z.string() }).passthrough(),
     key: z.object({ id: z.string(), scopes: z.array(z.string()) })
 });
+
+/** GET /api/v1/sessions/{id}/ports */
+export const sessionPortsSchema = z.object({
+    /** Reached by a preview. */
+    open: z.array(z.number().int()),
+    /** Listening on the machine's loopback only. */
+    inside: z.array(z.number().int())
+});
+
+/** POST /api/v1/sessions/{id}/copy */
+export const copyBody = z
+    .object({
+        count: z.number().int().min(1).max(5).default(1),
+        /** What each copy is asked to do. */
+        prompt: z.string().trim().min(1).max(20_000)
+    })
+    .strict();
+export const copyingSchema = z.object({ copying: z.number().int() });
+
+/** What a session is waiting on: a tool call to allow, a plan, or questions. */
+export const sessionPermissionSchema = z.object({
+    request: z
+        .object({
+            id: z.string(),
+            kind: z.enum(["permission", "plan", "question"]),
+            tool: z.string(),
+            /** The tool call in a line, or the plan. */
+            detail: z.string(),
+            questions: z.array(
+                z.object({ question: z.string(), multiSelect: z.boolean(), options: z.array(z.string()) })
+            )
+        })
+        .nullable()
+});
+export type SessionPermission = z.infer<typeof sessionPermissionSchema>;
+
+/** POST /api/v1/sessions/{id}/permission */
+export const answerPermissionBody = z
+    .object({
+        requestId: z.string().uuid(),
+        choice: z.enum(["allow", "deny", "always"]),
+        /** For a question: its text to the chosen label(s), joined with ", ". */
+        answers: z.record(z.string().max(500), z.string().trim().max(4000)).optional(),
+        /** For a refusal: what to do instead. */
+        feedback: z.string().trim().max(4000).optional()
+    })
+    .strict();
+export type AnswerPermissionBody = z.input<typeof answerPermissionBody>;
+export const answeredPermissionSchema = z.object({ status: z.enum(["allow", "deny", "always"]) });

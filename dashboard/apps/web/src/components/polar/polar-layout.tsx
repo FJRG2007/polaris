@@ -54,7 +54,8 @@ export function PolarThreadFrame({
         <>
             <Conversation>
                 <ConversationContent
-                    className={fullPage ? "mx-auto w-full max-w-3xl px-4 py-6" : undefined}
+                    // The space between messages is where their actions appear.
+                    className={cn("gap-6 pb-6", fullPage && "mx-auto w-full max-w-3xl px-4 pt-6")}
                 >
                     {children}
                 </ConversationContent>

@@ -50,6 +50,7 @@
  * Server-only.
  */
 
+import { wakeForVisit } from "./machine/visit";
 import * as core from "@polaris/core";
 import { prisma } from "@polaris/db";
 import { Readable } from "node:stream";
@@ -208,6 +209,8 @@ export function upstreamHeaders(
         const name = key.toLowerCase();
         if (HOP_BY_HOP.has(name) || CREDENTIALS.has(name) || name === "host") return;
         if (name.startsWith("x-forwarded-") || name === "forwarded") return;
+        // What Polaris's own edge says to Polaris is not the app's to read.
+        if (name.startsWith("x-polaris-")) return;
         out[name] = value;
     });
     // What a dev server expects to be called, so one that only answers its own
@@ -415,11 +418,13 @@ export async function requestSession(
     sessionId: string,
     port: number,
     outgoing: Outgoing,
-    now = Date.now()
+    now = Date.now(),
+    wake = true
 ): Promise<Sent> {
     const target = await targetOf(sessionId, now);
     if (!target) throw new PreviewError("gone");
     try {
+        if (wake) await wakeForVisit(sessionId, now);
         return await send(target, sessionId, port, outgoing, now);
     } catch (error) {
         throw error instanceof PreviewError ? error : new PreviewError(failureOf(error));
@@ -463,6 +468,8 @@ export function upstreamPath(pathname: string, search: string, prefix: string, m
 export async function proxyPreview(input: PreviewRequest, now = Date.now()): Promise<Response> {
     const target = await targetOf(input.sessionId, now);
     if (!target) throw new PreviewError("gone");
+    // Visiting a preview resumes a paused machine.
+    await wakeForVisit(input.sessionId, now);
     const prefix = `${previewBase(input.sessionId)}/${input.port}`;
     const headers = upstreamHeaders(input.headers, input.port, prefix, input.proto);
     const safe = input.method === "GET" || input.method === "HEAD";

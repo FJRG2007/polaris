@@ -56,6 +56,10 @@ const titlebarWidths = plugin(({ addVariant }) => {
     }
 });
 
+/** `pointer-coarse:`: where the main pointer is a finger, so a control can be
+ *  given the room one needs. */
+const coarsePointer = plugin(({ addVariant }) => addVariant("pointer-coarse", "@media (pointer: coarse)"));
+
 const withAlpha = (variable: string) => `hsl(var(--${variable}) / <alpha-value>)`;
 
 /**
@@ -154,7 +158,7 @@ const preset: Omit<Config, "content"> = {
             }
         }
     },
-    plugins: [animate, safePadding, titlebarWidths]
+    plugins: [animate, safePadding, titlebarWidths, coarsePointer]
 };
 
 export default preset;

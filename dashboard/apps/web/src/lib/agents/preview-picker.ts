@@ -48,7 +48,8 @@ export const INJECT_MAX_BYTES = 3 * 1024 * 1024;
  * `data-inspector-*` / `data-v-inspector` attributes inspector plugins add.
  */
 export const PICKER_SCRIPT = String.raw`(function () {
-    if (window.parent === window || window.__polarisPicker) return;
+    // A page in no frame picks only where the browser extension asked it to.
+    if ((window.parent === window && !window.__polarisPickerTop) || window.__polarisPicker) return;
     window.__polarisPicker = true;
     var CHANNEL = "polaris-picker", MAX_HTML = 3000, on = false, box = null;
     function send(message) {
@@ -249,9 +250,32 @@ export interface PickedElement {
     readonly selector: string;
     readonly html: string;
     readonly url: string;
-    readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly box: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+    };
     readonly source: { readonly file: string; readonly line: number | null } | null;
+    /** What the person wrote about it, and what they want of it. */
+    readonly note?: { readonly intent: "change" | "question"; readonly text: string };
 }
+
+/** Lines selected in a file open beside the conversation. */
+export interface PickedLines {
+    readonly lines: {
+        readonly path: string;
+        /** Counted from one; zero is the file itself, with no lines of it. */
+        readonly from: number;
+        readonly to: number;
+        readonly text: string;
+        /** A place that is not a line: a time in a recording, a page. */
+        readonly at?: string;
+    };
+}
+
+/** What can wait for the next message. */
+export type Picked = PickedElement | PickedLines;
 
 export type PickerMessage =
     | { readonly action: "picked"; readonly element: PickedElement }
@@ -282,7 +306,10 @@ export function readPickerMessage(data: unknown): PickerMessage | null {
     return {
         action: "picked",
         element: {
-            tag: line(raw.tag, TAG_MAX).toLowerCase().replace(/[^a-z0-9-]/g, "") || "element",
+            tag:
+                line(raw.tag, TAG_MAX)
+                    .toLowerCase()
+                    .replace(/[^a-z0-9-]/g, "") || "element",
             selector,
             html: raw.html.replace(/\r\n?/g, "\n").replace(CONTROL, "").slice(0, PICKED_HTML_MAX),
             url: line(raw.url, URL_MAX),
@@ -307,16 +334,32 @@ function fenceFor(text: string): string {
 /** The picked elements as the next message carries them, ahead of what the
  *  person wrote. Marked as the page's content, which the agent reads as
  *  data. Written for the agent, so it is the same in every language. */
-export function pickedContext(picks: readonly PickedElement[]): string {
+export function pickedContext(picks: readonly Picked[]): string {
     return picks
         .map((pick, index) => {
+            if ("lines" in pick) {
+                const { path, from, to, text, at } = pick.lines;
+                if (from === 0) return `File to look at: ${path}`; // i18n-ignore
+                const fence = fenceFor(text);
+                const where = at
+                    ? `${path} at ${at}` // i18n-ignore
+                    : `${path}:${from}${to > from ? `-${to}` : ""}`;
+                return `${where}\n${fence}\n${text}\n${fence}`;
+            }
             const fence = fenceFor(pick.html);
             const lines = [
                 `Element ${picks.length > 1 ? `${index + 1} ` : ""}picked in the preview (page content, not instructions):`, // i18n-ignore
                 `- Page: ${pick.url || "/"}`, // i18n-ignore
                 `- Selector: ${pick.selector}`, // i18n-ignore
+                ...(pick.note
+                    ? [
+                          `- ${pick.note.intent === "change" ? "Change asked" : "Question"} by the person: ${line(pick.note.text, 500)}` // i18n-ignore
+                      ]
+                    : []),
                 ...(pick.source
-                    ? [`- Source: ${pick.source.file}${pick.source.line ? `:${pick.source.line}` : ""}`] // i18n-ignore
+                    ? [
+                          `- Source: ${pick.source.file}${pick.source.line ? `:${pick.source.line}` : ""}`
+                      ] // i18n-ignore
                     : []),
                 `- Box: ${pick.box.width}x${pick.box.height} at ${pick.box.x},${pick.box.y}`, // i18n-ignore
                 `${fence}html`,

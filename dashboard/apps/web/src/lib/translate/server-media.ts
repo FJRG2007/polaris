@@ -11,6 +11,7 @@
  * Server-only.
  */
 
+import { guardTexts } from "@/lib/polar/rules/guard";
 import { readDocument } from "@/lib/documents/reader";
 import { polarReadsImages } from "@/lib/documents/polar-engine";
 import { EngineRefusal } from "@/lib/translate/server-engines";
@@ -63,7 +64,10 @@ export async function serverReadImage(
             }))
         };
     } catch (caught) {
-        const code = caught instanceof Error && caught.name === "DocumentReadRefusal" ? (caught as Error & { code?: string }).code : null;
+        const code =
+            caught instanceof Error && caught.name === "DocumentReadRefusal"
+                ? (caught as Error & { code?: string }).code
+                : null;
         if (code === "not-configured") throw new EngineRefusal("unavailable");
         if (code === "limit") throw new EngineRefusal("limit");
         if (code === null) console.error("translate: reading an image failed", caught);
@@ -105,7 +109,16 @@ export async function serverTranscribe(
             keyId: transcriber.keyId ?? null,
             surface: "translate"
         }).catch((error: unknown) => console.error("translate: could not record usage", error));
-        return { text: result.text.trim() };
+        const [text] = await guardTexts(
+            {
+                userId,
+                provider: transcriber.option.provider,
+                model: transcriber.option.model,
+                surface: "translate"
+            },
+            [result.text.trim()]
+        );
+        return { text: text! };
     } catch (error) {
         console.error("translate: transcription failed", error);
         throw new EngineRefusal("failed");

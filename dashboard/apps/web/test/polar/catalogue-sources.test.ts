@@ -70,6 +70,12 @@ vi.mock("@/lib/polar/local-models/catalogue", async (actual) => ({
         }
     ]
 }));
+vi.mock("@/lib/polar/server-models/model-access", () => ({
+    serverEntriesFor: async (_userId: string, access: { servers: boolean }) =>
+        access.servers
+            ? [{ engine: { id: "e1", serverName: "Rack" }, tags: ["qwen"], info: {} }]
+            : []
+}));
 vi.mock("@/lib/polar/local-models/runtime", () => ({
     pickerEntries: async () => [{ engine: { id: "e1", serverName: "Rack" }, tags: ["qwen"], info: {} }]
 }));

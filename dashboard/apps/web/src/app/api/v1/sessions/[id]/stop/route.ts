@@ -4,7 +4,7 @@
  * every stop keeps it, and whatever slot it frees goes to whoever is waiting.
  */
 
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import * as core from "@polaris/core";
 import { stopSession } from "@/lib/agents/session-runtime";
 import { cancelQueued, sweepSessionQueue } from "@/lib/agents/session-queue";
@@ -18,6 +18,6 @@ export const POST = sessionApiRoute("agents.manage", true, async (context) => {
     // Stopping one that has already ended is already done.
     if (core.isSessionOver(session.state)) return answer({ stopped: true });
     if (!(await cancelQueued(session.id))) await stopSession(session.id);
-    after(() => sweepSessionQueue().catch(() => 0));
+    afterResponse(() => sweepSessionQueue().catch(() => 0));
     return answer({ stopped: true });
 });

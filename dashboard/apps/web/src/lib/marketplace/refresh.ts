@@ -184,9 +184,12 @@ export async function refreshMarketplace(): Promise<{ stored: number; failed: st
 export async function searchMarket(
     search: z.output<typeof marketSearchSchema>,
     /** The rows the viewer's providers serve, for a search narrowed to them. */
-    ready?: Prisma.ModelMarketEntryWhereInput
+    ready?: Prisma.ModelMarketEntryWhereInput,
+    /** One more condition the caller worked out, such as what runs well on a machine. */
+    also?: Prisma.ModelMarketEntryWhereInput
 ) {
-    const filters = marketWhere(search, ready);
+    const matched = marketWhere(search, ready);
+    const filters = also ? { AND: [matched, also] } : matched;
     if (search.sort) return searchSorted(search, search.sort, filters);
     const rows = await prisma.modelMarketEntry.findMany({
         where: filters,

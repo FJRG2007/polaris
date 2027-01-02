@@ -22,7 +22,7 @@ import {
     DialogTitle,
     Select
 } from "@polaris/ui";
-import { mergeSessionPullAction } from "./actions";
+import { autoMergeSessionPullAction, mergeSessionPullAction } from "./actions";
 
 type MergeMethod = "squash" | "merge" | "rebase";
 
@@ -31,6 +31,7 @@ export function SessionMergeDialog({
     number,
     sha,
     description,
+    later = false,
     onClose,
     onMerged
 }: {
@@ -39,6 +40,8 @@ export function SessionMergeDialog({
     /** The head commit the person is looking at, when known. */
     sha?: string;
     description: string;
+    /** Left to GitHub, for when everything it waits for is met. */
+    later?: boolean;
     onClose: () => void;
     onMerged: () => void;
 }) {
@@ -51,8 +54,9 @@ export function SessionMergeDialog({
     const merge = () =>
         startTransition(async () => {
             setError(null);
+            const send = later ? autoMergeSessionPullAction : mergeSessionPullAction;
             const result = await runAction(
-                () => mergeSessionPullAction({ sessionId, method, ...(sha ? { sha } : {}) }),
+                () => send({ sessionId, method, ...(sha ? { sha } : {}) }),
                 setError
             );
             if (!result) return;
@@ -67,7 +71,7 @@ export function SessionMergeDialog({
         <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t("session.merge.title", { number })}</DialogTitle>
+                    <DialogTitle>{t(later ? "session.merge.laterTitle" : "session.merge.title", { number })}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-col gap-4">
@@ -94,7 +98,9 @@ export function SessionMergeDialog({
                     </Button>
                     <Button onClick={merge} disabled={busy}>
                         {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
-                        {busy ? t("session.merge.merging") : t("session.merge.submit")}
+                        {busy
+                            ? t(later ? "session.merge.saving" : "session.merge.merging")
+                            : t(later ? "session.merge.later" : "session.merge.submit")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

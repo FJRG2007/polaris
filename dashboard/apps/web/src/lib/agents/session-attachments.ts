@@ -18,7 +18,11 @@ import { readPolarAttachment } from "@/lib/polar/attachments";
 export const ATTACHMENTS_DIR = ".polaris/attachments";
 
 /** The most one prompt carries in all. */
-export const SESSION_ATTACHMENTS_MAX_BYTES = 10 * 1024 * 1024;
+export const SESSION_ATTACHMENTS_MAX_BYTES = 100 * 1024 * 1024;
+
+/** The most that goes through the command channel, in slices. Past it the
+ *  files are streamed into the checkout instead. */
+export const SESSION_ATTACHMENTS_INLINE_BYTES = 10 * 1024 * 1024;
 
 /**
  * Raw bytes per command. The host daemon refuses any argument over 16384 bytes
@@ -79,6 +83,7 @@ export interface SessionAttachment {
     readonly id: string;
     readonly name: string;
     readonly path: string;
+    readonly size: number;
 }
 
 /**
@@ -108,9 +113,20 @@ export async function sessionAttachmentsFor(
         files: found.map((row, index) => ({
             id: row.id,
             name: row.name,
-            path: paths[index] ?? ""
+            path: paths[index] ?? "",
+            size: row.size
         }))
     };
+}
+
+/** One file, streamed as its owner. */
+export async function attachmentStream(
+    userId: string,
+    file: SessionAttachment
+): Promise<{ body: ReadableStream<Uint8Array>; size: number }> {
+    const stored = await readPolarAttachment(userId, file.id);
+    if (!stored) throw new Error(`the file ${file.name} is no longer there`);
+    return { body: stored.body, size: stored.size };
 }
 
 /** The bytes of each, read back as their owner, bounded on the way. */
@@ -119,10 +135,9 @@ export async function attachmentBytes(
     files: readonly SessionAttachment[]
 ): Promise<Array<{ path: string; bytes: Uint8Array }>> {
     const out: Array<{ path: string; bytes: Uint8Array }> = [];
-    let budget = SESSION_ATTACHMENTS_MAX_BYTES;
+    let budget = SESSION_ATTACHMENTS_INLINE_BYTES;
     for (const file of files) {
-        const stored = await readPolarAttachment(userId, file.id);
-        if (!stored) throw new Error(`the file ${file.name} is no longer there`);
+        const stored = await attachmentStream(userId, file);
         const bytes = new Uint8Array(await new Response(stored.body).arrayBuffer());
         budget -= bytes.byteLength;
         if (budget < 0) throw new Error("the files are larger than a prompt carries");

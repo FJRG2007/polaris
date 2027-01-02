@@ -24,7 +24,7 @@
  */
 
 import { prisma } from "@polaris/db";
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { createGate } from "@/lib/concurrency-gate";
 import { recordAudit } from "@/lib/audit-service";
 import { notify } from "@/lib/notifications/dispatch";
@@ -315,7 +315,7 @@ export async function reachOrganizations(
         const told = audiences.filter((entry) => entry.audience.length > 0);
         orgsNotified = told.length;
         if (told.length > 0) {
-            after(() =>
+            afterResponse(() =>
                 Promise.all(
                     told.map(({ org, audience }) =>
                         orgGate.run(() => sendOrgNotices(audience, member, org))

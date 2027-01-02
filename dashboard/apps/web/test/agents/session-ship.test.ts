@@ -127,6 +127,14 @@ describe("opening a session's pull request", () => {
         expect(recorded).toEqual([7]);
     });
 
+    it("opens it from the branch that went up when somebody switched it", async () => {
+        const { value, created } = deps({
+            push: async () => ({ kind: "pushed", commits: 1, branch: "side" })
+        });
+        await review.openSessionPullRequest(session, "restricted", draft, value);
+        expect(created).toEqual([{ head: "side", base: "main" }]);
+    });
+
     it("shows the branch's open pull request instead of opening a second", async () => {
         const create = vi.fn();
         const { value, recorded } = deps({

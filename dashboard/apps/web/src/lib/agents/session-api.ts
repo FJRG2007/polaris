@@ -9,16 +9,18 @@
  * Server-only.
  */
 
-import { after } from "next/server";
+import { afterResponse } from "@/lib/after-response";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
 import { environmentForStart } from "@/lib/agents/environments/store";
 import type * as sdk from "@polaris/sdk";
+import type { FinishMode } from "@/lib/polar/finish";
 import * as queue from "@/lib/agents/session-queue";
 import * as runtime from "@/lib/agents/session-runtime";
 import * as sessions from "@/lib/agents/session-service";
 import { promptTitle } from "@/lib/agents/session-title-text";
 import { planProviderFor } from "@/lib/polar/chatgpt-plan/accounts";
+import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 
 export interface KeyCaller {
     readonly userId: string;
@@ -56,6 +58,13 @@ export async function startPlace(
     repoName: string,
     caller: KeyCaller
 ): Promise<{ repoId: string | null; place: core.AgentSessionPlace; hostId: string | null }> {
+    if (repoName.length > 0 && !caller.sessionId) {
+        // The person's own key: whatever their GitHub reaches, as the pickers list it.
+        const { connectPickedRepo } = await import("@/lib/agents/pick-repo");
+        const repo = await connectPickedRepo(caller.userId, repoName);
+        if ("error" in repo) throw new sessions.SessionRefusal(repo.error);
+        return { repoId: repo.id, place: "local", hostId: null };
+    }
     if (repoName.length > 0) {
         const repo = await prisma.agentRepo.findFirst({
             where: { ownerId: caller.userId, repoFullName: repoName, enabled: true },
@@ -92,6 +101,25 @@ export interface StartRequest {
     /** A Code environment by id or name, "none", or empty (or absent) for
      *  whichever applies (`environments/store.ts`). */
     readonly environment?: string;
+    /** What it does with its work when nobody is there (`session-finish.ts`). */
+    readonly finish?: FinishMode;
+}
+
+/**
+ * Whether this caller may leave a session to end its work this way. A session
+ * starting another never widens what its own person asked for: only one that
+ * was itself left to merge may start one that merges.
+ */
+async function checkFinish(caller: KeyCaller, repoId: string | null, finish: FinishMode): Promise<void> {
+    if (!repoId)
+        throw new sessions.SessionRefusal("Finishing on its own needs a repository: that is where the work goes.");
+    if (finish !== "merge" || !caller.sessionId) return;
+    const { sessionGoal } = await import("@/lib/agents/session-goal");
+    const parent = await sessionGoal(caller.sessionId);
+    if (parent?.finish?.mode !== "merge")
+        throw new sessions.SessionRefusal(
+            "This session was not asked to merge, so one it starts cannot either. Ask for a pull request instead."
+        );
 }
 
 /** A model asked for by name, split; null when it is not "provider/model". */
@@ -151,8 +179,10 @@ export async function startModel(
             policy.models.length === 0 ||
             policy.models.some((entry) => entry.provider === wantedProvider && entry.model === asked.model);
         if (!listed || !kept) throw unavailable();
-        // A plan, computer or server answers with no key to pin.
-        if (models.onComputer(wantedProvider)) return { provider: wantedProvider, model: asked.model, payer: "own" };
+        // A plan, computer, server or model group answers with no key to pin.
+        if (models.onComputer(wantedProvider) || wantedProvider === MODEL_GROUP_PROVIDER) {
+            return { provider: wantedProvider, model: asked.model, payer: "own" };
+        }
         const credential = await access.polarCredentialFor(userId, wantedProvider, null);
         if (!credential) throw unavailable();
         // Pinned to the key Polar resolved, so the session spends that one.
@@ -193,6 +223,7 @@ export async function startAgentSession(
         startPlace(request.repo, caller),
         startModel(caller.userId, agent.data, request.model ?? "")
     ]);
+    if (request.finish) await checkFinish(caller, where.repoId, request.finish);
     const environmentId = await startEnvironment(caller, where, request.environment ?? "", request.repo);
     const admission = await queue.admitSession(
         {
@@ -234,10 +265,14 @@ export async function startAgentSession(
         throw new sessions.SessionRefusal(
             sessions.readableFailure(admission.startError, `starting ${session.id}`)
         );
+    if (request.finish) {
+        const { startFinish } = await import("@/lib/agents/session-finish");
+        await startFinish(session.id, request.finish, request.prompt);
+    }
     // After the answer, not before it: the container is still cloning and
     // installing. The delivery waits for the agent's terminal and records what
     // happened on the session either way. A queued one gets it when it starts.
-    if (admission.queuedAt === null) after(() => runtime.deliverFirstPrompt(session.id, request.prompt));
+    if (admission.queuedAt === null) afterResponse(() => runtime.deliverFirstPrompt(session.id, request.prompt));
     return { session, queuedAt: admission.queuedAt };
 }
 
@@ -339,7 +374,7 @@ export async function streamAfter(
             select: { id: true, kind: true, detail: true, subject: true, createdAt: true }
         }),
         prisma.agentSessionMessage.findMany({
-            where: { sessionId, ...afterPart(cursor.message) },
+            where: { sessionId, kind: { not: "thinking" }, ...afterPart(cursor.message) },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             take: STREAM_PAGE,
             select: { id: true, role: true, kind: true, subject: true, ref: true, body: true, createdAt: true }
@@ -388,7 +423,7 @@ export async function streamTail(sessionId: string): Promise<sdk.StreamCursor> {
             select: { id: true, createdAt: true }
         }),
         prisma.agentSessionMessage.findFirst({
-            where: { sessionId },
+            where: { sessionId, kind: { not: "thinking" } },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             select: { id: true, createdAt: true }
         })

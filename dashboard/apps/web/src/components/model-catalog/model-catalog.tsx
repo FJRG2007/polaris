@@ -10,6 +10,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { MarketItem } from "@/lib/marketplace/picks";
 import type { MarketSort } from "@/lib/marketplace/search";
+import { PLACE_ORDERS, type PlaceOrder } from "@/lib/marketplace/place-order";
 import type { MarketFacets, PlacedFacets } from "@/lib/marketplace/facets";
 import { ChevronDown, LayoutGrid, Rows3 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -25,7 +26,8 @@ import {
     placeFilters,
     placeOf,
     type Filters,
-    type MarketPlace
+    type MarketPlace,
+    type RunsWellOn
 } from "@/components/polar/model-market-filters";
 import {
     Button,
@@ -65,6 +67,20 @@ export function useCatalogView(): [CatalogView, (view: CatalogView) => void] {
         }
     }, []);
     return [view, keep];
+}
+
+/** Where "add a computer" leads: the download of Polaris Desktop. */
+const ADD_COMPUTER_HREF = "/account/downloads";
+
+/** The orders by what a machine can do, as the Sort menu and the table's speed column offer them. */
+export interface PlaceOrderChoice {
+    /** The order on screen; null under any other one. */
+    value: PlaceOrder | null;
+    /** The machine picked for estimates, or null when the person has none. */
+    machine: string | null;
+    /** Why the orders cannot be picked; null when they can. */
+    blocked: "no-place" | "unmeasured" | null;
+    onChange: (order: PlaceOrder | null) => void;
 }
 
 /** The figures of one part of the catalog, or null until they are known. */
@@ -154,8 +170,13 @@ export function ModelCatalog({
     onMore,
     onOpen,
     renderActions,
-    renderSpeed
+    renderSpeed,
+    placeOrder,
+    runsWell = null
 }: {
+    placeOrder?: PlaceOrderChoice;
+    /** Offered on the list of what can be installed, on a measured machine. */
+    runsWell?: RunsWellOn | null;
     filters: Filters;
     facets: PlacedFacets | null;
     onFilters: (patch: Partial<Filters>) => void;
@@ -184,13 +205,24 @@ export function ModelCatalog({
     const current = catalogSortOf(sort);
     const facets = facetsAt(placed, placeOf(filters));
     // A sort only a table header sets is named after its column.
-    const sortLabel = current
-        ? t(`catalog.${current}`)
-        : t(`table.columns.${sort?.by}` as Key);
+    const orderName = (order: PlaceOrder) =>
+        placeOrder?.machine
+            ? t(`order.${order}`, { machine: placeOrder.machine })
+            : t(`order.${order}Any`);
+    const sortLabel = placeOrder?.value
+        ? orderName(placeOrder.value)
+        : current
+          ? t(`catalog.${current}`)
+          : t(`table.columns.${sort?.by}` as Key);
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 items-start gap-4">
-                <FilterRail filters={filters} facets={facets} onChange={onFilters} />
+                <FilterRail
+                    filters={filters}
+                    facets={facets}
+                    onChange={onFilters}
+                    runsWell={runsWell}
+                />
                 <div className="flex min-w-0 flex-1 flex-col gap-3">
                     {/* The strip above it covers the page's own padding, where the
                         list would otherwise show over the search as it scrolls. */}
@@ -213,7 +245,12 @@ export function ModelCatalog({
                                 )
                             }))}
                         />
-                        <FilterBar filters={filters} facets={facets} onChange={onFilters}>
+                        <FilterBar
+                            filters={filters}
+                            facets={facets}
+                            onChange={onFilters}
+                            runsWell={runsWell}
+                        >
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button size="sm" variant="secondary">
@@ -221,12 +258,43 @@ export function ModelCatalog({
                                         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                                     </Button>
                                 </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end">
+                                <DropdownMenuContent align="end" className="max-w-[18rem]">
+                                    {(placeOrder ? PLACE_ORDERS : []).map((order) => (
+                                        <DropdownMenuItem
+                                            key={order}
+                                            role="menuitemradio"
+                                            aria-checked={placeOrder?.value === order}
+                                            disabled={placeOrder?.blocked !== null}
+                                            onSelect={() => placeOrder?.onChange(order)}
+                                        >
+                                            <span className="min-w-0 break-words">
+                                                {orderName(order)}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    ))}
+                                    {placeOrder?.blocked ? (
+                                        <>
+                                            <p className={cn(settingType.hint, "px-2 py-1")}>
+                                                {placeOrder.blocked === "unmeasured"
+                                                    ? t("order.unmeasured", {
+                                                          machine: placeOrder.machine ?? ""
+                                                      })
+                                                    : t("order.noPlace")}
+                                            </p>
+                                            {placeOrder.blocked === "no-place" ? (
+                                                <DropdownMenuItem asChild>
+                                                    <Link href={ADD_COMPUTER_HREF}>
+                                                        {t("order.add")}
+                                                    </Link>
+                                                </DropdownMenuItem>
+                                            ) : null}
+                                        </>
+                                    ) : null}
                                     {CATALOG_SORTS.map((option) => (
                                         <DropdownMenuItem
                                             key={option.id}
                                             role="menuitemradio"
-                                            aria-checked={current === option.id}
+                                            aria-checked={!placeOrder?.value && current === option.id}
                                             onSelect={() => onSort(option.sort)}
                                         >
                                             {t(`catalog.${option.id}`)}
@@ -308,6 +376,7 @@ export function ModelCatalog({
                                         <ModelCatalogCard
                                             model={model}
                                             speed={renderSpeed(model)}
+                                            speedFirst={Boolean(placeOrder?.value)}
                                             actions={renderActions(model)}
                                             onOpen={onOpen}
                                         />

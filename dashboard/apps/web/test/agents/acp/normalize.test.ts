@@ -6,7 +6,11 @@ import { RECORDED } from "./fake-pipe";
 import { AcpNormalizer } from "@/lib/agents/acp/normalize";
 import { optionFor, promptFor } from "@/lib/agents/acp/approvals";
 import { MAX_TEXT_CHARS } from "@/lib/agents/transcript-decoders";
-import type { PermissionOption, RequestPermissionRequest, SessionNotification } from "@agentclientprotocol/sdk";
+import type {
+    PermissionOption,
+    RequestPermissionRequest,
+    SessionNotification
+} from "@agentclientprotocol/sdk";
 
 const updates = RECORDED.filter((frame) => frame.method === "session/update").map(
     (frame) => (frame.params as SessionNotification).update
@@ -15,7 +19,10 @@ const updates = RECORDED.filter((frame) => frame.method === "session/update").ma
 describe("AcpNormalizer", () => {
     it("turns the recorded turn into the rows a transcript gives", () => {
         const normalizer = new AcpNormalizer("sess_abc123def456", () => 1_000);
-        const rows = [...updates.flatMap((update) => normalizer.push(update)), ...normalizer.finish("end_turn")];
+        const rows = [
+            ...updates.flatMap((update) => normalizer.push(update)),
+            ...normalizer.finish("end_turn")
+        ];
         expect(rows).toEqual([
             {
                 vendorId: "msg_agent_c42b9:0",
@@ -56,7 +63,10 @@ describe("AcpNormalizer", () => {
         expect(normalizer.push(chunk("Hel"))).toEqual([]);
         expect(normalizer.push(chunk("lo"))).toEqual([]);
         expect(
-            normalizer.push({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hmm" } })
+            normalizer.push({
+                sessionUpdate: "agent_thought_chunk",
+                content: { type: "text", text: "hmm" }
+            })
         ).toEqual([]);
         const rows = normalizer.push({
             sessionUpdate: "user_message_chunk",
@@ -69,9 +79,30 @@ describe("AcpNormalizer", () => {
         ]);
     });
 
+    it("shows what it thinks as a draft of its own until it writes, calls a tool or stops", () => {
+        const normalizer = new AcpNormalizer("s", () => 1);
+        const say = (sessionUpdate: "agent_thought_chunk" | "agent_message_chunk", text: string) =>
+            normalizer.push({ sessionUpdate, content: { type: "text", text } });
+        say("agent_thought_chunk", "The total ");
+        say("agent_thought_chunk", "is off.");
+        expect(normalizer.draft()).toEqual({ id: "thought:1", text: "The total is off." });
+        say("agent_message_chunk", "Found it");
+        say("agent_thought_chunk", "hm");
+        expect(normalizer.draft()).toMatchObject({ text: "Found it" });
+        normalizer.push({ sessionUpdate: "tool_call", toolCallId: "t", title: "Run" });
+        expect(normalizer.draft()).toBeNull();
+        say("agent_thought_chunk", "Again.");
+        expect(normalizer.draft()).toEqual({ id: "thought:2", text: "Again." });
+        expect(normalizer.finish("end_turn")).toMatchObject([{ kind: "thinking", body: "Again." }]);
+        expect(normalizer.draft()).toBeNull();
+    });
+
     it("offers the agent's message so far as a draft under its row's id, never the person's", () => {
         const normalizer = new AcpNormalizer("s", () => 1);
-        const chunk = (sessionUpdate: "agent_message_chunk" | "user_message_chunk", text: string) => ({
+        const chunk = (
+            sessionUpdate: "agent_message_chunk" | "user_message_chunk",
+            text: string
+        ) => ({
             sessionUpdate,
             content: { type: "text" as const, text }
         });
@@ -119,7 +150,10 @@ describe("AcpNormalizer", () => {
 
 describe("ACP approvals", () => {
     const options = (RECORDED[5]!.params as RequestPermissionRequest).options;
-    const withAlways: PermissionOption[] = [...options, { optionId: "always", name: "Always", kind: "allow_always" }];
+    const withAlways: PermissionOption[] = [
+        ...options,
+        { optionId: "always", name: "Always", kind: "allow_always" }
+    ];
 
     it("maps the person's answer to the offered option of that kind", () => {
         expect(optionFor("allow", options)).toBe("allow-once");
@@ -140,9 +174,16 @@ describe("ACP approvals", () => {
             promptFor({
                 sessionId: "s",
                 options,
-                toolCall: { toolCallId: "c", title: "Run npm test", kind: "execute", rawInput: { command: "npm test" } }
+                toolCall: {
+                    toolCallId: "c",
+                    title: "Run npm test",
+                    kind: "execute",
+                    rawInput: { command: "npm test" }
+                }
             })
         ).toEqual({ tool: "Run npm test", detail: "npm test" });
-        expect(promptFor({ sessionId: "s", options, toolCall: { toolCallId: "c" } }).tool).toBe("tool");
+        expect(promptFor({ sessionId: "s", options, toolCall: { toolCallId: "c" } }).tool).toBe(
+            "tool"
+        );
     });
 });

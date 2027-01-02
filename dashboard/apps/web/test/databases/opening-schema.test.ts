@@ -71,7 +71,7 @@ describe("what browse hands back", () => {
             serverDatabases: async () => []
         }));
         vi.doMock("@/lib/data/connections", () => ({
-            addressOf: async () => ({ engine: "postgres", readOnly: false })
+            openAddress: async () => ({ engine: "postgres", readOnly: false })
         }));
 
         const { browse } = await import("@/lib/data/browser");

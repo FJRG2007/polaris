@@ -26,6 +26,12 @@ export async function codeAnswer(
     }
 }
 
+/** An answer `readPoll` and `sendAction` can read: anything sent bare arrives
+ *  at the screen as nothing at all. */
+export function wireAnswer(value: unknown): NextResponse {
+    return NextResponse.json({ value: toWire(value) }, { headers: NO_STORE });
+}
+
 /** A request body as JSON, or null when it is not JSON at all. */
 export async function jsonBody(request: Request): Promise<unknown> {
     try {

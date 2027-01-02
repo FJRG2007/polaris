@@ -18,7 +18,7 @@ import { useSearchParams } from "next/navigation";
 import { formatUserCode } from "@/lib/device-code";
 import type { PendingCliSignIn, SignInKind, SignInScope } from "@/lib/cli/sign-in";
 import { SystemMark } from "@/components/client-marks";
-import { Globe, Grid3x3, Info, Network, SquareTerminal, Tag, Terminal, Tv } from "lucide-react";
+import { CodeXml, Globe, Grid3x3, Info, Network, SquareTerminal, Tag, Terminal, Tv, Watch } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { answerCliSignInAction, describeCliSignInAction } from "./actions";
 import {
@@ -52,7 +52,7 @@ const SCOPE_WORDS = {
 
 /**
  * The approval for either client the device grant serves: `plr login`, or the
- * Stream Deck plugin (`kind="streamdeck"`), Polaris TV (`kind="tv"`), or Polaris
+ * Stream Deck plugin (`kind="streamdeck"`), Polaris TV (`kind="tv"`), a watch (`kind="watch"`), or Polaris
  * Terminal (`kind="terminal"`), each in its own words and finding only its own requests.
  */
 export function CliApproveView({ account, kind = "cli" }: { account?: string; kind?: SignInKind }) {
@@ -60,13 +60,17 @@ export function CliApproveView({ account, kind = "cli" }: { account?: string; ki
     const t = useTranslations("account");
     const words = kind;
     const Requester =
-        kind === "tv"
+        kind === "watch"
+            ? Watch
+            : kind === "tv"
             ? Tv
             : kind === "streamdeck"
               ? Grid3x3
               : kind === "terminal"
                 ? SquareTerminal
-                : Terminal;
+                : kind === "vscode"
+                  ? CodeXml
+                  : Terminal;
     const [typed, setTyped] = useState(asked);
     const [pending, setPending] = useState<PendingCliSignIn | null>(null);
     const [error, setError] = useState("");
@@ -203,7 +207,9 @@ export function CliApproveView({ account, kind = "cli" }: { account?: string; ki
             <ConsentAbilities
                 title={t(`${words}.asksTo`)}
                 items={
-                    kind === "tv"
+                    kind === "watch"
+                        ? [t("watch.seesAgents"), t("watch.answers"), t("watch.talks")]
+                        : kind === "tv"
                         ? [t("tv.seesName"), t("tv.seesCounts"), t("tv.worksHouse")]
                         : pending.scopes.length === 0
                           ? [t("terminal.linkOnly")]

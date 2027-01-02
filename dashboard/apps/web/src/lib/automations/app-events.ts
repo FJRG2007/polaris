@@ -37,6 +37,10 @@ export async function anyListening(name: string): Promise<boolean> {
         select: { id: true }
     });
     if (found) return true;
+    const { anyAgentListening } = await import("@/lib/polar/always-on/triggers");
+    if (await anyAgentListening(name)) return true;
+    const { anyScheduleListening } = await import("@/lib/agents/schedule-events");
+    if (await anyScheduleListening(name).catch(() => false)) return true;
     const { anyHookFor } = await import("@/lib/notifications/outbound-hooks");
     return anyHookFor(name);
 }
@@ -113,6 +117,14 @@ export async function emitAppEvent<Name extends core.AppEventName>(
             return false;
         }
         const told = await tellHooks(name, data, options);
+        // Always-on Polar agents listening for it; a failure there stops nothing.
+        void import("@/lib/polar/always-on/triggers")
+            .then((agents) => agents.wakeAgentsForEvent(name, data, options))
+            .catch((caught: unknown) => console.error(`polaris: the ${name} event could not wake agents:`, caught));
+        // The same for the scheduled tasks that wait for it.
+        void import("@/lib/agents/schedule-events")
+            .then((tasks) => tasks.wakeSchedulesForEvent(name, data, options))
+            .catch((caught: unknown) => console.error(`polaris: the ${name} event could not start tasks:`, caught));
         const audience = await audienceFor(name, options.mayReceive);
         if (audience.length === 0) return told;
         const id = await emitAutomationEvent("core.event", {
@@ -141,7 +153,9 @@ const APP_PERMISSION: Readonly<Record<core.AppEventApp, core.Permission>> = {
 /** The parts of Polaris whose events this account may build automations on. */
 export async function eventApps(user: SessionUser): Promise<core.AppEventApp[]> {
     const answers = await Promise.all(
-        core.APP_EVENT_APPS.map(async (app) => ((await sessionCan(user, APP_PERMISSION[app]).catch(() => false)) ? app : null))
+        core.APP_EVENT_APPS.map(async (app) =>
+            (await sessionCan(user, APP_PERMISSION[app]).catch(() => false)) ? app : null
+        )
     );
     return answers.filter((app): app is core.AppEventApp => app !== null);
 }
@@ -170,8 +184,15 @@ export async function appEventViews(
         core.registeredAppEvents().map(async (event): Promise<AppEventView | null> => {
             if (!event.permission) return null;
             if (!(await installed(event.app).catch(() => false))) return null;
-            if (!(await sessionCan(user, event.permission as core.Permission).catch(() => false))) return null;
-            return { name: event.name, app: event.app, appName: event.appName, label: event.label, fields: event.fields };
+            if (!(await sessionCan(user, event.permission as core.Permission).catch(() => false)))
+                return null;
+            return {
+                name: event.name,
+                app: event.app,
+                appName: event.appName,
+                label: event.label,
+                fields: event.fields
+            };
         })
     );
     return views.filter((view): view is AppEventView => view !== null);
@@ -205,17 +226,23 @@ export async function emitOwnAppEvent(event: OwnAppEvent): Promise<boolean> {
         return false;
     }
     if (!permission.startsWith(`${app}.`)) {
-        console.error(`polaris: ${app} emitted ${name} behind ${permission}, which is not its own permission`);
+        console.error(
+            `polaris: ${app} emitted ${name} behind ${permission}, which is not its own permission`
+        );
         return false;
     }
     if (!(await isAppInstalled(app).catch(() => false))) return false;
-    return emitAppEvent(name as core.AppEventName, event.payload as core.AppEventPayload<core.AppEventName>, {
-        key: event.key,
-        mayReceive: async (runner) => {
-            const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
-            return sessionCan(user, permission as core.Permission);
+    return emitAppEvent(
+        name as core.AppEventName,
+        event.payload as core.AppEventPayload<core.AppEventName>,
+        {
+            key: event.key,
+            mayReceive: async (runner) => {
+                const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
+                return sessionCan(user, permission as core.Permission);
+            }
         }
-    });
+    );
 }
 
 /** An event an app sends about one of its installs (a server it runs), as its bundle says it. */
@@ -243,13 +270,20 @@ export async function emitInstallEvent(event: InstallAppEvent): Promise<boolean>
         return false;
     }
     if (!(await isAppInstalled(app).catch(() => false))) return false;
-    return emitAppEvent(name as core.AppEventName, event.payload as core.AppEventPayload<core.AppEventName>, {
-        key: `${installId}:${event.key}`,
-        mayReceive: async (runner) => {
-            // Loaded here: the access checks reach the session and its environment, which a plain emit never needs.
-            const [{ installRef }, { resourceAccess }] = await Promise.all([import("@/lib/apps/install-access"), import("@/lib/resource-access")]);
-            const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
-            return (await resourceAccess(user, installRef(installId), permission)) !== null;
+    return emitAppEvent(
+        name as core.AppEventName,
+        event.payload as core.AppEventPayload<core.AppEventName>,
+        {
+            key: `${installId}:${event.key}`,
+            mayReceive: async (runner) => {
+                // Loaded here: the access checks reach the session and its environment, which a plain emit never needs.
+                const [{ installRef }, { resourceAccess }] = await Promise.all([
+                    import("@/lib/apps/install-access"),
+                    import("@/lib/resource-access")
+                ]);
+                const user: SessionUser = { ...runner, email: "", name: "", sessionId: "" };
+                return (await resourceAccess(user, installRef(installId), permission)) !== null;
+            }
         }
-    });
+    );
 }

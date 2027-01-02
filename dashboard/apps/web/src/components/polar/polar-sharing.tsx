@@ -12,6 +12,7 @@
  * - `SharedLinksDialog` - every chat you share, to open, copy or stop sharing.
  */
 
+import { useDisplayFormat } from "@/components/display-format";
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
@@ -102,6 +103,7 @@ export function PolarShareDialog({
     upTo?: string | null;
     onClose: () => void;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const toast = useToast();
     const { copied, copy } = useCopied();
@@ -281,10 +283,7 @@ export function PolarShareDialog({
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                     {t("history.shareUpdated", {
-                                        date: new Date(link.sharedAt).toLocaleString(undefined, {
-                                            dateStyle: "medium",
-                                            timeStyle: "short"
-                                        })
+                                        date: display.dateTime(link.sharedAt)
                                     })}
                                 </p>
                                 <LinkAdvancedFields
@@ -474,6 +473,7 @@ export function SharedLinksDialog({
     onClose: () => void;
     onOpen: (threadId: string) => void;
 }) {
+    const display = useDisplayFormat();
     const t = useTranslations("polar");
     const toast = useToast();
     const { copy } = useCopied();
@@ -557,11 +557,9 @@ export function SharedLinksDialog({
                                                       })
                                                     : null,
                                                 t("history.shareUpdated", {
-                                                    date: new Date(
+                                                    date: display.date(
                                                         share.sharedAt
-                                                    ).toLocaleDateString(undefined, {
-                                                        dateStyle: "medium"
-                                                    })
+                                                    )
                                                 })
                                             ]
                                                 .filter(Boolean)

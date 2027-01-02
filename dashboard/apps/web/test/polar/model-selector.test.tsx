@@ -8,11 +8,12 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ModelChoice } from "@/lib/polar/shared";
+import { resetPickerPrefs } from "@/components/polar/elements/use-picker-prefs";
 import { distinctNames } from "@/lib/agents/model-names";
+import { firstModels, MODELS_PAGE } from "@/components/polar/elements/model-picker-menu";
 import {
-    firstModels,
     ModelSelector,
-    MODELS_PAGE,
     type ModelSelectorProvider
 } from "@/components/polar/elements/model-selector";
 
@@ -98,6 +99,99 @@ describe("the model search", () => {
     });
 });
 
+describe("narrowing the list", () => {
+    const fetched = vi.fn();
+    const catalog: ModelSelectorProvider[] = [
+        ...PROVIDERS,
+        {
+            provider: "openrouter",
+            name: "OpenRouter",
+            payers: ["own"],
+            typedModels: true,
+            models: Array.from({ length: 9 }, (_, index) => ({
+                provider: "openrouter",
+                model: `acme/m-${index}`,
+                name: `Router ${index}`,
+                reasoning: false,
+                costInput: index === 8 ? 0 : 2,
+                costOutput: index === 8 ? 0 : 4
+            }))
+        }
+    ];
+    const menu = async (onChoice = vi.fn(), choice: ModelChoice | null = null) => {
+        fetched.mockReset();
+        fetched.mockImplementation(
+            async () => new Response(JSON.stringify({ order: [], recent: [], favorites: [] }))
+        );
+        vi.stubGlobal("fetch", fetched);
+        resetPickerPrefs();
+        render(<ModelSelector providers={catalog} choice={choice} onChoice={onChoice} />, {
+            wrapper: MessagesWrapper
+        });
+        fireEvent.pointerDown(screen.getByTitle("Model, intelligence and key"), {
+            button: 0,
+            ctrlKey: false,
+            pointerType: "mouse"
+        });
+        await screen.findByLabelText("Find a model");
+        return onChoice;
+    };
+    afterEach(() => {
+        cleanup();
+        vi.unstubAllGlobals();
+        resetPickerPrefs();
+    });
+
+    it("opens on a few models of each provider, and on all of one when asked", async () => {
+        await menu();
+        expect(screen.getByText("Router 4")).toBeTruthy();
+        expect(screen.queryByText("Router 5")).toBeNull();
+        fireEvent.click(screen.getByRole("menuitem", { name: "All 9 models" }));
+        expect(await screen.findByText("Router 8")).toBeTruthy();
+        expect(screen.queryByText("GPT-5")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "All providers" }));
+        expect(await screen.findByText("GPT-5")).toBeTruthy();
+    });
+
+    it("shows only what passes a filter", async () => {
+        await menu();
+        fireEvent.click(screen.getByRole("button", { name: "Free" }));
+        expect(await screen.findByText("Router 8")).toBeTruthy();
+        expect(screen.queryByText("Router 0")).toBeNull();
+        expect(screen.queryByText("GPT-5")).toBeNull();
+    });
+
+    it("stars a model, keeps it on top and saves it", async () => {
+        await menu();
+        fireEvent.click(screen.getByRole("button", { name: "Add GPT-5 to favorites" }));
+        expect(await screen.findAllByText("GPT-5")).toHaveLength(2);
+        const put = fetched.mock.calls.find(([, init]) => init?.method === "PUT");
+        expect(JSON.parse(String(put?.[1]?.body))).toEqual({ favorites: ["polar:openai|gpt-5"] });
+    });
+
+    it("sends an id nobody lists to a provider that takes one", async () => {
+        const onChoice = await menu();
+        fireEvent.change(screen.getByLabelText("Find a model"), {
+            target: { value: "acme/next-1" }
+        });
+        fireEvent.click(await screen.findByRole("menuitem", { name: /Use acme\/next-1/ }));
+        expect(onChoice).toHaveBeenCalledWith(
+            expect.objectContaining({ provider: "openrouter", model: "acme/next-1" })
+        );
+    });
+
+    it("names a model that is in no list by its id", async () => {
+        await menu(vi.fn(), {
+            kind: "language",
+            provider: "openrouter",
+            model: "acme/next-1",
+            intelligence: "balanced",
+            payer: null
+        });
+        expect(screen.getByTitle("Model, intelligence and key").textContent).toBe("acme/next-1");
+    });
+});
+
 describe("a long catalog", () => {
     const many: ModelSelectorProvider[] = [
         {
@@ -153,5 +247,32 @@ describe("model names in one provider", () => {
             "Qwen4 35B Thinking",
             "solo"
         ]);
+    });
+});
+
+describe("the Automatic row", () => {
+    const ROUTES = [{ id: "auto:fast", kind: "strategy" as const, strategy: "fast" as const }];
+
+    it("is one row whose variants open under it", async () => {
+        const onChoice = vi.fn();
+        render(
+            <ModelSelector
+                providers={PROVIDERS}
+                routes={ROUTES}
+                choice={null}
+                onChoice={onChoice}
+            />,
+            { wrapper: MessagesWrapper }
+        );
+        fireEvent.pointerDown(screen.getByTitle("Model, intelligence and key"), {
+            button: 0,
+            ctrlKey: false,
+            pointerType: "mouse"
+        });
+        await screen.findByLabelText("Find a model");
+        expect(screen.queryByText("Automatic - fastest")).toBeNull();
+        fireEvent.click(screen.getByLabelText("Show variants"));
+        fireEvent.click(screen.getByRole("menuitem", { name: /Automatic - fastest/ }));
+        expect(onChoice).toHaveBeenCalledWith(expect.objectContaining({ model: "auto:fast" }));
     });
 });

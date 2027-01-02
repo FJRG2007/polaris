@@ -15,6 +15,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { repoNewsOf } from "./repo-news";
 import { dispatchRun } from "@/lib/agents/agent-dispatch";
 import { considerFallback } from "@/lib/agents/agent-fallback";
 import { githubAppInstallationToken } from "@/lib/github-service";
@@ -95,7 +96,13 @@ interface Payload {
         labels?: Array<{ name?: string }>;
         pull_request?: unknown;
     };
-    comment?: { id?: number; updated_at?: string; body?: string; in_reply_to_id?: number; user?: { login?: string; type?: string } };
+    comment?: {
+        id?: number;
+        updated_at?: string;
+        body?: string;
+        in_reply_to_id?: number;
+        user?: { login?: string; type?: string };
+    };
     changes?: { body?: { from?: string } };
     review?: { body?: string; state?: string };
     requested_reviewer?: { login?: string };
@@ -167,9 +174,16 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     // `closed` or `synchronize` would re-run the same mention indefinitely. It is
     // only read on the events that create the item.
     const authored = payload.action === "opened" || payload.action === "reopened";
+    // A comment or review is asked about once, when it is written: deleting it
+    // is not asking again, and an edit only is when it is what added the name.
+    const written =
+        payload.action === "created" ||
+        payload.action === "submitted" ||
+        (payload.action === "edited" &&
+            payload.changes?.body?.from !== undefined &&
+            !mentions(payload.changes.body.from, appHandle));
     const mentionText = [
-        payload.comment?.body,
-        payload.review?.body,
+        ...(written ? [payload.comment?.body, payload.review?.body] : []),
         ...(authored ? [payload.issue?.body, payload.pull_request?.body] : [])
     ]
         .filter((text): text is string => typeof text === "string")
@@ -182,7 +196,10 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
     if (
         event === "pull_request_review_comment" &&
         payload.action === "created" &&
-        typeof replyTo === "number"
+        typeof replyTo === "number" &&
+        // Another bot replying in a thread is not somebody asking: two bots
+        // that answer replies would keep each other going, paid by the run.
+        payload.sender?.type !== "Bot"
     )
         return { ...base, trigger: ALWAYS_ON_TRIGGER, body: payload.comment?.body ?? "", replyTo };
 
@@ -257,7 +274,11 @@ function classify(event: string, payload: Payload, appHandle: string): Incident 
  */
 export function mentions(text: string, appHandle: string): boolean {
     if (!appHandle) return false;
-    const prose = text.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+    const prose = text
+        .replace(/```[\s\S]*?(?:```|$)/g, " ")
+        .replace(/`[^`\n]*`/g, " ")
+        // Quoting what somebody said is not addressing the app.
+        .replace(/^[ \t]*>.*$/gm, " ");
     const escaped = appHandle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`@${escaped}(?![A-Za-z0-9/-])`, "i").test(prose);
 }
@@ -357,6 +378,12 @@ function parseCondition(raw: string): { labels: string[]; branches: string[]; au
     }
 }
 
+/** The reviews a push starts by itself. */
+const PUSH_REVIEWS = ["pr.opened", "pr.updated"];
+
+// i18n-ignore stored with the run and said in the reader's words by lib/agents/words.ts
+const SUPERSEDED = "Replaced by the review of a newer commit.";
+
 /**
  * Handle one webhook.
  *
@@ -395,7 +422,11 @@ export async function handleAgentWebhook(params: {
     // started it - so it has to be handled before the self-ignore below, which
     // used to swallow it and leave every failed run running until the six-hour
     // sweep while the Actions tab had said "failed" within the minute.
-    if (params.event === "workflow_run") return closeOutWorkflowRun(payload);
+    if (params.event === "workflow_run") {
+        // Their own workflows only: the agent's is read below.
+        if (!isAgentWorkflowRun(payload.workflow_run)) void hearRepoNews(params, repoFullName);
+        return closeOutWorkflowRun(payload);
+    }
 
     // A session's pull request failing its checks, readied or merged is news to
     // whoever started the session. Before the self-ignore below, because that
@@ -410,6 +441,7 @@ export async function handleAgentWebhook(params: {
     const repo = await agentRepoByFullName(repoFullName);
     if (!repo) return [];
     void recordWebhookSeen(repoFullName);
+    if (params.event === "push") void hearRepoNews(params, repoFullName);
 
     // An edit of our own actions comment is a ticked box, never a mention.
     if (
@@ -420,6 +452,15 @@ export async function handleAgentWebhook(params: {
         isActionsComment(payload.comment.body ?? "")
     )
         return runTickedActions(repo, payload, params.delivery ?? null);
+
+    // What somebody answers a finding with is kept whether or not it starts
+    // a run. Not awaited: the delivery does not wait on GitHub for it.
+    if (params.event === "pull_request_review_comment" && payload.action === "created")
+        void import("@/lib/code-review/reply-capture")
+            .then(({ captureReply }) => captureReply(repo, params.payload))
+            .catch((error: unknown) =>
+                console.error("polaris: could not keep a reply to a finding:", error)
+            );
 
     const incident = classify(params.event, payload, params.appHandle);
     if (!incident) return [];
@@ -509,21 +550,34 @@ export async function handleAgentWebhook(params: {
     // The review itself. The gates above already read the repository's switch and
     // its review settings, so nothing else has to say yes: no rule, and no
     // automation somebody could delete.
-    if (isReviewTrigger(trigger) && incident.prNumber !== null) {
+    const head = payload.pull_request?.head?.sha ?? null;
+    if (
+        isReviewTrigger(trigger) &&
+        incident.prNumber !== null &&
+        !(await reviewedAlready(repo.id, incident.prNumber, head))
+    ) {
         const review = await dispatchRun({
             repo,
             id: claim("review"),
             trigger,
             prompt: describe(incident, repoFullName),
-            mode: REVIEW_MODE,
+            // A push reads what it changed since the last review; the run
+            // reads everything when there is none.
+            mode: trigger === "pr.updated" ? "IncrementalReview" : REVIEW_MODE,
             instructions: await reviewWords(repo, incident, { ...happening, trigger }),
             title: incidentTitle(params.payload, incident),
             issueNumber: incident.issueNumber,
             prNumber: incident.prNumber,
             // The commit reviewed, so the run reports on it and a newer push is told apart.
-            headSha: payload.pull_request?.head?.sha ?? null
+            headSha: head
         });
-        if (review.runId) started.push(review.runId);
+        if (review.runId) {
+            started.push(review.runId);
+            await supersedeReviews(repo.id, incident.prNumber, review.runId, head).catch(
+                (error: unknown) =>
+                    console.error("polaris: could not replace the older reviews:", error)
+            );
+        }
     }
 
     // A rule from when reviewing was one asks for what was just started.
@@ -563,6 +617,82 @@ export async function handleAgentWebhook(params: {
         if (result.runId) started.push(result.runId);
     }
     return started;
+}
+
+/** Whether this commit of the pull request already has its review: one webhook
+ *  per push is not promised. A failed one may be asked again. */
+async function reviewedAlready(
+    repoId: string,
+    prNumber: number,
+    headSha: string | null
+): Promise<boolean> {
+    if (!headSha) return false;
+    const count = await prisma.agentRun.count({
+        where: {
+            repoId,
+            prNumber,
+            headSha,
+            trigger: { in: PUSH_REVIEWS },
+            state: { in: ["queued", "running", "succeeded"] }
+        }
+    });
+    return count > 0;
+}
+
+/**
+ * A newer push replaces the review of the commit before it, waiting or running:
+ * left to finish, it would post about code that is no longer the pull request.
+ * Past a few in a row the one running is let finish, or a branch pushed to
+ * every few minutes would never get a review at all.
+ */
+async function supersedeReviews(
+    repoId: string,
+    prNumber: number,
+    keep: string,
+    headSha: string | null
+): Promise<void> {
+    const older = await prisma.agentRun.findMany({
+        where: {
+            repoId,
+            prNumber,
+            id: { not: keep },
+            execution: "server",
+            state: { in: ["queued", "running"] },
+            trigger: { in: PUSH_REVIEWS },
+            ...(headSha ? { NOT: { headSha } } : {})
+        },
+        select: { id: true, startedAt: true },
+        take: 20
+    });
+    const spared = older.some((run) => run.startedAt) && (await lastReviewsDropped(repoId, prNumber));
+    for (const run of older) {
+        if (run.startedAt && spared) continue;
+        await finishAgentRun(run.id, { state: "cancelled", error: SUPERSEDED });
+        if (!run.startedAt) continue;
+        const { stopServerRun } = await import("@/lib/agents/agent-server-executor");
+        await stopServerRun(run.id);
+    }
+}
+
+/** Started reviews dropped in a row before the next one is let finish. */
+const DROPPED_IN_A_ROW = 2;
+
+/** Whether the last started reviews of a pull request were all dropped for a
+ *  newer push, none of them getting to say anything. */
+async function lastReviewsDropped(repoId: string, prNumber: number): Promise<boolean> {
+    const last = await prisma.agentRun.findMany({
+        where: {
+            repoId,
+            prNumber,
+            trigger: { in: PUSH_REVIEWS },
+            startedAt: { not: null },
+            state: { in: ["succeeded", "failed", "cancelled"] }
+        },
+        orderBy: { createdAt: "desc" },
+        select: { error: true },
+        take: DROPPED_IN_A_ROW
+    });
+    return last.length === DROPPED_IN_A_ROW && last.every((run) => run.error === SUPERSEDED);
 }
 
 /**
@@ -642,15 +772,18 @@ async function ownBranch(repoFullName: string, number: number): Promise<boolean>
     const token = await githubAppInstallationToken(owner).catch(() => null);
     if (!token) return false;
     try {
-        const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${number}`, {
-            headers: {
-                Authorization: `Bearer ${token}`,
-                Accept: "application/vnd.github+json",
-                "User-Agent": "polaris",
-                "X-GitHub-Api-Version": "2022-11-28"
-            },
-            cache: "no-store"
-        });
+        const response = await fetch(
+            `https://api.github.com/repos/${owner}/${repo}/pulls/${number}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    Accept: "application/vnd.github+json",
+                    "User-Agent": "polaris",
+                    "X-GitHub-Api-Version": "2022-11-28"
+                },
+                cache: "no-store"
+            }
+        );
         if (!response.ok) return false;
         const body = (await response.json()) as { head?: { repo?: { full_name?: string } | null } };
         return body.head?.repo?.full_name?.toLowerCase() === repoFullName.toLowerCase();
@@ -821,6 +954,25 @@ async function canWriteToRepo(repoFullName: string, actor: string): Promise<bool
 /** Whether a finished workflow is the agent's own, by the file it ran from. */
 export function isAgentWorkflowRun(workflowRun: { path?: string } | undefined): boolean {
     return (workflowRun?.path ?? "").split("@")[0] === AGENT_WORKFLOW_PATH;
+}
+
+/** Tell automations about a push or a failed workflow. Never fails the delivery. */
+async function hearRepoNews(
+    params: { event: string; payload: unknown; delivery?: string | null },
+    repoFullName: string
+): Promise<void> {
+    const news = repoNewsOf(params.event, params.payload);
+    if (!news) return;
+    try {
+        const repo = await agentRepoByFullName(repoFullName);
+        if (!repo) return;
+        const policy = await policyForRepo(repo.ownerId, repo);
+        if (!policyAllowsVisibility(policy, repo.isPrivate)) return;
+        const { announceRepoNews } = await import("@/lib/automations/code-events");
+        await announceRepoNews(repo, news, params.delivery ?? null);
+    } catch (error) {
+        console.error("polaris: could not tell automations about a repository event:", error);
+    }
 }
 
 /**

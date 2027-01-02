@@ -16,6 +16,7 @@
  * Pure, so the mapping is asserted in a test.
  */
 
+import { keyHeaderOf } from "@/lib/integrations/key-header";
 import { GATEWAY_SLUG, modelProviders } from "@/lib/agents/agent-providers";
 import { catalogProvider } from "@/lib/integrations/provider-catalog-snapshot";
 
@@ -69,6 +70,9 @@ export function opencodeModelConfig(input: OpencodeModelInput): Record<string, u
     // the OpenAI-compatible package, its endpoint, and the model it runs.
     const outside = catalogProvider(input.provider);
     if (outside?.outsideIndex && outside.baseUrl) {
+        // OpenCode sends the key as a Bearer token; a provider with a header of
+        // its own is given it there too.
+        const named = keyHeaderOf(outside.slug);
         return {
             $schema: "https://opencode.ai/config.json",
             model: `${outside.slug}/${input.model}`,
@@ -76,7 +80,11 @@ export function opencodeModelConfig(input: OpencodeModelInput): Record<string, u
                 [outside.slug]: {
                     npm: OPENAI_COMPATIBLE_NPM,
                     name: outside.name,
-                    options: { baseURL: outside.baseUrl.replace(/\/+$/, ""), apiKey },
+                    options: {
+                        baseURL: outside.baseUrl.replace(/\/+$/, ""),
+                        apiKey,
+                        ...(named ? { headers: { [named]: apiKey } } : {})
+                    },
                     models: { [input.model]: { name: input.model } }
                 }
             }

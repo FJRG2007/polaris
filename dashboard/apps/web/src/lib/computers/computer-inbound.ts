@@ -17,8 +17,9 @@ import { touchSession } from "@/lib/agents/session-live";
 import { listenForRunnerCommands } from "./computer-commands";
 import * as progress from "./computer-progress";
 import { publishRunnerLive } from "./computer-bus";
-import { deliverSnapshotAnswer, deliverTranscriptAnswer, deliverWorkspaceAnswer } from "./computer-workspace";
+import { deliverComputerAnswer, deliverSnapshotAnswer, deliverTranscriptAnswer, deliverWorkAnswer, deliverWorkspaceAnswer } from "./computer-workspace";
 import { readerWords } from "@/lib/i18n/reader-words";
+import { endLostSessions, endUnattended } from "./computer-ended";
 import { deliverChatEvent } from "@/lib/polar/claude-subscription/turns";
 import { finishSession, recordSessionEvents } from "@/lib/agents/session-service";
 import { decidePermissionHook, ingestHookPayload } from "@/lib/agents/session-hook-ingest";
@@ -40,12 +41,17 @@ export async function handleRunnerMessage(
             return null;
         case "heartbeat":
             await computers.recordSeen(identity.runnerId);
+            await endLostSessions(identity.runnerId, message.sessions);
             return null;
         case "error":
             console.error(`[runner] ${identity.runnerId}: ${message.code}: ${message.message}`);
             return null;
         case "chat.event":
             deliverChatEvent(identity.runnerId, message);
+            return null;
+        // Using the computer belongs to a chat, not to a session on it.
+        case "computer.answer":
+            deliverComputerAnswer(identity.runnerId, message.requestId, message.answer);
             return null;
         case "toolchain.progress":
             if (message.step === "failed") console.error(`[runner] ${identity.runnerId}: preparing ${message.tool} failed: ${message.code ?? "unknown"}`);
@@ -94,6 +100,8 @@ export async function handleRunnerMessage(
             return null;
         case "session.ended": {
             if (over) return null;
+            // Nobody here stopped it: the app closed, or the agent quit.
+            if (message.reason !== "failed" && (await endUnattended(session.id))) return null;
             const t = await readerWords("polar");
             const detail =
                 message.reason === "failed"
@@ -111,6 +119,9 @@ export async function handleRunnerMessage(
             return null;
         case "transcript.answer":
             deliverTranscriptAnswer(identity.runnerId, message.requestId, message.answer);
+            return null;
+        case "work.answer":
+            deliverWorkAnswer(identity.runnerId, message.requestId, message.answer);
             return null;
         case "snapshot.answer":
             deliverSnapshotAnswer(identity.runnerId, message.requestId, message.answer);

@@ -12,6 +12,7 @@ import { registerPluginIpc } from "./plugins/electron";
 import { registerDiscordIpc } from "./discord/electron";
 import { registerKeyboardCaptureIpc } from "./keyboard-capture-ipc";
 import { registerRemoteControlIpc } from "./remote-control";
+import { glanceFor, openComputerSettings, sizeBar, takeWindow, toggleBar } from "./computer-control";
 import { registerReceiptPrinterIpc } from "./receipt-printers-electron";
 import { registerRemoteDesktopIpc } from "./remote-desktop-electron";
 import { z } from "zod";
@@ -675,6 +676,23 @@ export function registerIpc(host: IpcHost): void {
     });
 
     ipcMain.handle(CHANNELS.computerState, (event) => (fromPolaris(event) ? runner().snapshot() : null));
+    // The page may only open this computer's own window: turning it on is a press there.
+    ipcMain.handle(CHANNELS.computerOpenAccess, (event): boolean => {
+        if (!fromPolaris(event)) return false;
+        openComputerSettings();
+        return true;
+    });
+    ipcMain.handle(CHANNELS.computerGlance, (event, image: unknown) =>
+        fromPolaris(event) ? glanceFor(event.sender, image === true) : null);
+    ipcMain.handle(CHANNELS.computerBarSize, (event, expanded: unknown) => {
+        if (fromPolaris(event)) sizeBar(event.sender, expanded === true);
+    });
+    ipcMain.handle(CHANNELS.computerTakeWindow, (event) => (fromPolaris(event) ? takeWindow(event.sender) : null));
+    ipcMain.handle(CHANNELS.computerToggleBar, (event): boolean => {
+        if (!fromPolaris(event)) return false;
+        toggleBar();
+        return true;
+    });
     ipcMain.handle(CHANNELS.computerPair, async (event, raw: unknown): Promise<ComputerPairOutcome> => {
         const code = z.string().trim().min(4).max(20).safeParse(raw);
         if (!fromPolaris(event) || !code.success) return { ok: false, reason: "refused" };

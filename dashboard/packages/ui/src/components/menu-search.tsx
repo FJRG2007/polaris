@@ -34,6 +34,7 @@ import { useMenuSurface } from "../lib/menu-surface";
 import { useDeferredFocus } from "../lib/use-deferred-focus";
 import {
     MENU_OPTION_SELECTOR,
+    MENU_STOP_SELECTOR,
     MENU_SEARCH_ATTRIBUTE,
     MENU_SEARCH_FIELD_ATTRIBUTE
 } from "../lib/menu-search-focus";
@@ -54,10 +55,10 @@ export function menuSearchMatches(name: string, query: string): boolean {
 }
 
 /** The options of the menu this field sits in, in the order they are drawn. */
-function optionsAround(field: HTMLElement): HTMLElement[] {
+function optionsAround(field: HTMLElement, selector = MENU_OPTION_SELECTOR): HTMLElement[] {
     const surface = field.closest("[data-radix-menu-content]");
     if (!surface) return [];
-    return [...surface.querySelectorAll<HTMLElement>(MENU_OPTION_SELECTOR)];
+    return [...surface.querySelectorAll<HTMLElement>(selector)];
 }
 
 export function MenuSearch({
@@ -115,7 +116,7 @@ export function MenuSearch({
         // Into the list rather than out of the menu. Nothing to step into is
         // left to the menu, which is where tab closing it is the right answer.
         if (event.key === "Tab") {
-            const list = options();
+            const list = optionsAround(event.currentTarget, MENU_STOP_SELECTOR);
             const next = event.shiftKey ? list[list.length - 1] : list[0];
             if (!next) return;
             event.preventDefault();
@@ -147,7 +148,7 @@ export function MenuSearch({
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground pointer-coarse:min-h-9"
             />
         </div>
     );

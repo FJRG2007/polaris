@@ -9,9 +9,14 @@
  * subagent's live line from the session's subagent tree.
  */
 
+import { Reasoning } from "@/components/polar/elements/reasoning";
 import { useMemo } from "react";
 import type { PolarCodeEntry, PolarCodeSubagent } from "@/lib/polar/code";
 import * as display from "@/lib/polar/action-display";
+import { readImagePaths } from "@/lib/polar/read-images";
+import { ReadImages } from "@/components/polar/actions/read-images";
+import { MASK_MARK, maskEntries } from "@/lib/polar/secret-mask";
+import { useReveal } from "@/components/polar/secret-reveal";
 import { toolLine } from "@/lib/polar/step-words";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { ActionGroupView, ActionTimeline, type TimelineItem } from "@/components/polar/actions/action-group";
@@ -31,7 +36,7 @@ const cache = new Map<string, display.ActionStep>();
  */
 function cachedAction(entry: PolarCodeEntry, id: string): display.ActionStep {
     const step = entry.step!;
-    const key = `${id}|${step.state}|${step.output.length}|${step.ms ?? ""}|${step.input.length}|${step.name}`;
+    const key = `${id}|${step.state}|${step.output.length}|${step.ms ?? ""}|${step.input.length}|${step.name}|${step.input.includes(MASK_MARK) || step.output.includes(MASK_MARK)}`;
     const found = cache.get(key);
     if (found) return found;
     const made = display.actionFromCode(step, id, entry.at);
@@ -45,11 +50,13 @@ type Piece =
     | { readonly kind: "line"; readonly entry: PolarCodeEntry; readonly key: string };
 
 export function CodeActions({
-    entries,
+    entries: rawEntries,
     detailed,
     thinking,
     waitingOn,
-    subagents
+    subagents,
+    canReveal = false,
+    sessionId = null
 }: {
     entries: readonly PolarCodeEntry[];
     /** The person's "detailed" view: every group and step open. */
@@ -59,8 +66,14 @@ export function CodeActions({
     /** The tool the agent is asking permission for, while it asks. */
     waitingOn: string | null;
     subagents: readonly PolarCodeSubagent[];
+    /** Whoever started the session may see what is masked. */
+    canReveal?: boolean;
+    /** Set while the session's files can be read, for the pictures it read. */
+    sessionId?: string | null;
 }) {
     const t = useTranslations("polar");
+    const masked = useMemo(() => maskEntries(rawEntries), [rawEntries]);
+    const { value: entries, toggle } = useReveal(rawEntries, masked, canReveal);
     const pieces = useMemo(() => {
         const found: Piece[] = [];
         entries.forEach((entry, index) => {
@@ -114,6 +127,14 @@ export function CodeActions({
         for (const piece of pieces) {
             if (piece.kind === "line") {
                 const { entry } = piece;
+                if (entry.type === "thinking") {
+                    list.push({
+                        key: `line:${piece.key}`,
+                        steps: 0,
+                        render: () => <Reasoning isStreaming={false} text={entry.text} />
+                    });
+                    continue;
+                }
                 list.push({
                     key: `line:${piece.key}`,
                     steps: 0,
@@ -132,21 +153,32 @@ export function CodeActions({
             }
             for (const group of display.actionGroups(piece.steps)) {
                 const tasks = group.family === "task";
+                const pictures = readImagePaths(group.steps);
                 list.push({
                     key: `group:${group.id}`,
                     steps: group.steps.length,
                     render: () => (
-                        <ActionGroupView group={group} defaultOpen={detailed} progressOf={tasks ? progressOf : undefined} />
+                        <>
+                            <ActionGroupView
+                                group={group}
+                                defaultOpen={detailed}
+                                progressOf={tasks ? progressOf : undefined}
+                            />
+                            {sessionId && pictures.length > 0 ? (
+                                <ReadImages sessionId={sessionId} paths={pictures} />
+                            ) : null}
+                        </>
                     )
                 });
             }
         }
         return list;
-    }, [pieces, detailed, progressOf]);
+    }, [pieces, detailed, progressOf, sessionId]);
 
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
             <ActionTimeline items={items} />
+            {toggle}
             {thinking ? (
                 <div className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground" role="status">
                     <ThinkingOrb state="solving" size={20} decorative />

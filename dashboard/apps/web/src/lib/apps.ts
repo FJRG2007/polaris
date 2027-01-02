@@ -136,7 +136,8 @@ import {
     Zap,
     Flame,
     type LucideIcon,
-    ListChecks
+    ListChecks,
+    Watch
 } from "lucide-react";
 import { TOOL_GROUPS } from "@/lib/tools/catalog";
 import {
@@ -1022,6 +1023,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                     "usage limits",
                     "spend",
                     "routing",
+                    "model groups",
                     "code sessions",
                     "agent defaults"
                 ]
@@ -2168,6 +2170,12 @@ export const APP_SECTIONS: Record<string, AppSection[]> = {
             href: "/account/tv",
             icon: Tv,
             keywords: ["television", "polaris tv", "connect", "link", "share screen", "show a file", "cast"]
+        },
+        {
+            label: "Smartwatch", // i18n-ignore
+            href: "/account/watch",
+            icon: Watch,
+            keywords: ["apple watch", "wear os", "wrist", "pair", "connect"]
         },
         // The microphone, the camera and everything around them. Its own screen
         // rather than a card under Preferences: what is answered here is a fact

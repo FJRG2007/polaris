@@ -1,0 +1,71 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android' version '2.1.21'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.1.21'
+}
+
+// Polaris on a Wear OS watch. Only part of the build with -Ppolaris.wear=true (settings.gradle), so the F-Droid build
+// never sees the Google library the watch needs to hear from its phone.
+android {
+    namespace 'app.polaris.wear'
+    compileSdk 36
+
+    defaultConfig {
+        // The phone app's id and key: the Data Layer only joins the two when both match.
+        applicationId 'app.polaris.mobile'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    signingConfigs {
+        polaris {
+            storeFile file(System.getenv('MOBILE_KEYSTORE_PATH') ?: 'unset')
+            storePassword System.getenv('MOBILE_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('MOBILE_KEY_ALIAS')
+            keyPassword System.getenv('MOBILE_KEYSTORE_PASSWORD')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('MOBILE_KEYSTORE_PATH') ? signingConfigs.polaris : signingConfigs.debug
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
+    buildFeatures {
+        compose true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.wear.compose:compose-material:1.4.1'
+    implementation 'androidx.wear.compose:compose-foundation:1.4.1'
+    implementation 'androidx.wear.compose:compose-navigation:1.4.1'
+    implementation 'androidx.wear:wear-input:1.1.0'
+    implementation 'androidx.wear.tiles:tiles:1.4.1'
+    implementation 'androidx.wear.protolayout:protolayout:1.2.1'
+    implementation 'androidx.concurrent:concurrent-futures:1.2.0'
+    implementation 'com.google.guava:guava:33.4.8-android'
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

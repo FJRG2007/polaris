@@ -89,7 +89,13 @@ describe("the credential a device already holds", () => {
         expect(await authenticateApiKey(presenting())).toBeNull();
     });
 
-    it.each(DEVICE_KINDS)("answers to the address lock as a %s session", async (kind) => {
+    it("keeps a watch to the watch's own routes", async () => {
+        verified = oldKey("watch");
+        expect(await authenticateApiKey(presenting(), { tv: true })).toBeNull();
+    });
+
+    // The watch answers to the same lock on its own routes (test/polar/wrist/routes).
+    it.each(DEVICE_KINDS.filter((kind) => kind !== "watch"))("answers to the address lock as a %s session", async (kind) => {
         verified = oldKey(kind);
         lockAllows = false;
         expect(await authenticateApiKey(presenting(), { tv: true })).toBeNull();
@@ -106,7 +112,7 @@ describe("the credential a device already holds", () => {
 
 describe("which keys are sessions", () => {
     it("is every registry kind and never an ordinary key", () => {
-        expect(DEVICE_KINDS).toEqual(["cli", "streamdeck", "tv", "terminal"]);
+        expect(DEVICE_KINDS).toEqual(["cli", "streamdeck", "tv", "watch", "terminal", "vscode"]);
         for (const kind of DEVICE_KINDS) expect(isDeviceSessionKind(kind)).toBe(true);
         expect(isDeviceSessionKind("key")).toBe(false);
         expect(isDeviceSessionKind("toString")).toBe(false);

@@ -190,4 +190,8 @@
     <string name="domain_offer_switch">Cambiar</string>
     <string name="domain_offer_later">Ahora no</string>
     <string name="domain_offer_not_ready">%1$s aún no responde como este Polaris. La dirección se queda igual.</string>
+    <string name="notices_channel_approvals">Preguntas de agentes</string>
+    <string name="approval_allow">Permitir</string>
+    <string name="approval_deny">Denegar</string>
+    <string name="approval_failed">Sin responder. Abre Polaris.</string>
 </resources>

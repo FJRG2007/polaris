@@ -200,3 +200,29 @@ describe("the popup's copy of a login with only an email", () => {
         expect(copied).toEqual({ ok: true, value: "me@shop.example" });
     });
 });
+
+describe("the filler Polar's sign-in uses", () => {
+    /** The function the worker injects, as the last fill handed it over. */
+    const injected = (): ((...args: unknown[]) => unknown) => {
+        const spy = fakeBrowser.scripting.executeScript as unknown as ReturnType<typeof vi.fn>;
+        return spy.mock.calls.at(-1)![0].func as (...args: unknown[]) => unknown;
+    };
+
+    it("types nothing once the page is on another origin, and marks what it types", async () => {
+        await fill(NAME_BOX, { username: "someone", email: null });
+        const type = injected();
+        document.body.innerHTML = NAME_BOX;
+        const args = ["someone", "hunter2", null, false, null];
+        expect(type(...args, "https://elsewhere.example")).toEqual({
+            user: false,
+            pass: false,
+            code: false
+        });
+        expect(document.querySelector<HTMLInputElement>("#pass")!.value).toBe("");
+        expect(type(...args, location.origin)).toMatchObject({ user: true, pass: true });
+        const marked = (id: string) =>
+            (document.querySelector(id) as HTMLInputElement & { __polarisFilled?: string })
+                .__polarisFilled;
+        expect([marked("#user"), marked("#pass")]).toEqual(["value", "password"]);
+    });
+});

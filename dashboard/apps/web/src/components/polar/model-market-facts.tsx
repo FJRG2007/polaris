@@ -100,6 +100,22 @@ export function useMarketFacts(
         }
     }, []);
 
+    // The places themselves, before any card asks: the orders by machine need
+    // them. A failed read counts as none for this visit.
+    useEffect(() => {
+        void fetch(`${ENDPOINT}?targets=1`, { cache: "no-store" })
+            .then(async (response) =>
+                response.ok ? ((await response.json()) as { targets?: FactsTarget[] }) : null
+            )
+            .catch(() => null)
+            .then((data) =>
+                setState((previous) => ({
+                    ...previous,
+                    targets: data?.targets ?? previous.targets ?? []
+                }))
+            );
+    }, []);
+
     const pickTarget = useCallback((key: string) => {
         setKept(key);
         try {
@@ -189,6 +205,7 @@ export function useMarketFacts(
 
     return {
         targets: state.targets,
+        target,
         targetKey: target ? targetKeyOf(target) : null,
         pickTarget,
         placeName,

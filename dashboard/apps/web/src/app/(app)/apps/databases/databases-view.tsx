@@ -30,6 +30,7 @@ import { TransferDialog } from "./transfer-dialog";
 import { ConnectionDialog } from "./connection-dialog";
 import { backUpDatabaseAction } from "./data-actions";
 import { DbEngineIcon } from "@/components/db-engine-icon";
+import { ShareDialog } from "@/components/access/share-dialog";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Database, Plus, Search } from "lucide-react";
@@ -65,6 +66,7 @@ export function DatabasesView({
     /** Kept after the dialog closes, so its closing frames still name the row. */
     const [removing, setRemoving] = useState<DataConnectionView | null>(null);
     const [confirmingRemove, setConfirmingRemove] = useState(false);
+    const [sharing, setSharing] = useState<DataConnectionView | null>(null);
     const [adding, setAdding] = useState(false);
     const [filters, setFilters] = useState<list.ConnectionFilters>(list.NO_FILTERS);
     const [tested, setTested] = useState<Record<string, list.TestOutcome>>({});
@@ -195,7 +197,11 @@ export function DatabasesView({
                         {whereText(t, open.where)}
                     </span>
                 </div>
-                <Workbench connectionId={open.id} readOnly={open.readOnly} />
+                <Workbench
+                    connectionId={open.id}
+                    readOnly={open.readOnly}
+                    canWatch={open.origin !== "shared"}
+                />
             </div>
         );
     }
@@ -281,6 +287,7 @@ export function DatabasesView({
                     onOpen={openConnection}
                     onTest={(connection) => void test(connection)}
                     onEdit={setEditing}
+                    onShare={setSharing}
                     onSave={setSaving}
                     onBackUp={canBackUp ? (connection) => void backUp(connection) : undefined}
                     onBackups={canBackUp ? setBacking : undefined}
@@ -301,6 +308,16 @@ export function DatabasesView({
                             </Button>
                         </span>
                     }
+                />
+            )}
+
+            {sharing && (
+                <ShareDialog
+                    open
+                    onOpenChange={(next) => !next && setSharing(null)}
+                    subject="data.connection"
+                    subjectId={sharing.id}
+                    name={sharing.name}
                 />
             )}
 

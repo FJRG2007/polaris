@@ -89,8 +89,10 @@ vi.mock("@polaris/db", () => ({
         // No turn read yet unless a test says one was: no context bar.
         agentSession: {
             findUnique: async () => contextRow.value,
+            findMany: async () => [],
             findFirst: async () => ({ state: session.state })
         },
+        agentSessionScheduleRun: { findMany: async () => [] },
         agentRepo: {
             findFirst: async ({ where }: { where: { id: string; ownerId: string } }) =>
                 where.id === "r1" && where.ownerId === "u1" ? { repoFullName: "acme/web" } : null
@@ -937,6 +939,9 @@ describe("startSurfaceFor", () => {
         expect(startSurfaceFor("claude", "host", "terminal")).toBe("chat");
         expect(startSurfaceFor("codex", "local", "terminal")).toBe("chat");
         expect(startSurfaceFor("gemini", "host", "terminal")).toBe("terminal");
+        // Its terminal loses a first prompt typed before it is ready to read.
+        expect(startSurfaceFor("opencode", "local", "terminal")).toBe("chat");
+        expect(startSurfaceFor("opencode", "computer", "terminal")).toBe("terminal");
         expect(startSurfaceFor("claude", "computer", "terminal")).toBe("terminal");
     });
 });

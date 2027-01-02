@@ -26,11 +26,13 @@
  * to an enrolled server, so there is one steering path rather than two.
  */
 
+import { CLONE_EXTRA_REPOS, CONFIGURE_EXTRA_REPOS } from "./extra-repos";
 import { shellQuote } from "./session-hooks";
 import { POLICY_PATHS } from "@/lib/polar/agents/cli-policies";
 import { STATE_DIR_MARK, TOOLS_NO_NODE_FILE, TOOLS_SERVER_FILE } from "./session-tools-mcp";
 import { BROWSER_SERVER_FILE } from "./session-browser-protocol";
 import { INSTALL_GH, PREINSTALL_GH } from "./session-gh";
+import { SESSION_ANSWERS_FILE, SESSION_ANSWERS_PROGRAM } from "./session-answers";
 import { GH_PROMPT, GIT_IDENTITY_MARK, GIT_PROMPT, SET_GIT_IDENTITY } from "./session-git-identity";
 import { DELIVERABLES_DIR } from "./artifacts/artifact-files";
 import {
@@ -520,6 +522,7 @@ const PREPARE_WORKTREE = [
     'git checkout -b "$POLARIS_BRANCH"',
     "POLARIS_WORKDIR_NEW=yes",
     "fi",
+    ...CLONE_EXTRA_REPOS,
     // From here on git asks Polaris for a token scoped to this repository each
     // time it needs one, rather than the agent holding one. See
     // `gitCredentialScript`. Written on a reopen too: the helper carries the
@@ -754,8 +757,21 @@ export const AWAIT_PREINSTALL: readonly string[] = [
 
 /** The agent itself, where Polaris owns the machine. Best effort - the check that
  *  follows is what decides. */
-/** Exported for the shell test. */
+/** Exported for the shell test and the CLI end to end test. */
 export const INSTALL_AGENT = [
+    // Neither image ships uv, which some tools are installed with
+    // (https://docs.astral.sh/uv/getting-started/installation/).
+    'case "$POLARIS_AGENT_INSTALL" in "uv tool install "*)',
+    '  command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1 || command -v uv >/dev/null 2>&1 || as_agent "curl -LsSf https://astral.sh/uv/install.sh | sh" || true ;;',
+    "esac",
+    // Polaris turns Codex's own update check off (its offer eats the first
+    // prompt), so a kept home would keep one version for ever and its newer
+    // models would be refused. Once a week; a failure keeps the copy there is.
+    'if [ "$POLARIS_AGENT_BINARY" = "codex" ] && [ -n "$POLARIS_AGENT_INSTALL" ] && [ -n "$POLARIS_HOME" ] && [ -x "$POLARIS_HOME/.npm-global/bin/codex" ] && [ -z "$(find "$POLARIS_HOME/.npm-global/.polaris-codex-checked" -mtime -7 2>/dev/null)" ]; then',
+    ...installLock("the agent").map((line) => `  ${line}`),
+    '  as_agent ": > \\"$POLARIS_HOME/.npm-global/.polaris-codex-checked\\"; timeout 180 $POLARIS_AGENT_INSTALL >/dev/null 2>&1" 9>&- || echo "polaris: codex could not be updated, so the copy already here is used"',
+    `  ${INSTALL_UNLOCK}`,
+    "fi",
     'if [ -n "$POLARIS_AGENT_INSTALL" ] && ! command -v "$POLARIS_AGENT_BINARY" >/dev/null 2>&1; then',
     ...installLock("the agent").map((line) => `  ${line}`),
     // Asked again: whoever held the lock has usually just installed it.
@@ -955,6 +971,11 @@ export function resumeCommand(vendorSessionId: string, session = TMUX_SESSION): 
         throw new Error("That is not a conversation Polaris can reopen.");
     const line = `sh "$POLARIS_STATE_DIR/launch.sh" ${vendorSessionId}`;
     return `tmux send-keys -t ${shellQuote(session)} -l ${shellQuote(line)}`;
+}
+
+/** The line that starts the agent in that shell on a new conversation. */
+export function startAgainCommand(session = TMUX_SESSION): string {
+    return `tmux send-keys -t ${shellQuote(session)} -l ${shellQuote('sh "$POLARIS_STATE_DIR/launch.sh"')}`;
 }
 
 /**
@@ -1369,6 +1390,17 @@ export const AGENT_POLICY_INSTALL = [
     "fi"
 ];
 
+/** One argument for everything Polaris tells the agent, in `$ap`: the machine
+ *  it is on, where it is the session image, its Git, and the preview, where
+ *  there is one. The same in the terminal and in Chat. */
+export const AGENT_WORDS: readonly string[] = [
+    'ap=""',
+    `if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
+    `if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
+    `if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
+    `if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`
+];
+
 export const LAUNCH_SCRIPT = [
     "#!/bin/sh",
     "# Written by Polaris. Starts this session's agent; an argument reopens that conversation.",
@@ -1403,6 +1435,9 @@ export const LAUNCH_SCRIPT = [
     'if [ -z "$id" ] && [ -n "${POLARIS_AGENT_FORK:-}" ] && [ ! -e "$POLARIS_STATE_DIR/forked" ] && [ -f "$POLARIS_AGENT_FORK" ]; then',
     '  case "$POLARIS_AGENT_FORK" in *[!A-Za-z0-9_./-]*) ;; *) line="$line --resume $POLARIS_AGENT_FORK --fork-session"; : > "$POLARIS_STATE_DIR/forked" ;; esac',
     "fi",
+    // The owner's own arguments, held to a set of characters no shell reads
+    // anything into (`launch-options.ts`).
+    'if [ -n "${POLARIS_AGENT_EXTRA:-}" ]; then line="$line $POLARIS_AGENT_EXTRA"; fi',
     // Through Enigma where Polaris asked for it AND Enigma is actually here: the
     // install that put it there is best effort, and a launcher that did not
     // arrive falls back to the tool itself.
@@ -1425,14 +1460,15 @@ export const LAUNCH_SCRIPT = [
     // reason: the later `--effort` outranks the one the boot gave.
     '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
     '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
-    '  line="$line --settings \\"$POLARIS_STATE_DIR/settings.json\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
+    // Fast mode switched mid-session (see fastCommand): said in the settings of
+    // the next start, both ways, over whatever the tool saved for itself.
+    '  s="$POLARIS_STATE_DIR/settings.json"',
+    '  case "$(head -c 3 "$POLARIS_STATE_DIR/fast" 2>/dev/null)" in on) f=true ;; off) f=false ;; *) f= ;; esac',
+    `  if [ -n "$f" ] && sed '1s/^{"/{"fastMode":'"$f"',"/' "$s" > "$s.fast" 2>/dev/null; then s="$s.fast"; fi`,
+    '  line="$line --settings \\"$s\\" --mcp-config \\"$POLARIS_STATE_DIR/mcp.json\\""',
     // One argument for everything Polaris tells the agent: the machine it is
     // on, where it is the session image, and the preview, where there is one.
-    '  ap=""',
-    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
-    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
-    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
-    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    ...AGENT_WORDS.map((line) => `  ${line}`),
     '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
     "fi",
     // Polaris's own agent takes Claude Code's flags for what changed
@@ -1446,11 +1482,7 @@ export const LAUNCH_SCRIPT = [
     `  if printf %s "$m" | grep -Eq '^[A-Za-z0-9][][A-Za-z0-9._:/@-]{0,199}$'; then line="$line --model '$m'"; fi`,
     '  m="$(head -c 10 "$POLARIS_STATE_DIR/effort" 2>/dev/null || true)"',
     '  case "$m" in low|medium|high|xhigh|max) line="$line --effort $m" ;; esac',
-    '  ap=""',
-    `  if [ -f ${MACHINE_MARKER} ]; then ap="${MACHINE_PROMPT}"; fi`,
-    `  if [ -f "${GIT_IDENTITY_MARK}" ]; then ap="\${ap:+$ap }${GIT_PROMPT}"; fi`,
-    `  if [ -x "$POLARIS_STATE_DIR/bin/gh" ]; then ap="\${ap:+$ap }${GH_PROMPT}"; fi`,
-    `  if [ -n "\${POLARIS_PREVIEW_BASE:-}" ]; then ap="\${ap:+$ap }${PREVIEW_PROMPT}"; fi`,
+    ...AGENT_WORDS.map((line) => `  ${line}`),
     '  if [ -n "$ap" ]; then line="$line --append-system-prompt \\"$ap\\""; fi',
     "fi",
     ...AGENT_POLICY_INSTALL,
@@ -1466,6 +1498,18 @@ export const LAUNCH_SCRIPT = [
     // A turn reads its prompt from the file, so no part of it is ever a shell
     // word or a keystroke.
     'if [ -n "$turn" ]; then line="$line < \\"$turn\\""; fi',
+    // Claude Code exits at once when asked to skip permissions as root, which
+    // is what an enrolled server signed in as root is. It is not a sandbox and
+    // is not called one: the flags go, and it asks.
+    'if [ "$POLARIS_AS_ROOT" != "yes" ] && [ "$POLARIS_AGENT_CONFIG" = "claude" ] && [ "${IS_SANDBOX:-}" != "1" ] && [ "$(id -u)" = "0" ]; then',
+    `  asked="$line"`,
+    `  line="$(printf %s "$line" | sed -e 's/ --allow-dangerously-skip-permissions//g' -e 's/ --dangerously-skip-permissions//g' -e 's/ --permission-mode bypassPermissions//g')"`,
+    '  if [ "$line" != "$asked" ]; then echo "polaris: this machine runs the session as root, and Claude Code does not skip permission checks as root, so it asks before it acts"; fi',
+    "fi",
+    // Only in a home Polaris made: see SESSION_ANSWERS_PROGRAM.
+    `if [ -n "\${POLARIS_HOME:-}" ] && [ -f "$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}" ] && command -v node >/dev/null 2>&1; then`,
+    `  if [ "$POLARIS_AS_ROOT" = "yes" ]; then su -p "$POLARIS_RUNAS" -c "node \\"$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}\\"" || true; else node "$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}" || true; fi`,
+    "fi",
     'if [ "$POLARIS_AS_ROOT" = "yes" ]; then',
     '  su -p "$POLARIS_RUNAS" -c "cd \\"$POLARIS_WORKDIR\\" && $line"',
     "else",
@@ -1801,8 +1845,10 @@ export const CLAUDE_MODE_CYCLE = ["ask", "edits", "plan", "full"] as const;
 const CLAUDE_AUTO_CYCLE = [...CLAUDE_MODE_CYCLE, "auto"] as const;
 
 /** How many Shift+Tab presses move the agent from one mode to another. */
-export function modePresses(from: string | null, to: string): number {
-    const cycle: readonly string[] = from === "auto" || to === "auto" ? CLAUDE_AUTO_CYCLE : CLAUDE_MODE_CYCLE;
+export function modePresses(from: string | null, to: string, bypass = true): number {
+    const all: readonly string[] = from === "auto" || to === "auto" ? CLAUDE_AUTO_CYCLE : CLAUDE_MODE_CYCLE;
+    // As root, Claude Code has no bypass in its cycle (see LAUNCH_SCRIPT).
+    const cycle = bypass ? all : all.filter((mode) => mode !== "full");
     const start = cycle.indexOf(from ?? "");
     const end = cycle.indexOf(to);
     if (start < 0 || end < 0) return 0;
@@ -1841,11 +1887,15 @@ export function permissionModeCommand(stateDir: string, claudeMode: string, pres
  * prompt, which the caller checks. The id is held to SAFE_MODEL_ID here because
  * it is about to be a word on a command line.
  */
-export function modelCommand(stateDir: string, model: string): string {
+export function modelCommand(stateDir: string, model: string, chat = false): string {
     if (!SAFE_MODEL_ID.test(model)) throw new Error("not a model id");
     const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    const keep = `printf %s ${shellQuote(model)} > "${stateDir}/model"`;
+    // In Chat the terminal waits for a key to take the session back, so
+    // nothing is typed there: the driver applies it before the next turn.
+    if (chat) return keep;
     return [
-        `printf %s ${shellQuote(model)} > "${stateDir}/model"`,
+        keep,
         `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`/model ${model}`)}`,
@@ -1858,14 +1908,40 @@ export function modelCommand(stateDir: string, model: string): string {
  * model: kept in the state dir for the next start, and typed into the terminal
  * now when nothing else holds it. `level` is held to the known levels here.
  */
-export function effortCommand(stateDir: string, command: string, level: string): string {
+export function effortCommand(
+    stateDir: string,
+    command: string,
+    level: string,
+    chat = false
+): string {
     if (!isAgentEffortLevel(level) || !/^\/[a-z-]+$/.test(command)) throw new Error("not an effort level");
     const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    const keep = `printf %s ${shellQuote(level)} > "${stateDir}/effort"`;
+    if (chat) return keep;
     return [
-        `printf %s ${shellQuote(level)} > "${stateDir}/effort"`,
+        keep,
         `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
         `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
         `tmux send-keys -t "$t" -l ${shellQuote(`${command} ${level}`)}`,
+        'tmux send-keys -t "$t" Enter'
+    ].join("\n");
+}
+
+/**
+ * Switch a running Claude session's fast mode, as `effortCommand` changes its
+ * effort: kept in the state dir for the next start, and said with `/fast` when
+ * nothing else holds the terminal.
+ */
+export function fastCommand(stateDir: string, on: boolean, chat = false): string {
+    const word = on ? "on" : "off";
+    const target = `${TMUX_SESSION}:${INTERFACE_WINDOW}`;
+    const keep = `printf %s ${word} > "${stateDir}/fast"`;
+    if (chat) return keep;
+    return [
+        keep,
+        `if ${runnerIn(stateDir)} && ! ${interfaceOpen()}; then exit 0; fi`,
+        `t=${shellQuote(TMUX_SESSION)}; if ${interfaceOpen()}; then t=${shellQuote(target)}; fi`,
+        `tmux send-keys -t "$t" -l ${shellQuote(`/fast ${word}`)}`,
         'tmux send-keys -t "$t" Enter'
     ].join("\n");
 }
@@ -2052,6 +2128,7 @@ export function relaunchedReadyCommand(session = TMUX_SESSION): string {
  *  boot then opens a terminal on the work instead of starting the agent again. */
 export const SESSION_ENDED_FILE = "ended";
 
+const SESSION_ANSWERS_BASE64 = Buffer.from(SESSION_ANSWERS_PROGRAM, "utf8").toString("base64");
 const LAUNCH_SCRIPT_BASE64 = Buffer.from(LAUNCH_SCRIPT, "utf8").toString("base64");
 
 /** Where the answers land on the way in. Beside the other scripts the setup
@@ -2195,6 +2272,16 @@ export const LAUNCH_AGENT = [
     "fi"
 ];
 
+/** Exit 0 when the sign-in in the variable named first was renewed after the
+ *  file named second. Neither is printed. */
+export const STORED_NEWER_PROGRAM = [
+    'const fs = require("node:fs");',
+    "const when = (text) => { try { return Date.parse(JSON.parse(text).last_refresh) || 0; } catch { return 0; } };",
+    'const stored = when(Buffer.from(process.env[process.argv[1]] || "", "base64").toString("utf8"));',
+    'const kept = when(fs.readFileSync(process.argv[2], "utf8"));',
+    "process.exit(kept > 0 && stored > kept ? 0 : 1);"
+].join(" ");
+
 const START_AGENT = [
     // Enigma's own settings, into the home the agent reads - the skills, the
     // memory file, the commands, the trust and bypass settings.
@@ -2214,11 +2301,16 @@ const START_AGENT = [
     // written over a newer one is a login that stops working. Each value is
     // base64 already, so it never carried a control character, and it leaves
     // the environment here either way.
+    // Except where Polaris renewed its copy after the home's was written
+    // (both say when in `last_refresh`, as Codex's auth.json does): the
+    // refresh token in the home is then spent, and Codex would end the
+    // sign-in with "refresh_token_reused".
+    `stored_newer() { command -v node >/dev/null 2>&1 && node -e ${shellQuote(STORED_NEWER_PROGRAM)} "$1" "$2" 2>/dev/null; }`,
     'for pair in $POLARIS_CREDENTIAL_FILES; do',
     '  name=$(printf %s "$pair" | cut -d= -f1)',
     '  rel=$(printf %s "$pair" | cut -d= -f2-)',
     '  value=$(printenv "$name" 2>/dev/null || true)',
-    '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && [ ! -s "$POLARIS_HOME/$rel" ]; then',
+    '  if [ -n "$value" ] && [ -n "$POLARIS_HOME" ] && { [ ! -s "$POLARIS_HOME/$rel" ] || stored_newer "$name" "$POLARIS_HOME/$rel"; }; then',
     '    mkdir -p "$(dirname "$POLARIS_HOME/$rel")"',
     '    printf %s "$value" | base64 -d > "$POLARIS_HOME/$rel" 2>/dev/null || rm -f "$POLARIS_HOME/$rel"',
     '    chmod 0600 "$POLARIS_HOME/$rel" 2>/dev/null || true',
@@ -2296,6 +2388,7 @@ const START_AGENT = [
     "export POLARIS_AS_ROOT POLARIS_WORKDIR POLARIS_STATE_DIR",
     `printf %s ${LAUNCH_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/launch.sh"`,
     'chmod 0755 "$POLARIS_STATE_DIR/launch.sh"',
+    `printf %s ${SESSION_ANSWERS_BASE64} | base64 -d > "$POLARIS_STATE_DIR/${SESSION_ANSWERS_FILE}"`,
     // The runner and the interface window, for a tool that runs a turn without
     // its interface. Written either way: a script nothing starts costs nothing.
     `printf %s ${RUNNER_SCRIPT_BASE64} | base64 -d > "$POLARIS_STATE_DIR/runner.sh"`,
@@ -2341,6 +2434,7 @@ export const SESSION_SETUP = [
     ...EGRESS_TRUST,
     ...PREPARE_WORKTREE,
     ...SET_GIT_IDENTITY,
+    ...CONFIGURE_EXTRA_REPOS,
     ...AWAIT_PREINSTALL,
     ...INSTALL_ENIGMA,
     ...INSTALL_NATIVE,
@@ -2678,6 +2772,7 @@ export function hostSessionScope(sessionId: string, create = false): string {
  */
 export const SESSION_BOOT_FOR_HOST = [
     "set -eu",
+    'case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]*) ;; *) if locale -a 2>/dev/null | grep -qiE "^c\\.utf-?8$"; then LANG=C.UTF-8; LC_CTYPE=C.UTF-8; export LANG LC_CTYPE; [ -z "${LC_ALL:-}" ] || unset LC_ALL; fi ;; esac',
     `rm -f ${AGENT_READY_FLAG} ${AGENT_MISSING_FLAG}`,
     ...REQUIRE_TMUX,
     'mkdir -p "$(dirname "$POLARIS_WORKDIR")"',

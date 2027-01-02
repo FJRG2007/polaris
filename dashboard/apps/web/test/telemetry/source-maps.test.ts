@@ -235,6 +235,6 @@ describe("the trailing slash redirect", () => {
     it("leaves the Sentry-compatible addresses alone, which no SDK would follow", async () => {
         const { readFile } = await import("node:fs/promises");
         const config = await readFile(join(import.meta.dirname, "../../next.config.mjs"), "utf8");
-        expect(config).toContain('"/:path((?!api/agents/preview/|api/telemetry/api/).+)/"');
+        expect(config).toContain('"/:path((?!api/agents/preview/|api/agents/shared/|api/telemetry/api/).+)/"');
     });
 });

@@ -27,6 +27,8 @@ import { resolveGlobalStatements } from "@polaris/auth";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import { permissionModeSchema } from "@/lib/polar/permission-mode";
 import { ensurePolarAccessCarried } from "@/lib/polar/access-carry";
+import { companyPolicyFor } from "@/lib/polar/company/load";
+import { UNRESTRICTED, allowsFeature, allowsProvider, type Feature, type Policy } from "@/lib/polar/company/rules";
 import { actingOrgId } from "@/lib/polar/acting-org";
 import { ZEN_FREE_SLUG, isSubscriptionToken, type KeyOwnerScope } from "@/lib/polar/shared";
 import { evaluateStatements, type AuthzDecision, type PolicyStatement } from "@polaris/core";
@@ -184,6 +186,10 @@ export interface PolarAccess {
     /** Whether this account's plans end on the free stand-in even when it
      *  holds keys of its own. */
     zenStandInEveryone: boolean;
+    /** What the company rules leave this account (`company/rules.ts`): which
+     *  providers, models and features, and the most thinking. Absent is no
+     *  restriction. */
+    company?: Policy;
     /** The organization a call acts for, when the caller already knows it: a
      *  gateway key, URL token or profile made for one (null for a personal
      *  one). Absent means the shelf the person is working from. Its provider
@@ -246,7 +252,9 @@ export async function polarAccessFor(userId: string): Promise<PolarAccess> {
             isAdministrator(userId),
             resolveGlobalStatements(userId)
         ]);
-        return decidePolarAccess(policy, { isAdmin, grants: polarGrantsOf(statements) });
+        // Rules that cannot be read answer no, never everything.
+        const company = isAdmin ? UNRESTRICTED : await companyPolicyFor(userId);
+        return { ...decidePolarAccess(policy, { isAdmin, grants: polarGrantsOf(statements) }), company };
     } catch (error) {
         console.error("polar: could not read the access policy", error);
         return NOBODY;
@@ -307,12 +315,22 @@ export async function polarUsersAmong(userIds: readonly string[]): Promise<Set<s
  * every route under `/api/polar` makes, so none of them can let somebody in
  * that the launcher hid from.
  */
-export async function polarCaller(): Promise<SessionUser | NextResponse> {
+export async function polarCaller(feature?: Feature): Promise<SessionUser | NextResponse> {
     const user = await apiUser();
     if (user instanceof NextResponse) return user;
-    if (!(await polarAccessFor(user.id)).use)
-        return NextResponse.json({ error: "polar_not_allowed" }, { status: 403 });
+    const access = await polarAccessFor(user.id);
+    if (!access.use) return NextResponse.json({ error: "polar_not_allowed" }, { status: 403 });
+    if (feature && !allowsFeature(access.company ?? UNRESTRICTED, feature))
+        return NextResponse.json({ error: "feature_off" }, { status: 403 });
     return user;
+}
+
+/** `polarCaller` for a route that changes something or reveals a secret:
+ *  somebody viewing as another account only looks. */
+export async function polarWriter(feature?: Feature): Promise<SessionUser | NextResponse> {
+    const user = await polarCaller(feature);
+    if (user instanceof NextResponse) return user;
+    return user.viewingAs ? NextResponse.json({ error: "view_as" }, { status: 403 }) : user;
 }
 
 /**
@@ -344,8 +362,12 @@ export async function polarKeySources(
         access ?? polarAccessFor(userId)
     ]);
     const sources = await keySourcesFor(userId, orgId);
-    if (granted.spend) return sources;
-    return new Map([...sources].filter(([, source]) => source !== "instance"));
+    const company = granted.company ?? UNRESTRICTED;
+    return new Map(
+        [...sources].filter(
+            ([provider, source]) => (granted.spend || source !== "instance") && allowsProvider(company, provider)
+        )
+    );
 }
 
 /** The providers this person may test from one owner's keys: none without
@@ -405,9 +427,10 @@ export async function polarCredentialFor(
     access?: PolarAccess,
     only: KeyOwnerScope | null = null
 ): Promise<ChatCredential | null> {
-    if (provider === ZEN_FREE_SLUG)
-        return (await zenCredentials(userId, payer, access, only))[0] ?? null;
     const granted = access ?? (await polarAccessFor(userId));
+    if (!allowsProvider(granted.company ?? UNRESTRICTED, provider)) return null;
+    if (provider === ZEN_FREE_SLUG)
+        return (await zenCredentials(userId, payer, granted, only))[0] ?? null;
     const spend = granted.spend;
     if (!spend && payer === "instance") return null;
     const options = { orgId: await polarKeyOrg(userId, granted), instance: spend, only };
@@ -433,8 +456,9 @@ export async function polarCredentialsFor(
     access?: PolarAccess,
     only: KeyOwnerScope | null = null
 ): Promise<ChatCredential[]> {
-    if (provider === ZEN_FREE_SLUG) return zenCredentials(userId, payer, access, only);
     const granted = access ?? (await polarAccessFor(userId));
+    if (!allowsProvider(granted.company ?? UNRESTRICTED, provider)) return [];
+    if (provider === ZEN_FREE_SLUG) return zenCredentials(userId, payer, granted, only);
     const spend = granted.spend;
     if (!spend && payer === "instance") return [];
     const options = { orgId: await polarKeyOrg(userId, granted), instance: spend, only };

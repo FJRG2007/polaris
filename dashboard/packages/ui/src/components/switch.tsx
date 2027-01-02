@@ -32,8 +32,11 @@ export function Switch({
             disabled={disabled}
             onClick={() => onChange(!checked)}
             className={cn(
+                // The area a finger can hit reaches past the drawing.
+                "after:absolute after:-inset-x-1 after:-inset-y-3 after:hidden [@media(pointer:coarse)]:after:block",
                 "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-50",
-                checked ? "bg-primary" : "bg-muted"
+                // Off is a track of its own in every theme, never the page's gray.
+                checked ? "bg-primary" : "bg-foreground/50"
             )}
         >
             <span

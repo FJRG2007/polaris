@@ -60,9 +60,9 @@ describe("Bedrock SigV4", () => {
 });
 
 describe("cloud model lists", () => {
-    it("keeps Vertex to Google's own models and Azure to its deployments", () => {
+    it("lists Vertex chat models and keeps Azure to its deployments", () => {
         expect(cloudListsModel("google-vertex", "gemini-2.5-flash")).toBe(true);
-        expect(cloudListsModel("google-vertex", "claude-opus-4-8@default")).toBe(false);
+        expect(cloudListsModel("google-vertex", "claude-opus-4-8@default")).toBe(true);
         expect(cloudListsModel("azure", "gpt-5.4")).toBe(false);
         expect(cloudListsModel("amazon-bedrock", "eu.anthropic.claude-sonnet-4-6")).toBe(true);
     });

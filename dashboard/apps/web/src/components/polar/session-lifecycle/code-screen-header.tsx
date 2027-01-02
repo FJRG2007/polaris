@@ -6,6 +6,7 @@
  * pages leave the conversation behind, so each one has to say how to return.
  */
 
+import { PAGE_TITLE } from "@/lib/polar/page-column";
 import Link from "next/link";
 import * as ui from "@polaris/ui";
 import type { ReactNode } from "react";
@@ -32,7 +33,8 @@ export function CodeScreenHeader({
                     asChild
                     variant="ghost"
                     size="icon-sm"
-                    className="-ms-1.5 shrink-0 [@media(pointer:coarse)]:size-11"
+                    // Wide, the rail beside the page is the way back.
+                    className="-ms-1.5 shrink-0 md:hidden [@media(pointer:coarse)]:size-11"
                 >
                     <Link
                         href="/polar"
@@ -47,7 +49,7 @@ export function CodeScreenHeader({
                     {icon}
                 </span>
                 <h1
-                    className="min-w-0 truncate text-[1.0625rem] font-semibold leading-tight tracking-tight"
+                    className={ui.cn("min-w-0 truncate", PAGE_TITLE)}
                     title={title}
                 >
                     {title}

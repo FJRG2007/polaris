@@ -121,12 +121,20 @@ describe("the status comment of a server review", () => {
     it("reuses a marked comment, also when two writes overlap", async () => {
         await Promise.all([reportRunStatus("r"), reportRunStatus("r")]);
         expect(mocks.writes).toEqual(["POST"]);
+        mocks.run.report = JSON.stringify({ review: { reviewId: 1, hasFindings: false } });
         mocks.run.state = "succeeded";
         await reportRunStatus("r");
         expect(mocks.comments).toHaveLength(1);
         expect(body()).toContain(
             `${RUN_STATUS_COMMENT_MARK}\n**Polaris review**\n\nReview posted.\n\n**Actions**`
         );
+    });
+
+    it("never says a review was posted when none was", async () => {
+        mocks.run.state = "succeeded";
+        await reportRunStatus("r");
+        expect(body()).toContain("Review finished. No new review was posted.");
+        expect(body()).not.toContain("Review posted.");
     });
 
     it("does not throw when GitHub refuses", async () => {
@@ -160,7 +168,10 @@ describe("the status comment of a server review", () => {
 
     it("says a refused run, and keeps it over an older run that ends after", async () => {
         mocks.run.createdAt = new Date(Date.now() - 60_000);
-        await reportRunRefused("acme/app", 8, { kind: "usage-limit", resetsAt: Date.now() + 60_000 });
+        await reportRunRefused("acme/app", 8, {
+            kind: "usage-limit",
+            resetsAt: Date.now() + 60_000
+        });
         expect(body()).toContain("Review limit reached");
         expect(body()).toContain("in 1 minute**");
         expect(body()).not.toContain("Run ID");
@@ -169,6 +180,7 @@ describe("the status comment of a server review", () => {
         await reportRunStatus("r");
         expect(body()).toContain("Review limit reached");
         mocks.run.createdAt = new Date(Date.now() + 1000);
+        mocks.run.report = JSON.stringify({ review: { reviewId: 1, hasFindings: false } });
         await reportRunStatus("r");
         expect(body()).toContain("Review posted.");
     });
@@ -240,7 +252,11 @@ describe("the status comment of a server review", () => {
             Response.json(
                 path.includes("/files?")
                     ? [{ filename: file }]
-                    : { head: { sha: "d".repeat(40), ref: "x" }, base: { sha: base }, changed_files: 1 }
+                    : {
+                          head: { sha: "d".repeat(40), ref: "x" },
+                          base: { sha: base },
+                          changed_files: 1
+                      }
             );
         const one = await pullFacts(request(BASE, "one.ts"), "acme/app", 1, null);
         const two = await pullFacts(request("e".repeat(40), "two.ts"), "acme/app", 2, null);

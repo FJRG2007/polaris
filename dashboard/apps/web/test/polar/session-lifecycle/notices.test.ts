@@ -5,6 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { newGoal } from "@/lib/polar/goals";
 
 const store = vi.hoisted(() => ({
     runs: [] as {
@@ -16,7 +17,8 @@ const store = vi.hoisted(() => ({
         createdAt: Date;
         schedule: { id: string; name: string; prompt: string; notify: boolean; createdById: string };
     }[],
-    promptAt: null as Date | null
+    promptAt: null as Date | null,
+    goal: null as unknown
 }));
 const mocks = vi.hoisted(() => ({ notify: vi.fn(), wordsFor: vi.fn() }));
 
@@ -33,6 +35,7 @@ vi.mock("@polaris/db", () => ({
                 return { count: 1 };
             })
         },
+        agentSession: { findUnique: async () => ({ goal: store.goal }) },
         agentSessionEvent: {
             findFirst: vi.fn(async ({ where }: { where: { createdAt: { gte: Date } } }) =>
                 store.promptAt && store.promptAt >= where.createdAt.gte ? { id: "e" } : null
@@ -40,6 +43,7 @@ vi.mock("@polaris/db", () => ({
         }
     }
 }));
+vi.mock("@/lib/agents/session-history", () => ({ syncSessionHistorySoon: vi.fn() }));
 vi.mock("@/lib/notifications/dispatch", () => ({ notify: mocks.notify }));
 vi.mock("@/lib/notifications/notice-words", () => ({ wordsFor: mocks.wordsFor }));
 vi.mock("@/lib/agents/agent-notices", () => ({
@@ -65,11 +69,20 @@ beforeEach(() => {
         }
     ];
     store.promptAt = null;
+    store.goal = null;
     mocks.notify.mockReset().mockResolvedValue({});
     mocks.wordsFor.mockReset().mockImplementation(async () => translatorFor("es-ES", "polar"));
 });
 
 describe("a scheduled run", () => {
+    it("is not told twice when its work finishes on its own", async () => {
+        store.promptAt = FIRED;
+        store.goal = newGoal("g", "x", FIRED.getTime(), "merge");
+        await notices.noteScheduledTurnsFinished("s", "idle", [{ kind: "turn.end" }]);
+        expect(store.runs[0]!.outcome).toBe("done");
+        expect(mocks.notify).not.toHaveBeenCalled();
+    });
+
     it("reads how a turn ended", () => {
         expect(notices.turnOutcome("idle", [{ kind: "turn.end" }])).toBe("done");
         expect(notices.turnOutcome("idle", [{ kind: "turn.failed" }])).toBe("failed");

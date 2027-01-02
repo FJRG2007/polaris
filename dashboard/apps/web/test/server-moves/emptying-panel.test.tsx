@@ -81,7 +81,10 @@ it("shows how far it is, what could not leave and why", async () => {
     expect(text).not.toContain("emptying.");
     fireEvent.click(page.getByRole("button", { name: "Try the rest again" }));
     await waitFor(() => expect(startEmptyingAction).toHaveBeenCalledWith("server-a", "server-b"));
-    fireEvent.click(page.getByRole("button", { name: "Stop" }));
+    // Off while the first press is still on its way.
+    const stop = page.getByRole<HTMLButtonElement>("button", { name: "Stop" });
+    await waitFor(() => expect(stop.disabled).toBe(false));
+    fireEvent.click(stop);
     await waitFor(() => expect(stopEmptyingAction).toHaveBeenCalledWith("server-a"));
 });
 

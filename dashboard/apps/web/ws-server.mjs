@@ -369,9 +369,9 @@ wss.on("connection", async (ws, req) => {
             : ticket.mode === "agent" && ticket.docker
               ? await openDockerSession(ticket, ws, ATTACH_TO_AGENT)
               : ticket.mode === "agent-shell" && ticket.docker
-                ? await openDockerSession(ticket, ws, SHELL_BESIDE_AGENT)
+                ? await openDockerSession(ticket, ws, shellBeside(ticket.targetId, ticket.shell))
                 : ticket.mode === "agent-shell"
-                  ? await openContainerSession(ticket, ws, false, SHELL_BESIDE_AGENT)
+                  ? await openContainerSession(ticket, ws, false, shellBeside(ticket.targetId, ticket.shell))
                   : await openContainerSession(ticket, ws, ticket.mode === "agent");
     if (!session) return;
     // The browser left while the shell was opening (a closed dialog, a
@@ -560,25 +560,60 @@ const ATTACH_TO_AGENT = [
  * container can use, the session's checkout as the working directory, and the
  * account the agent runs as, for the reasons given above ATTACH_TO_AGENT. A
  * bash where the image has one, for history and line editing.
+ *
+ * Where the container has tmux, the shell is kept in it, so a dropped
+ * connection or a reload takes it up where it was; it ends when its tab is
+ * closed or with the session (`lib/agents/session-shells.ts`, which names them
+ * the same way). Its own tmux server, beside the agent's, set to stay out of the
+ * way: no status line, no prefix key, no mouse and no alternate screen, so the
+ * keys, the selection and the scrollback are the ones a plain shell has.
  */
-const SHELL_BESIDE_AGENT = [
-    "/bin/sh",
-    "-c",
-    [
-        '{ [ -z "$TERM" ] || [ "$TERM" = dumb ]; } && TERM=xterm-256color; export TERM;',
-        'a="$POLARIS_RUNAS"; h="$POLARIS_HOME";',
-        'if [ -n "$h" ] && [ -d "$h" ]; then HOME="$h"; PATH="$h/.npm-global/bin:$PATH"; export HOME PATH; fi;',
-        // The checkout's path can name the home literally; the boot script
-        // (session-commands.ts) reads it the same way.
-        'w="$POLARIS_WORKDIR"; case "$w" in \'$HOME\'/*) w="$HOME/$(printf %s "$w" | cut -c7-)" ;; esac;',
-        '[ -n "$w" ] && cd "$w" 2>/dev/null;',
-        's=/bin/sh; command -v bash >/dev/null 2>&1 && s="$(command -v bash)";',
-        'if [ "$(id -u)" = 0 ] && [ -n "$a" ] && id "$a" >/dev/null 2>&1 && command -v su >/dev/null 2>&1; then',
-        '  exec su -p "$a" -s "$s";',
+function shellBeside(sessionId, shell) {
+    const kept = /^[0-9a-f-]{8,64}$/i.test(sessionId) && Number.isInteger(shell) && shell >= 0;
+    // Run by the account the shell belongs to; no single quote may appear in it.
+    const keep = [
+        'T="tmux -u -L polaris-shells";',
+        `n=s${String(sessionId).slice(0, 8)}-${shell};`,
+        'if $T has-session -t "=$n" 2>/dev/null; then',
+        '  h=$($T display-message -p -t "=$n:" "#{history_size}" 2>/dev/null);',
+        // What had scrolled off is printed again, then pushed up out of the way
+        // of the screen tmux is about to draw.
+        '  if [ "${h:-0}" -gt 0 ] 2>/dev/null; then',
+        '    $T capture-pane -p -e -S - -E -1 -t "=$n:" 2>/dev/null; sleep 0.3;',
+        '    r=$(stty size 2>/dev/null | cut -d" " -f1); [ "${r:-0}" -gt 0 ] 2>/dev/null || r=50;',
+        '    i=0; while [ "$i" -lt "$r" ]; do echo; i=$((i+1)); done;',
+        "  fi;",
         "fi;",
-        'exec "$s"'
-    ].join(" ")
-];
+        "exec $T start-server \\; set-option -g status off \\; set-option -g prefix None \\;",
+        "set-option -g mouse off \\; set-option -g history-limit 5000 \\; set-option -g escape-time 10 \\;",
+        'set-option -g set-clipboard on \\; set-option -g set-titles on \\; set-option -g set-titles-string "#{pane_title}" \\;',
+        'set-option -g terminal-overrides "*:smcup@:rmcup@" \\;',
+        'new-session -A -s "$n" "env -u TMUX -u TMUX_PANE $POLARIS_SHELL_BIN"'
+    ].join(" ");
+    return [
+        "/bin/sh",
+        "-c",
+        [
+            '{ [ -z "$TERM" ] || [ "$TERM" = dumb ]; } && TERM=xterm-256color; export TERM;',
+            'a="$POLARIS_RUNAS"; h="$POLARIS_HOME";',
+            'if [ -n "$h" ] && [ -d "$h" ]; then HOME="$h"; PATH="$h/.npm-global/bin:$PATH"; export HOME PATH; fi;',
+            // The checkout's path can name the home literally; the boot script
+            // (session-commands.ts) reads it the same way.
+            'w="$POLARIS_WORKDIR"; case "$w" in \'$HOME\'/*) w="$HOME/$(printf %s "$w" | cut -c7-)" ;; esac;',
+            '[ -n "$w" ] && cd "$w" 2>/dev/null;',
+            's=/bin/sh; command -v bash >/dev/null 2>&1 && s="$(command -v bash)";',
+            'POLARIS_SHELL_BIN="$s"; export POLARIS_SHELL_BIN;',
+            'k="";',
+            ...(kept ? [`command -v tmux >/dev/null 2>&1 && k='${keep}';`] : []),
+            'if [ "$(id -u)" = 0 ] && [ -n "$a" ] && id "$a" >/dev/null 2>&1 && command -v su >/dev/null 2>&1; then',
+            '  [ -n "$k" ] && exec su -p "$a" -s /bin/sh -c "$k";',
+            '  exec su -p "$a" -s "$s";',
+            "fi;",
+            '[ -n "$k" ] && exec /bin/sh -c "$k";',
+            'exec "$s"'
+        ].join(" ")
+    ];
+}
 
 async function openContainerSession(ticket, ws, attachToAgent = false, command = null) {
     const client = new HostdClient();

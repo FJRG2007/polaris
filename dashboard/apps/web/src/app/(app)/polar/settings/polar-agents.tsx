@@ -11,6 +11,7 @@
  * Every change is optimistic and put back when the server refuses it.
  */
 
+import { KnowledgeAttach } from "@/components/polar/knowledge/attach";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import {
@@ -324,8 +325,8 @@ export function PolarAgents({
             {part === "agents" ? <WorkflowSizeSettings readOnly={readOnly} /> : null}
             {part === "agents" ? (
                 <div className="flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 basis-64">
                             <h2 className="text-sm font-semibold">{t("settings.agents.title")}</h2>
                             <p className={cn(settingType.body, "text-muted-foreground")}>
                                 {t("settings.agents.intro")}
@@ -959,6 +960,7 @@ function AgentEditor({
                             />
                         </label>
                     ) : null}
+                    {saved?.id ? <KnowledgeAttach target={{ agentId: saved.id }} /> : null}
                     {error ? (
                         <p role="alert" className={settingType.error}>
                             {error}

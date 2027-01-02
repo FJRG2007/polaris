@@ -18,12 +18,18 @@ const mocks = vi.hoisted(() => ({
     polarModels: vi.fn(),
     credential: vi.fn(),
     defaults: vi.fn(),
-    composer: vi.fn()
+    composer: vi.fn(),
+    admit: vi.fn(),
+    deliver: vi.fn(async () => undefined),
+    startFinish: vi.fn(async () => undefined),
+    goal: vi.fn(),
+    connect: vi.fn()
 }));
 
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => fn() }));
 vi.mock("@polaris/db", () => ({
     prisma: {
+        agentSession: { findFirst: async () => null },
         agentSessionEvent: { findMany: mocks.events },
         agentSessionMessage: { findMany: mocks.messages }
     }
@@ -32,8 +38,12 @@ vi.mock("@/lib/agents/session-service", () => {
     class SessionRefusal extends Error {}
     return { SessionRefusal, getSession: vi.fn(), readableFailure: () => "failed" };
 });
-vi.mock("@/lib/agents/session-runtime", () => ({}));
-vi.mock("@/lib/agents/session-queue", () => ({}));
+vi.mock("@/lib/agents/session-runtime", () => ({ deliverFirstPrompt: mocks.deliver }));
+vi.mock("@/lib/agents/session-queue", () => ({ admitSession: mocks.admit }));
+vi.mock("@/lib/agents/session-finish", () => ({ startFinish: mocks.startFinish }));
+vi.mock("@/lib/agents/session-goal", () => ({ sessionGoal: mocks.goal }));
+vi.mock("@/lib/agents/pick-repo", () => ({ connectPickedRepo: mocks.connect }));
+vi.mock("@/lib/agents/environments/store", () => ({ environmentForStart: async () => ({ id: null }) }));
 vi.mock("@/lib/polar/models", () => ({ polarCatalogue: mocks.polarModels, onComputer: (provider: string) => provider === "chatgpt-plan" || provider === "claude-subscription" }));
 vi.mock("@/lib/polar/access", () => ({ polarCredentialFor: mocks.credential }));
 vi.mock("@/lib/polar/agents/defaults", () => ({ agentDefaultsFor: mocks.defaults }));
@@ -111,6 +121,47 @@ describe("streamAfter", () => {
         expect(ids).toContain(id(500));
         expect(ids).not.toContain(id(501));
         expect(page.items.at(-1)!.cursor.message).toEqual({ at: 1050, id: id(500) });
+    });
+});
+
+describe("startAgentSession left to finish on its own", () => {
+    const request = { repo: "acme/web", title: "", prompt: "Fix the form", agent: "claude", baseRef: "" };
+    const caller = { userId: "u" } as Parameters<typeof api.startAgentSession>[0];
+
+    beforeEach(() => {
+        mocks.connect.mockResolvedValue({ id: id(7), name: "acme/web" });
+        mocks.admit.mockResolvedValue({ session: { id: id(1) }, queuedAt: null, startError: null });
+    });
+
+    it("keeps the ending on the session before its first prompt is sent", async () => {
+        await api.startAgentSession(caller, { ...request, finish: "merge" });
+        expect(mocks.admit.mock.calls[0]![0]).toMatchObject({ repoId: id(7) });
+        expect(mocks.startFinish).toHaveBeenCalledExactlyOnceWith(id(1), "merge", "Fix the form");
+        expect(mocks.startFinish.mock.invocationCallOrder[0]!).toBeLessThan(mocks.deliver.mock.invocationCallOrder[0]!);
+    });
+
+    it("waits for the person when nothing was asked, and refuses without a repository", async () => {
+        await api.startAgentSession(caller, request);
+        expect(mocks.startFinish).not.toHaveBeenCalled();
+        mocks.admit.mockClear();
+        await expect(api.startAgentSession(caller, { ...request, repo: "", finish: "pull" })).rejects.toBeInstanceOf(
+            SessionRefusal
+        );
+        mocks.connect.mockResolvedValue({ error: "GitHub says no" });
+        await expect(api.startAgentSession(caller, request)).rejects.toThrow("GitHub says no");
+        expect(mocks.admit).not.toHaveBeenCalled();
+    });
+
+    it("lets a session start one that merges only when it was itself left to merge", async () => {
+        const { getSession } = await import("@/lib/agents/session-service");
+        vi.mocked(getSession).mockResolvedValue({ id: id(2), repoId: id(7), place: "local" } as never);
+        const inside = { ...caller, sessionId: id(2) };
+        const merge = { ...request, repo: "", finish: "merge" as const };
+        mocks.goal.mockResolvedValue({ finish: { mode: "pull" } });
+        await expect(api.startAgentSession(inside, merge)).rejects.toBeInstanceOf(SessionRefusal);
+        mocks.goal.mockResolvedValue({ finish: { mode: "merge" } });
+        await api.startAgentSession(inside, merge);
+        expect(mocks.startFinish).toHaveBeenCalledExactlyOnceWith(id(1), "merge", "Fix the form");
     });
 });
 

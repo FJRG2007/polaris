@@ -164,6 +164,41 @@ describe("timelineFrom", () => {
     });
 });
 
+describe("what was said, and by whom it can be changed", () => {
+    const said = (extra: Record<string, unknown>) =>
+        timelines.timelineFrom(
+            pull({
+                conversation: {
+                    totalCount: 1,
+                    nodes: [{ id: "IC_1", body: "Looks close", viewerCanUpdate: true, ...extra }]
+                }
+            }) as unknown as timelines.TimelineNode
+        );
+
+    it("carries the reactions somebody left, this person's marked", () => {
+        const found = timelines.saidOn(
+            said({
+                reactionGroups: [
+                    { content: "HEART", viewerHasReacted: true, reactors: { totalCount: 2 } },
+                    { content: "EYES", viewerHasReacted: false, reactors: { totalCount: 0 } },
+                    { content: "NEW_ONE", reactors: { totalCount: 1 } }
+                ]
+            }),
+            "IC_1"
+        );
+        expect(found?.kind).toBe("comment");
+        expect(found?.comment.reactions).toEqual([{ content: "HEART", count: 2, mine: true }]);
+        expect(found?.comment.canEdit).toBe(true);
+    });
+
+    it("never offers to save words that were cut, and knows only its own ids", () => {
+        const timeline = said({ body: "x".repeat(9_000) });
+        expect(timelines.saidOn(timeline, "IC_1")?.comment.canEdit).toBeUndefined();
+        expect(timelines.saidOn(timeline, "C_1")?.kind).toBe("threadComment");
+        expect(timelines.saidOn(timeline, "IC_2")).toBeNull();
+    });
+});
+
 describe("fetchPullTimeline", () => {
     it("reads a pull request", async () => {
         const outcome = await timelines.fetchPullTimeline(

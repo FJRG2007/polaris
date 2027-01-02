@@ -7,7 +7,9 @@
  * class name, so a restyle does not break the test and a renamed label does.
  */
 
+import { pastNewYear } from "../../new-year-seen";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Locator, Page } from "playwright";
 
@@ -19,6 +21,9 @@ export interface Seed {
     readonly userId: string;
     readonly modelKeyId: string;
     readonly cliToken: string;
+    /** The Spanish reader of the Polar tour, and their key to start sessions. */
+    readonly userIdEs?: string;
+    readonly cliTokenEs?: string;
 }
 
 export function readSeed(): Seed {
@@ -72,20 +77,22 @@ export function browserArgs(): string[] {
 }
 
 export async function personContext(browser: Browser): Promise<BrowserContext> {
-    return browser.newContext({
-        baseURL: BASE_URL,
-        locale: "en-US",
-        viewport: { width: 1440, height: 900 }
-    });
+    return pastNewYear(
+        await browser.newContext({
+            baseURL: BASE_URL,
+            locale: "en-US",
+            viewport: { width: 1440, height: 900 }
+        })
+    );
 }
 
 /** Start a session through the public sessions API, as `plr run` and the MCP tool do. */
-export async function startSession(prompt: string, agent: string = AGENT, model: string | null = null): Promise<string> {
+export async function startSession(prompt: string, agent: string = AGENT, model: string | null = null, alone: { repo: string; finish: "branch" | "pull" | "merge" } | null = null): Promise<string> {
     const seed = readSeed();
     const response = await fetch(`${BASE_URL}/api/v1/sessions`, {
         method: "POST",
         headers: { authorization: `Bearer ${seed.cliToken}`, "content-type": "application/json" },
-        body: JSON.stringify({ prompt, agent, ...(model ? { model } : {}) })
+        body: JSON.stringify({ prompt, agent, ...(model ? { model } : {}), ...alone })
     });
     const body = (await response.json().catch(() => null)) as {
         session?: { id?: string };
@@ -134,7 +141,12 @@ export async function signIn(context: BrowserContext, username: string): Promise
     await page.locator('input[autocomplete="username"]').fill(username);
     await page.locator('input[autocomplete="current-password"]').fill(PASSWORD);
     await page.locator('form button[type="submit"]').first().click();
-    await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
+    try {
+        await page.waitForURL((url) => !url.pathname.startsWith("/oauth/login"), { timeout: 60_000 });
+    } catch {
+        const shown = (await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 500);
+        throw new Error(`${username} is still on the sign-in screen, which says: ${shown}`);
+    }
     if (new URL(page.url()).pathname.startsWith("/oauth/")) {
         throw new Error(
             `${username} signed in but was sent to ${page.url()} instead of the dashboard`
@@ -217,6 +229,25 @@ export function userTexts(requests: readonly StubRequest[]): string[] {
             .filter((message) => message.role === "user")
             .map((message) => textOf(message.content))
     );
+}
+
+/** What a session's machine shows and its agent wrote, for a failure's log. */
+export function machineSaid(sessionId: string): string {
+    const look = [
+        'for w in $(tmux list-windows -a -F "#{session_name}:#{window_index}"); do echo "== window $w"; tmux capture-pane -p -t "$w" | grep -v "^ *$" | tail -n 50; done',
+        'for f in argv rc err out; do [ -f "/session/polaris/acp/$f" ] && echo "== acp/$f" && tail -c 3000 "/session/polaris/acp/$f"; done',
+        "ps -eo pid,etimes,args | cut -c1-200 | tail -n 30"
+    ].join("; ");
+    try {
+        return execFileSync("docker", ["exec", `polaris-session-${sessionId}`, "sh", "-c", `{ ${look}; } 2>&1`], {
+            windowsHide: true,
+            encoding: "utf8",
+            timeout: 30_000,
+            maxBuffer: 4 * 1024 * 1024
+        }).slice(-14_000);
+    } catch (error) {
+        return `the machine of ${sessionId} could not be read: ${error instanceof Error ? error.message.slice(0, 500) : "unknown"}`;
+    }
 }
 
 /** Poll `check` until it answers something other than null, or fail with `what`. */

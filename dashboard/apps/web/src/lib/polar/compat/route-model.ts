@@ -83,7 +83,11 @@ function direct(
     if (slash <= 0 || slash === id.length - 1) return null;
     const provider = id.slice(0, slash);
     const model = id.slice(slash + 1);
-    return serves(options, provider, model) ? { provider, model } : null;
+    if (serves(options, provider, model)) return { provider, model };
+    // A provider whose own model ids start with its name (`nvidia/...`,
+    // `openrouter/auto`): a caller that sent the model id as it is, as a
+    // native session does, names the whole of it.
+    return serves(options, provider, id) ? { provider, model: id } : null;
 }
 
 const choiceOf = (target: { provider: string; model: string }): ModelChoice => ({

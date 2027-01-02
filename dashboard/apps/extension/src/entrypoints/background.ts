@@ -49,6 +49,7 @@ import {
     type SessionAttestReply
 } from "@/lib/integrity-messages";
 import { BLOCKED_HOSTS_KEY, PAGE_FILLING_KEY } from "@/lib/page-filling";
+import { probeSignIn, type SignInProbe, type SignInVault } from "@/lib/polar-sign-in";
 import * as launcherStore from "@/lib/launcher-settings";
 import { DEFAULT_TIMEOUT_MS, deadlineFrom, hasExpired, readTimeout } from "@/lib/lock";
 import {
@@ -68,7 +69,6 @@ import {
     decrypt,
     decryptRsa,
     encrypt,
-    fromBase64,
     generateRsaKeyPair,
     symmetricKeyFromBytes
 } from "@polaris/vault-crypto";
@@ -1437,6 +1437,8 @@ interface Login {
     /** Which vault it belongs to, or null for this account's own. Carried so the
      *  list can say which of two identical logins is which - see `vaultNames`. */
     readonly organizationId: string | null;
+    /** The person asks to retype the master password before it is used. */
+    readonly reprompt: boolean;
 }
 
 /**
@@ -1502,6 +1504,7 @@ async function readLogin(cipher: Record<string, unknown>): Promise<Login | null>
         password: await say(login["password"]),
         totp: await say(login["totp"]),
         uris,
+        reprompt: Number(cipher["reprompt"]) === 1,
         // Already read a few lines up to choose the key this was decrypted with;
         // kept here so the list can say which vault a row came out of.
         organizationId:
@@ -2610,8 +2613,12 @@ function typeIntoPage(
     password: string | null,
     code: string | null,
     submit = false,
-    email: string | null = null
+    email: string | null = null,
+    /** Set by a sign-in nobody is watching: type only while still on this origin. */
+    origin: string | null = null
 ): { user: boolean; pass: boolean; code: boolean } {
+    if (origin !== null && location.origin !== origin)
+        return { user: false, pass: false, code: false };
     const never = new Set([
         "hidden",
         "file",
@@ -2797,7 +2804,11 @@ function typeIntoPage(
     // with a framework holds its own copy of what it believes the field says, so
     // a value assigned straight to `value` is one the page never learns about and
     // discards on submit.
+    // Each box typed into is marked, in this extension's own world, so what
+    // Polar reads of the page never gives the value back (`page-agent.ts`).
     const put = (field: HTMLInputElement, value: string): void => {
+        (field as HTMLInputElement & { __polarisFilled?: string }).__polarisFilled =
+            password !== null && value === password ? "password" : "value";
         const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
         field.focus();
         descriptor?.set?.call(field, value);
@@ -3480,10 +3491,60 @@ const vpn = new BrowserVpn({
 });
 vpn.listen();
 
+/** Servers whose page code last failed the check, which a sign-in refuses. */
+const warnedOrigins = new Set<string>();
+
+/** The vault as Polar's sign-in reaches it (`lib/polar-sign-in`). Signing in
+ *  does not move the lock deadline: it measures the person's own disuse. */
+const signInVault: SignInVault = {
+    open: async () => (await vault()) !== null,
+    logins,
+    refusedPage: async (url) => {
+        if (isBlockedHost(await BLOCKED.getValue(), url)) return "blocked-site";
+        return warnedOrigins.has(new URL(url).origin) ? "warning" : null;
+    },
+    fill: async (tabId, values, origin) => {
+        const [outcome] = await browser.scripting
+            .executeScript({
+                target: { tabId },
+                func: typeIntoPage,
+                args: [
+                    values.username,
+                    values.password,
+                    values.code,
+                    true,
+                    values.email,
+                    origin
+                ]
+            })
+            .catch(() => []);
+        return (outcome?.result as { user?: boolean; pass?: boolean; code?: boolean }) ?? null;
+    },
+    probe: async (tabId) => {
+        const [outcome] = await browser.scripting
+            .executeScript({ target: { tabId }, func: probeSignIn })
+            .catch(() => []);
+        return (outcome?.result as SignInProbe | undefined) ?? null;
+    },
+    code: (secret) => totpCode(secret).catch(() => null)
+};
+
 const polarBrowser = new PolarBrowser({
+    vault: signInVault,
     api: browser as unknown as BrowserApi,
     link: async () => ({ origin: await reachOrigin(), token: await LINK_TOKEN.getValue() }),
-    say: (which) => say(which === "bar" ? "polar.browserBar" : "polar.stop")
+    say: (which) =>
+        say(
+            (
+                {
+                    bar: "polar.browserBar",
+                    stop: "polar.stop",
+                    take: "polar.takeOver",
+                    taken: "polar.takenBar",
+                    give: "polar.giveBack"
+                } as const
+            )[which]
+        )
 });
 
 browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
@@ -3530,7 +3591,7 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
         if (
             page &&
             !ours &&
-            request.kind !== "polarBrowserStop" &&
+            !request.kind.startsWith("polarBrowser") &&
             request.kind !== "launcherIndex" &&
             request.kind !== "launcherOpen" &&
             request.kind !== "launcherShow" &&
@@ -4273,6 +4334,15 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
                 );
                 return { ok: true, polarBrowser: await polarBrowser.status() };
 
+            case "forgetPolarSignIn":
+                await polarBrowser.forgetSignIns(
+                    (grant) =>
+                        grant.asker === request.asker &&
+                        grant.origin === request.origin &&
+                        grant.item === request.item
+                );
+                return { ok: true, polarBrowser: await polarBrowser.status() };
+
             case "polarBrowserGrant":
                 // Only the extension's own grant window answers the question.
                 if (!ours) return { ok: false, error: await say("errors.serverSilent") };
@@ -4281,6 +4351,22 @@ browser.runtime.onMessage.addListener((raw, sender, sendResponse): boolean => {
 
             case "polarBrowserStop":
                 await polarBrowser.stop();
+                return { ok: true };
+
+            case "polarBrowserTakeOver":
+            case "polarBrowserGiveBack":
+                if (page) {
+                    if (request.kind === "polarBrowserTakeOver") polarBrowser.takeOver(page.tabId);
+                    else polarBrowser.giveBack(page.tabId);
+                }
+                return { ok: true };
+
+            case "polarBrowserTyped":
+                if (page && Array.isArray(request.values))
+                    polarBrowser.typed(
+                        page.tabId,
+                        request.values.filter((value) => typeof value === "string")
+                    );
                 return { ok: true };
 
             case "startInline": {
@@ -4945,6 +5031,7 @@ browser.tabs.onUpdated.addListener((id, change) => {
     if (change.url) fitTabPanel(id, change.url);
     if (change.url || change.status === "complete") void badge();
     if (change.status === "complete") void freshen();
+    if (change.status === "complete") void polarBrowser.loaded(id);
 });
 /** A closed tab's waiting code step goes with it. */
 browser.tabs.onRemoved.addListener((id) => {
@@ -5092,6 +5179,8 @@ async function answerIntegrity(
         hashed.filter((file) => file.digest !== ""),
         (raw as { build?: unknown }).build
     );
+    if (verdict.kind === "changed") warnedOrigins.add(origin);
+    else warnedOrigins.delete(origin);
     return {
         ok: true,
         verdict,
@@ -5324,7 +5413,9 @@ export default defineBackground(() => {
     void rebuildMenus();
     browser.contextMenus?.onClicked.addListener((info, tab) => {
         // Polar's entries decide in the gesture, like the shortcut.
-        if (isPolarEntry(info.menuItemId)) return polarFromMenu(info.menuItemId, info, tab);
+        // Nothing from a private window reaches Polar.
+        if (isPolarEntry(info.menuItemId))
+            return tab?.incognito ? undefined : polarFromMenu(info.menuItemId, info, tab);
         void fromMenu(info.menuItemId, tab, info.frameId, info.frameUrl);
     });
 

@@ -83,6 +83,9 @@ type SdkMessage = {
     message?: { id?: string; content?: Block[] | string; };
     usage?: { input_tokens?: number; output_tokens?: number; };
     error?: unknown;
+    is_error?: boolean;
+    api_error_status?: number | null;
+    result?: string;
 };
 
 /** What a stream of one turn has already said, so a complete assistant
@@ -117,6 +120,13 @@ export function mapClaudeMessage(message: SdkMessage, state: MapState): ChatEven
         }
         return [];
     }
+    // A refused request comes as an assistant message carrying Claude Code's own
+    // sentence ("Please run /login"): an error, never part of the answer.
+    if (message.type === "assistant" && typeof message.error === "string" && message.error !== "max_output_tokens") {
+        if (message.error === "authentication_failed" || message.error === "oauth_org_not_allowed") return [{ kind: "error", code: "signed-out" }];
+        if (message.error === "rate_limit" || message.error === "billing_error") return [{ kind: "error", code: "rate-limited" }];
+        return [{ kind: "error", code: "failed" }];
+    }
     if (message.type === "assistant" && Array.isArray(message.message?.content)) {
         const events: ChatEvent[] = [];
         for (const block of message.message.content) {
@@ -134,6 +144,12 @@ export function mapClaudeMessage(message: SdkMessage, state: MapState): ChatEven
             .map((block) => ({ kind: "tool-result" as const, callId: block.tool_use_id!, output: resultText(block.content).slice(0, 256_000), isError: block.is_error === true }));
     }
     if (message.type === "result") {
+        // "success" with `is_error` is a turn that ended in a failed request.
+        if (message.subtype === "success" && message.is_error) {
+            const code = claudeFailureCode(new Error(`${message.api_error_status ?? ""} ${message.result ?? ""}`));
+            // "not found" in a request's answer is a model's, not Claude Code's.
+            return [{ kind: "error", code: code === "not-installed" ? "failed" : code }];
+        }
         if (message.subtype === "success") {
             const usage = message.usage ? { input: message.usage.input_tokens ?? 0, output: message.usage.output_tokens ?? 0 } : undefined;
             return [{ kind: "finish", reason: "stop", ...(usage ? { usage } : {}) }];

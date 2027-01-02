@@ -1,0 +1,95 @@
+name: VS Code extension
+
+# Build the editor extension and check what is inside it. Its typecheck and tests
+# run with every other workspace in `dashboard-ci` and are not repeated here.
+# It ships inside the dashboard image, which serves it to its own users, so there
+# is no release of its own: a change to what it ships moves `version` in its
+# package.json, which is what tells an installed copy there is a newer one.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/apps/vscode/**"
+      - "!dashboard/apps/vscode/test/**"
+      - "!dashboard/apps/vscode/**/*.md"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "dashboard/apps/vscode/**"
+      - "dashboard/packages/sdk/src/**"
+      - ".github/workflows/vscode.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: dashboard
+
+env:
+  # Install scripts one at a time, for the esbuild race dashboard-ci.yml explains.
+  NPM_CONFIG_FOREGROUND_SCRIPTS: "true"
+
+jobs:
+  package:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: A changed extension carries a new version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          before="$(git show "$BASE:dashboard/apps/vscode/package.json" 2>/dev/null | node -pe 'JSON.parse(require("fs").readFileSync(0, "utf8")).version' || true)"
+          if [ -z "$before" ]; then exit 0; fi
+          if git diff --quiet "$BASE" HEAD -- apps/vscode ':(exclude)apps/vscode/test' ':(exclude)apps/vscode/*.md' ':(exclude)apps/vscode/vitest.config.ts'; then exit 0; fi
+          now="$(node -p 'require("./apps/vscode/package.json").version')"
+          if [ "$before" = "$now" ]; then
+            echo "What the extension ships changed: raise its version from $before." >&2
+            exit 1
+          fi
+
+      - run: npm ci --prefer-offline
+      - run: npm run build --workspace @polaris/sdk
+      - run: npm run package --workspace @polaris/vscode
+
+      - name: The package holds what an editor needs, and nothing else
+        working-directory: dashboard/apps/vscode/dist
+        run: |
+          unzip -Z1 polaris.vsix | sort > inside.txt
+          cat inside.txt
+          for file in extension.vsixmanifest '[Content_Types].xml' extension/package.json \
+              extension/dist/extension.js extension/dist/webview.js extension/media/view.css \
+              extension/media/icon.png extension/l10n/bundle.l10n.es.json \
+              extension/package.nls.json extension/package.nls.es.json; do
+            grep -qxF "$file" inside.txt || { echo "Missing $file" >&2; exit 1; }
+          done
+          if grep -E '(^|/)(src|test|node_modules)/|\.ts$|\.env' inside.txt; then
+            echo "Something that should not ship is inside." >&2
+            exit 1
+          fi
+          unzip -p polaris.vsix extension/package.json | node -e '
+            const manifest = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (manifest.name !== "polaris" || manifest.publisher !== "polaris" || manifest.devDependencies || manifest.dependencies) process.exit(1);'
+          node -e '
+            const fs = require("fs");
+            const about = JSON.parse(fs.readFileSync("vsix.json", "utf8"));
+            const digest = require("crypto").createHash("sha256").update(fs.readFileSync("polaris.vsix")).digest("hex");
+            if (about.sha256 !== digest) process.exit(1);'

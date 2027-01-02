@@ -41,6 +41,13 @@ export function marksFrom(body: unknown): PolarRunMarks {
     return marks;
 }
 
+const changed = new Set<() => void>();
+
+/** Says a chat started or stopped answering, for a list drawn somewhere else. */
+export function runsChanged(): void {
+    for (const read of changed) read();
+}
+
 /**
  * The marks, read while `enabled`. `nudge` changes when the open chat starts
  * or stops answering, so its own mark follows it without waiting for a poll.
@@ -72,14 +79,41 @@ export function usePolarRuns(enabled: boolean, nudge: unknown): PolarRunMarks {
             void read();
         };
         void read();
+        changed.add(onVisible);
         document.addEventListener("visibilitychange", onVisible);
         return () => {
             gone = true;
             clearTimeout(timer);
+            changed.delete(onVisible);
             document.removeEventListener("visibilitychange", onVisible);
         };
     }, [enabled, nudge]);
     return marks;
+}
+
+/**
+ * Calls `release` once the server says `threadId` is not answering. A chat
+ * opened mid-answer looks idle here until the resumed stream arrives, and its
+ * queued messages sent then would be refused and lost.
+ */
+export function useReleaseOnceAnswered(threadId: string | null, release: () => void): void {
+    useEffect(() => {
+        if (!threadId) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let gone = false;
+        const ask = async () => {
+            const response = await fetch("/api/polar/runs").catch(() => null);
+            const body: unknown = response?.ok ? await response.json().catch(() => null) : null;
+            if (gone) return;
+            if (body && marksFrom(body)[threadId]?.state !== "running") return release();
+            timer = setTimeout(ask, BUSY_MS);
+        };
+        void ask();
+        return () => {
+            gone = true;
+            clearTimeout(timer);
+        };
+    }, [threadId]);
 }
 
 /** Stops a chat's answer on the server; leaving the chat does not. */

@@ -21,6 +21,7 @@
  * Server-only.
  */
 
+import { countSpend } from "@/lib/polar/company/limits";
 import { noteKeyTokens } from "@/lib/polar/router/limits";
 import { prisma } from "@polaris/db";
 import type { LanguageModelUsage } from "ai";
@@ -115,6 +116,8 @@ export async function recordPolarUsage(input: {
     fellBack?: { from: string; kind: string } | null;
     /** How long a streamed answer took, in ms; absent when it was not timed. */
     timing?: AnswerTiming | null;
+    /** The model group the call went through, when one did. */
+    groupId?: string | null;
     /** Who called through the gateway (`lib/polar/gateway`), when it was. */
     gateway?: GatewayUsageClient | null;
     /** Answered from the gateway's response cache: no provider was called. */
@@ -144,11 +147,28 @@ export async function recordPolarUsage(input: {
             apiKeyId: input.gateway?.apiKeyId ?? null,
             urlTokenId: input.gateway?.urlTokenId ?? null,
             profileId: input.gateway?.profileId ?? null,
+            groupId: input.groupId ?? null,
             cached: input.cached === true,
             tags: input.gateway?.tags ?? [],
             fallbacks: input.fallbacks ?? 0
         }
     });
+    // What the company pays for moves its limits (`company/limits.ts`).
+    if (input.cached !== true) {
+        await countSpend(input.userId, {
+            payer: input.payer,
+            keyId: input.keyId,
+            provider: input.provider,
+            model: input.model,
+            tokens:
+                input.usage.inputTokens +
+                input.usage.outputTokens +
+                Math.max(0, Math.round(input.audioSeconds ?? 0)) * AUDIO_TOKENS_PER_SECOND,
+            costUsd: input.usage.costUsd
+        }).catch((error: unknown) => {
+            console.error("polar: could not count a call against the company limits", error);
+        });
+    }
     // The key's tokens-a-minute limit counts what it just spent.
     if (input.keyId && input.cached !== true) {
         noteKeyTokens(input.keyId, input.usage.inputTokens + input.usage.outputTokens);
@@ -196,10 +216,15 @@ export function routeRecord(resolved: {
     option: { provider: string; model: string };
     credential: { keyId?: string };
     routed?: {
-        answered: () => { option: { provider: string; model: string }; credential: { keyId?: string } } | null;
+        steps?: readonly { groupId?: string }[];
+        answered: () => {
+            option: { provider: string; model: string };
+            credential: { keyId?: string };
+            groupId?: string;
+        } | null;
         firstRefusal: () => string | null;
     };
-}): { keyId: string | null; fellBack: { from: string; kind: string } | null } {
+}): { keyId: string | null; fellBack: { from: string; kind: string } | null; groupId?: string } {
     const answered = resolved.routed?.answered() ?? null;
     const paid = answered ?? resolved;
     const moved =
@@ -208,7 +233,9 @@ export function routeRecord(resolved: {
             answered.option.model !== resolved.option.model ||
             answered.credential.keyId !== resolved.credential.keyId);
     const kind = resolved.routed?.firstRefusal() ?? null;
+    const groupId = answered ? answered.groupId : resolved.routed?.steps?.[0]?.groupId;
     return {
+        ...(groupId ? { groupId } : {}),
         keyId: paid.credential.keyId ?? null,
         fellBack:
             moved && kind

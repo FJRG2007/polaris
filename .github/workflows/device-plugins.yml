@@ -186,9 +186,8 @@ jobs:
               created=true
             fi
             # Packages first, the catalog that names them last, its signature after it.
-            ls | grep -v '^catalog\.json' | xargs -r gh release upload "$tag" --clobber
-            gh release upload "$tag" --clobber catalog.json
-            gh release upload "$tag" --clobber catalog.json.sig
+            ls | grep -v '^catalog\.json' | xargs -r bash "$GITHUB_WORKSPACE/.github/scripts/release-upload.sh" "$tag"
+            bash "$GITHUB_WORKSPACE/.github/scripts/release-upload.sh" "$tag" catalog.json catalog.json.sig
             if [ "$created" = true ]; then
               gh release edit "$tag" --draft=false --latest=false
             fi

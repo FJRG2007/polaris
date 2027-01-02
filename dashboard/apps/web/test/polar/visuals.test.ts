@@ -91,7 +91,7 @@ describe("the catalog", () => {
             {
                 view: {
                     kind: "chart",
-                    type: "pie",
+                    type: "radar",
                     categories: ["a"],
                     series: [{ label: "S", values: [1] }]
                 }

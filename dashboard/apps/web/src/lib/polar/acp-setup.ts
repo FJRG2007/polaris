@@ -54,9 +54,44 @@ export function acpCommand(instanceUrl: string, apiKey: string = ACP_KEY_PLACEHO
     };
 }
 
-export type AcpEditor = "zed" | "jetbrains" | "other";
+export type AcpEditor = "vscode" | "zed" | "jetbrains" | "other";
 
-export const ACP_EDITORS: readonly AcpEditor[] = ["zed", "jetbrains", "other"];
+export const ACP_EDITORS: readonly AcpEditor[] = ["vscode", "zed", "jetbrains", "other"];
+
+/** VS Code takes Polar two ways: its models in VS Code's own chat, or Polar's agent in an ACP extension. */
+export const VSCODE_WAYS = ["models", "agent"] as const;
+export type VsCodeWay = (typeof VSCODE_WAYS)[number];
+
+/** The extension that runs ACP agents in VS Code, which has no client of its own. */
+export const VSCODE_ACP_EXTENSION =
+    "https://marketplace.visualstudio.com/items?itemName=formulahendry.acp-client";
+
+/**
+ * VS Code's own chat on Polar's models: a "Custom Endpoint" group for its
+ * `chatLanguageModels.json` (code.visualstudio.com/docs/agent-customization/model-providers).
+ * The key is an input, as that page asks, so VS Code prompts for it once and
+ * keeps it out of the file. The model is `auto`: Polar's routing picks.
+ */
+export function vsCodeModelsSnippet(instanceUrl: string): string {
+    const group = {
+        name: ACP_AGENT_NAME,
+        vendor: "customendpoint",
+        apiKey: "${input:polarisApiKey}",
+        apiType: "chat-completions",
+        models: [
+            {
+                id: "auto",
+                name: "Polar",
+                url: `${instanceUrl.replace(/\/+$/, "")}/api/polar/v1/chat/completions`,
+                toolCalling: true,
+                vision: true,
+                maxInputTokens: 128_000,
+                maxOutputTokens: 16_000
+            }
+        ]
+    };
+    return JSON.stringify([group], null, 4);
+}
 
 /**
  * The block each editor's settings take, as JSON text:
@@ -64,12 +99,16 @@ export const ACP_EDITORS: readonly AcpEditor[] = ["zed", "jetbrains", "other"];
  *   (zed.dev docs, and opencode.ai/docs/acp for the same shape).
  * - JetBrains: `agent_servers` in `~/.jetbrains/acp.json`, which the IDE
  *   opens from AI Chat, "Add Custom Agent" (jetbrains.com/help/ai-assistant/acp).
- * - Any other ACP client (VS Code extensions, Neovim plugins): the command,
+ * - VS Code: `acp.agents` in its settings, read by the ACP extension
+ *   (github.com/formulahendry/vscode-acp).
+ * - Any other ACP client (Neovim plugins and the like): the command,
  *   arguments and environment, which is what each of them asks for.
  */
 export function acpSnippet(editor: AcpEditor, instanceUrl: string, apiKey?: string): string {
     const run = acpCommand(instanceUrl, apiKey);
     const server = { command: run.command, args: run.args, env: run.env };
+    if (editor === "vscode")
+        return JSON.stringify({ "acp.agents": { [ACP_AGENT_NAME]: server } }, null, 4);
     if (editor === "zed") {
         return JSON.stringify({ agent_servers: { [ACP_AGENT_NAME]: { type: "custom", ...server } } }, null, 4);
     }

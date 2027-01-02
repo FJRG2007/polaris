@@ -59,6 +59,19 @@ export function lastTurnRefused(
     return false;
 }
 
+/** Rest one stored account its provider refused, never over a sign-in already
+ *  waiting to be redone: that wait is the longer one. */
+export async function restRefusedAccount(accountId: string, now = Date.now()): Promise<void> {
+    await prisma.userModelKey.updateMany({
+        where: {
+            id: accountId,
+            // A row with no reason is named apart: SQL's NOT is never true of a null.
+            OR: [{ coolingReason: null }, { coolingReason: { not: "signin" } }]
+        },
+        data: { coolingUntil: new Date(now + COOLING_MS.key), coolingReason: "key" }
+    });
+}
+
 /**
  * Mark the account a session signs in with as refused, the same way the router
  * cools a key its provider refused (`noteRefusal`): out for `COOLING_MS.key`,
@@ -73,10 +86,7 @@ export async function noteRefusedSignIn(sessionId: string, now = Date.now()): Pr
             select: { accountId: true }
         });
         if (!session?.accountId) return;
-        await prisma.userModelKey.updateMany({
-            where: { id: session.accountId },
-            data: { coolingUntil: new Date(now + COOLING_MS.key), coolingReason: "key" }
-        });
+        await restRefusedAccount(session.accountId, now);
     } catch (error) {
         console.error(
             `[agent-session] ${sessionId}: could not mark its sign-in refused:`,

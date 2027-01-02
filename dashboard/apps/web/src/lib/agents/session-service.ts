@@ -11,9 +11,12 @@
  * second answer to "may I" here that could drift from the first.
  */
 
+import { storedExtraRepos, type ExtraRepo } from "./extra-repos";
 import type { PermissionRule } from "@/lib/polar/agents/permissions";
 import { prisma, Prisma } from "@polaris/db";
 import { applyTaskTool, storedTodos } from "@/lib/agents/session-asks";
+import { branchPrefixOf } from "@/lib/polar/branch-prefix";
+import { applyBackground, mayEndTasks, NO_LIVE_STATE, storedLiveState } from "@/lib/agents/session-background";
 import { touchSession } from "./session-live";
 import { createdSessionBranch } from "./session-branch";
 import { expirePermissions, settlesPermissions } from "./session-permissions";
@@ -122,6 +125,8 @@ export interface SessionView {
     readonly surface: acpProviders.SessionSurface;
     /** How hard the agent thinks, or null for the tool's own default. */
     readonly effort: core.AgentEffortLevel | null;
+    /** Switched to the faster, dearer tier. */
+    readonly fast: boolean;
     /** The account picked when the session was started, or null. */
     readonly accountId: string | null;
     /** Whether it was told to sign in with nothing and let the machine's own
@@ -138,6 +143,10 @@ export interface SessionView {
     readonly detail: string;
     readonly branch: string;
     readonly baseRef: string;
+    /** Repositories cloned beside its own checkout. */
+    readonly extraRepos?: readonly ExtraRepo[];
+    /** Set on a view of one of those: the folder its checkout steps run in. */
+    readonly repoDir?: string;
     /** A folder the person chose on their own computer, for a session there; empty otherwise. */
     readonly localFolder: string;
     readonly taskId: string | null;
@@ -162,8 +171,14 @@ export interface SessionView {
     readonly tags?: readonly string[];
     /** The latest turn ended in an error and nothing has run since. */
     readonly turnFailed?: boolean;
+    /** The person stopped the latest turn. */
+    readonly turnInterrupted?: boolean;
+    /** A background command or monitor its agent started is still running. */
+    readonly watching?: boolean;
     /** Taken out of the starter's Polar history (archived). */
     readonly archived?: boolean;
+    /** Pinned by its starter in Polar. */
+    readonly pinnedAt?: string | null;
     /** Stopped by Polaris to free a slot, not by a person. */
     readonly retired?: boolean;
     /** What its transcript says it spent. Zero for an agent whose transcript
@@ -189,7 +204,14 @@ export interface SessionWork {
 export const SESSION_WORK_STATES = ["pushed", "clean", "kept", "discarded"] as const;
 export type SessionWorkState = (typeof SESSION_WORK_STATES)[number];
 
-export const SESSION_WORK_REASONS = ["rejected", "policy", "auth", "unreachable", "other"] as const;
+export const SESSION_WORK_REASONS = [
+    "rejected",
+    "policy",
+    "auth",
+    "computerAuth",
+    "unreachable",
+    "other"
+] as const;
 export type SessionWorkReason = (typeof SESSION_WORK_REASONS)[number];
 
 /** A stored work outcome, read total: a value this build does not know is no
@@ -230,6 +252,7 @@ const VIEW_SELECT = {
     permissionMode: true,
     surface: true,
     effort: true,
+    fast: true,
     accountId: true,
     useMachineLogin: true,
     modelProvider: true,
@@ -241,6 +264,7 @@ const VIEW_SELECT = {
     detail: true,
     branch: true,
     baseRef: true,
+    extraRepos: true,
     localFolder: true,
     taskId: true,
     error: true,
@@ -259,7 +283,10 @@ const VIEW_SELECT = {
     spawnedById: true,
     tags: true,
     turnFailedAt: true,
+    turnInterruptedAt: true,
+    liveState: true,
     polarHiddenAt: true,
+    polarPinnedAt: true,
     retiredAt: true,
     tokensIn: true,
     tokensOut: true,
@@ -283,6 +310,7 @@ type SessionRecord = {
     permissionMode: string | null;
     surface: string;
     effort: string | null;
+    fast: boolean;
     accountId: string | null;
     useMachineLogin: boolean;
     modelProvider: string | null;
@@ -312,7 +340,9 @@ type SessionRecord = {
     spawnedById?: string | null;
     tags?: string[];
     turnFailedAt?: Date | null;
+    turnInterruptedAt?: Date | null;
     polarHiddenAt?: Date | null;
+    polarPinnedAt?: Date | null;
     retiredAt?: Date | null;
     tokensIn: number;
     tokensOut: number;
@@ -345,6 +375,7 @@ function toView(record: SessionRecord): SessionView {
         permissionMode: core.sessionPermissionMode(record.permissionMode),
         surface: acpProviders.readSurface(record.surface),
         effort: core.isAgentEffortLevel(record.effort) ? record.effort : null,
+        fast: record.fast,
         accountId: record.accountId,
         useMachineLogin: record.useMachineLogin,
         modelChoice:
@@ -365,6 +396,7 @@ function toView(record: SessionRecord): SessionView {
         detail: record.detail,
         branch: record.branch,
         baseRef: record.baseRef,
+        extraRepos: storedExtraRepos(record.extraRepos),
         localFolder: record.localFolder,
         taskId: record.taskId,
         error: record.error,
@@ -382,7 +414,10 @@ function toView(record: SessionRecord): SessionView {
         spawnedById: record.spawnedById ?? null,
         tags: record.tags ?? [],
         turnFailed: Boolean(record.turnFailedAt),
+        turnInterrupted: Boolean(record.turnInterruptedAt),
+        watching: storedLiveState(record.liveState).tasks.some((task) => task.state === "running"),
         archived: Boolean(record.polarHiddenAt),
+        pinnedAt: record.polarPinnedAt?.toISOString() ?? null,
         retired: Boolean(record.retiredAt),
         usage: {
             tokensIn: record.tokensIn ?? 0,
@@ -417,6 +452,8 @@ export async function listSessions(
         after?: string;
         /** Leave out what the person took out of Polar's Code history. */
         polar?: boolean;
+        /** Only what a list always shows, however old: pinned, or still going. */
+        kept?: boolean;
         /** Only the sessions of one workspace shelf: an organization's, or null
          *  for the personal one. Absent lists every shelf (the MCP tools). */
         orgId?: string | null;
@@ -432,6 +469,18 @@ export async function listSessions(
             ...(options.polar ? { polarHiddenAt: null } : {}),
             ...(options.repoId ? { repoId: options.repoId } : {}),
             ...(options.live ? { state: { notIn: ["stopped", "failed"] } } : {}),
+            ...(options.kept
+                ? {
+                      AND: [
+                          {
+                              OR: [
+                                  { polarPinnedAt: { not: null } },
+                                  { state: { notIn: FINISHED_STATES } }
+                              ]
+                          }
+                      ]
+                  }
+                : {}),
             ...(after
                 ? {
                       AND: [
@@ -497,6 +546,8 @@ export async function sharedSession(
 }
 
 export interface SessionCreateInput {
+    /** Repositories cloned beside its own checkout. */
+    readonly extraRepos?: readonly ExtraRepo[];
     /** The repository, or null for a workspace with nothing checked out. */
     readonly repoId: string | null;
     readonly startedById: string;
@@ -559,6 +610,7 @@ export async function createSession(
 ): Promise<{ session: SessionView; token: string }> {
     const token = generateToken();
     const id = input.id ?? crypto.randomUUID();
+    const prefix = input.repoId && input.startedById ? await branchPrefixOf(input.startedById) : "";
     const record = await prisma.agentSession.create({
         data: {
             id,
@@ -584,7 +636,14 @@ export async function createSession(
                     ? (input.localFolder ?? "").slice(0, 1000)
                     : "",
             baseRef: input.baseRef,
-            branch: createdSessionBranch(id, input.repoId, input.title),
+            ...(input.extraRepos?.length
+                ? { extraRepos: input.extraRepos.map(({ repo, dir, base }) => ({
+                          repo,
+                          dir,
+                          ...(base ? { base } : {})
+                      })) }
+                : {}),
+            branch: createdSessionBranch(id, input.repoId, input.title, prefix),
             taskId: input.taskId,
             enigma: input.enigma ? JSON.stringify(input.enigma) : null,
             ...(input.agentPermission?.length
@@ -704,6 +763,7 @@ const AGENT_FIELDS = {
 export type SessionAgentBefore = Prisma.AgentSessionGetPayload<{ select: typeof AGENT_FIELDS }> & {
     readonly todos: Prisma.JsonValue;
     readonly contextUsage: Prisma.JsonValue;
+    readonly liveState: Prisma.JsonValue;
 };
 
 /**
@@ -719,7 +779,7 @@ export async function changeSessionAgent(
 ): Promise<{ session: SessionView; token: string; before: SessionAgentBefore } | null> {
     const before = await prisma.agentSession.findUnique({
         where: { id: sessionId },
-        select: { ...AGENT_FIELDS, todos: true, contextUsage: true }
+        select: { ...AGENT_FIELDS, todos: true, contextUsage: true, liveState: true }
     });
     if (!before) return null;
     const token = generateToken();
@@ -753,10 +813,12 @@ export async function changeSessionAgent(
             contextModel: null,
             contextUsage: Prisma.DbNull,
             todos: Prisma.DbNull,
+            liveState: Prisma.DbNull,
             limitSeq: null,
             limitWaitUntil: null,
             limitRetries: 0,
             turnFailedAt: null,
+            turnInterruptedAt: null,
             lastEventAt: null,
             lastEventSeq: null,
             lastAliveAt: null,
@@ -774,12 +836,13 @@ export async function restoreSessionAgent(
     token: string,
     before: SessionAgentBefore
 ): Promise<void> {
-    const { todos, contextUsage, ...rest } = before;
+    const { todos, contextUsage, liveState, ...rest } = before;
     await prisma.agentSession.updateMany({
         where: { id: sessionId, tokenHash: hashToken(token) },
         data: {
             ...rest,
             todos: (todos as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
+            liveState: (liveState as Prisma.InputJsonValue | null) ?? Prisma.DbNull,
             contextUsage: (contextUsage as Prisma.InputJsonValue | null) ?? Prisma.DbNull
         }
     });
@@ -915,6 +978,10 @@ export async function recordSessionEvents(
                     lastEventAt: new Date(),
                     ...(spoken ? { detail: spoken.detail } : {}),
                     ...turnFailureMark(events, next.stale),
+                    // A new prompt: what was stopped before it is over.
+                    ...(!next.stale && events.some((event) => event.kind === "prompt")
+                        ? { turnInterruptedAt: null }
+                        : {}),
                     ...(core.isSessionOver(next.state) && !core.isSessionOver(before)
                         ? // Its token goes with it, as `finishSession` clears it.
                           { finishedAt: new Date(), tokenHash: null }
@@ -949,6 +1016,11 @@ export async function recordSessionEvents(
                     notices.noteScheduledTurnsFinished(sessionId, next.state, events)
                 )
                 .catch(() => undefined);
+        // How much the checkout changed, once the turn that wrote it is over.
+        if (!next.stale && events.some((event) => TURN_SETTLING.has(event.kind)))
+            void import("./session-lines")
+                .then((lines) => lines.measureSessionLines(sessionId))
+                .catch(() => undefined);
         // Named by a model once a turn ends, whichever way the turn ran (hook,
         // Chat, Codex). Behind the reply: nothing here waits for it.
         if (events.some((event) => event.kind === "turn.end"))
@@ -980,6 +1052,25 @@ export function turnFailureMark(
         if (kind === "turn.end" || kind === "prompt") return { turnFailedAt: null };
     }
     return {};
+}
+
+/** Keep what a hook said about background work and a subagent's cost. Two
+ *  tools answering at once are applied one after the other, on a locked row. */
+export async function recordSessionBackground(sessionId: string, payload: unknown): Promise<void> {
+    if (!applyBackground(NO_LIVE_STATE, payload, 0) && !mayEndTasks(payload)) return;
+    const changed = await prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ liveState: unknown }[]>`
+            SELECT "liveState" FROM "AgentSession" WHERE "id" = ${sessionId}::uuid FOR UPDATE`;
+        if (rows.length === 0) return false;
+        const next = applyBackground(storedLiveState(rows[0]!.liveState), payload, Date.now());
+        if (!next) return false;
+        await tx.agentSession.update({
+            where: { id: sessionId },
+            data: { liveState: next as unknown as Prisma.InputJsonValue }
+        });
+        return true;
+    });
+    if (changed) touchSession(sessionId);
 }
 
 /** Keep the agent's todo list as its last todo call wrote it. */
@@ -1151,7 +1242,20 @@ export async function subagentTranscriptRef(
         orderBy: { createdAt: "desc" },
         select: { ref: true }
     });
-    return record?.ref ?? null;
+    if (record?.ref) return record.ref;
+    // Still working: Claude Code writes it in `subagents/` beside the session's
+    // own transcript, the layout its SubagentStop reports.
+    const [session, seen] = await Promise.all([
+        prisma.agentSession.findUnique({
+            where: { id: sessionId },
+            select: { cli: true, transcriptPath: true }
+        }),
+        prisma.agentSessionEvent.findFirst({ where: { sessionId, agentId }, select: { id: true } })
+    ]);
+    const own = session?.cli === "claude" ? session.transcriptPath : null;
+    if (!seen || !own?.endsWith(".jsonl")) return null;
+    const file = agentId.startsWith("agent-") ? agentId : `agent-${agentId}`;
+    return `${own.slice(0, -".jsonl".length)}/subagents/${file}.jsonl`;
 }
 
 /** The events a session's subagent tree is drawn from, oldest first. */
@@ -1251,12 +1355,12 @@ export async function sessionMessages(
 export async function sessionToolRows(
     sessionId: string,
     since: string | null,
-    limit = 300
+    limit = 400
 ): Promise<{ id: string; kind: string; subject: string; ref: string; body: string; at: string }[]> {
     const records = await prisma.agentSessionMessage.findMany({
         where: {
             sessionId,
-            kind: { in: ["tool", "result"] },
+            kind: { in: ["tool", "result", "thinking"] },
             ...(since ? { createdAt: { gte: new Date(since) } } : {})
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -1331,6 +1435,13 @@ export async function finishSession(
             finishedAt: new Date()
         }
     });
+    // A failure is said as the session ending on its own.
+    if (state === "stopped") {
+        // Loaded here: the notice reaches every channel, which this file has no other use for.
+        void import("./machine/notices")
+            .then((machine) => machine.noticeMachine(sessionId, "stopped"))
+            .catch(() => undefined);
+    }
 }
 
 /** Where a session runs and what it is running, for the runtime. Separate from
@@ -1473,6 +1584,40 @@ export async function hideSessionFromPolar(sessionId: string, userId: string): P
         data: { polarHiddenAt: new Date() }
     });
     return count > 0;
+}
+
+/** Pin sessions in their starter's Polar, or let them go. How many changed. */
+export async function pinSessionsInPolar(
+    sessionIds: readonly string[],
+    userId: string,
+    pinned: boolean
+): Promise<number> {
+    const { count } = await prisma.agentSession.updateMany({
+        where: { id: { in: [...sessionIds] }, startedById: userId, polarHiddenAt: null },
+        data: { polarPinnedAt: pinned ? new Date() : null }
+    });
+    return count;
+}
+
+/** Take finished sessions out of their starter's Polar Code history. Which ones
+ *  went: one still running stays. */
+export async function hideSessionsFromPolar(
+    sessionIds: readonly string[],
+    userId: string
+): Promise<string[]> {
+    const where = {
+        id: { in: [...sessionIds] },
+        startedById: userId,
+        state: { in: FINISHED_STATES }
+    };
+    const rows = await prisma.agentSession.findMany({ where, select: { id: true } });
+    const ids = rows.map((row) => row.id);
+    if (ids.length > 0)
+        await prisma.agentSession.updateMany({
+            where: { ...where, id: { in: ids } },
+            data: { polarHiddenAt: new Date(), polarPinnedAt: null }
+        });
+    return ids;
 }
 
 /** Rename a session its starter started. False when it is not theirs. */

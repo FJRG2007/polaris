@@ -155,6 +155,7 @@ const BARE_PATHS: readonly RegExp[] = [
     /^\/p\/[^/]+\/raw(\/|$)/,
     /^\/cli\/[^/]+$/,
     /^\/season-icon\/[^/]+$/,
+    /^\/sites\/[^/]+$/,
     /^\/hospitality-link\/manifest\.webmanifest$/
 ];
 

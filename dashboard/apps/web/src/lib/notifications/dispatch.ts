@@ -484,6 +484,17 @@ async function heldNow(
     }
 }
 
+async function polarChoice(input: Pick<NotifyInput, "userId" | "event" | "metadata">) {
+    if (!input.event.startsWith("agent.") && !input.event.startsWith("polar.")) return null;
+    try {
+        const read = await import("@/lib/polar/notice-choice-read");
+        const choice = await read.polarNoticeChoice(input.userId, input.event, input.metadata);
+        return choice ? { choice, inFront: read.polarInFront(input.userId) } : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Everything the rule asks for beyond the bell, run together. */
 async function fanOut(
     input: NotifyInput,
@@ -567,7 +578,10 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         event.critical === true,
         extras.email || extras.destinations.length > 0 || pushing
     );
-    const silenced = held === MUTED || held === OUTSIDE_SCHEDULE;
+    // Polar's own alerts also follow the person's never / in background /
+    // always, except a critical one. Imported here: only these ever ask.
+    const polar = event.critical ? null : await polarChoice(input);
+    const silenced = held === MUTED || held === OUTSIDE_SCHEDULE || polar?.choice === "never";
 
     let watching = false;
     // The bell's row could not be stored: said so, never reported as on the bell.
@@ -587,7 +601,11 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         // automation's message links to the automation, and somebody pressing
         // Test in its editor is looking at the editor, not at the message.
         watching =
-            !event.critical && !event.unreadWhenViewing && isViewing(input.userId, input.href);
+            polar?.choice === "always"
+                ? false
+                : !event.critical &&
+                  !event.unreadWhenViewing &&
+                  (isViewing(input.userId, input.href) || (polar?.choice === "background" && polar.inFront));
         const row = {
             userId: input.userId,
             type: input.event,
@@ -658,7 +676,7 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         });
     }
 
-    if (pushing && !held && !watching) {
+    if (pushing && !held && !watching && polar?.choice !== "never") {
         void pushToUser(input.userId, {
             ...input.push,
             title: input.title,
@@ -667,7 +685,11 @@ export async function notify(input: NotifyInput): Promise<NotifyReport> {
         });
     }
 
-    void fanOut(input, level, extras, event.critical === true, held).catch((error) => {
+    // Never: kept on the bell, read, and sent nowhere else. In front of them:
+    // the page already says it.
+    const quiet = polar?.choice === "never" || (polar?.choice === "background" && polar.inFront);
+    const out = quiet ? { ...extras, email: false, destinations: [] } : extras;
+    void fanOut(input, level, out, event.critical === true, held).catch((error) => {
         console.error("polaris: notification fan-out failed:", error);
     });
 

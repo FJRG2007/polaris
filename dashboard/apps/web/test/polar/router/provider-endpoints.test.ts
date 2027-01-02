@@ -27,7 +27,10 @@ const credential = (provider: string) => ({
 
 /** Not seeded: their rows come with the provider index (`provider-catalog.ts`),
  *  which lists them without an address of their own. */
-const FROM_THE_INDEX = ["vercel", "deepinfra", "aihubmix", "meta", "infer"];
+const FROM_THE_INDEX = [
+    "vercel", "deepinfra", "aihubmix", "meta", "infer", "concentrate", "merge-gateway", "neosmith", "vivgrid",
+    "salad-cloud"
+];
 
 describe("the providers Polar can call", () => {
     it("serves every provider it has an endpoint for, and each is a catalog provider", () => {

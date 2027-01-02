@@ -17,7 +17,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 const DASHBOARD = join(__dirname, "..", "..", "..", "..");
 
 /** Files allowed a native select, by path from `dashboard/`, and why. */
-const ALLOWED: Record<string, string> = {};
+const ALLOWED: Record<string, string> = {
+    "apps/web/src/lib/agents/session-browser-mcp.ts":
+        "drives the selects of the page an agent has open, and draws none",
+    "apps/web/src/lib/agents/session-browser-protocol.ts":
+        "describes the tool that picks an option of a page's select, and draws none"
+};
 
 /** Every non-test source file under a directory. */
 function sources(dir: string): string[] {
@@ -43,9 +48,10 @@ function roots(): string[] {
     );
 }
 
-/** The source without its comments: a comment that names `<select>` draws none. */
+/** The source without its comments: a comment that names `<select>` draws none.
+ *  The slash and star inside a path pattern in a string open no comment. */
 function code(text: string): string {
-    return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    return text.replace(/(?<=^|[\s{(,;])\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 }
 
 describe("no native <select>", () => {

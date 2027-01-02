@@ -52,6 +52,26 @@ export const browserKeys = z
     .min(1)
     .max(60)
     .regex(/^[A-Za-z0-9+ ]+$/, 'Keys like "Enter", "PageDown" or "Control+a".');
+/** A saved login, by the opaque id an earlier sign-in answer handed out. It
+ *  names nothing outside the browser that made it. */
+export const signInLogin = z.string().regex(/^l_[A-Za-z0-9_-]{8,32}$/);
+
+/** Who asks for a sign-in, set by the server, never by the model: the grant the
+ *  person gives and the vault's use log are both filed under it. */
+export const signInAsker = z.object({
+    kind: z.enum(["chat", "agent"]),
+    id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
+    name: z.string().max(80)
+});
+export type SignInAsker = z.infer<typeof signInAsker>;
+
+/** What a poll lists in this header for what the extension can do beyond the
+ *  first protocol, so a new command is never sent to one that cannot read it. */
+export const BROWSER_FEATURES_HEADER = "x-polar-features";
+export const SIGN_IN_FEATURE = "signin";
+/** The sites sign-in is allowed always on, as a poll reports them. */
+export const SIGN_IN_SITES_HEADER = "x-polar-signins";
+
 /** The answer the chat's card gave for the site, once or always. */
 export const browserGrantHint = z.enum(["once", "always"]);
 /** Polar's own gate let this command through (a card, a trusted site, the
@@ -115,6 +135,19 @@ export const browserCommand = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("reload"), ...acting }),
     z.object({ kind: z.literal("wait"), seconds: z.number().min(0.2).max(10) }),
     z.object({ kind: z.literal("close"), tab: browserTab }),
+    /**
+     * Sign in to the page in a tab with a login from the person's vault, filled
+     * by the extension. It carries no user name, password or address: the
+     * extension takes the page's real origin itself.
+     */
+    z.object({
+        kind: z.literal("signin"),
+        tab: browserTab.optional(),
+        login: signInLogin.optional(),
+        asker: signInAsker,
+        /** Sites the person blocked in Polar's permissions. */
+        blocked: z.array(z.string().max(260)).max(500).optional()
+    }),
     /** Withdraws an "always" grant. Only ever narrows what Polar may do. */
     z.object({ kind: z.literal("forget"), site: browserSite })
 ]);
@@ -155,6 +188,63 @@ const element = z.object({
 });
 export type BrowserElement = z.infer<typeof element>;
 
+/** How a sign-in ended. */
+export const SIGN_IN_STATES = [
+    "signed-in",
+    /** Filled, and the site did not move on: a wrong password or one more step. */
+    "filled-waiting",
+    "needs-person",
+    /** More than one saved login: the model names one by its opaque id. */
+    "choose",
+    "no-login",
+    "locked",
+    "refused"
+] as const;
+export type SignInState = (typeof SIGN_IN_STATES)[number];
+
+/** What is left for the person to do. */
+export const SIGN_IN_NEEDS = ["captcha", "passkey", "code", "approval", "password-check"] as const;
+export type SignInNeed = (typeof SIGN_IN_NEEDS)[number];
+
+/** Why nothing was filled. */
+export const SIGN_IN_REFUSALS = [
+    "denied",
+    "insecure-page",
+    "blocked-site",
+    "warning",
+    "no-form",
+    "page-changed"
+] as const;
+export type SignInRefusal = (typeof SIGN_IN_REFUSALS)[number];
+
+/** Everything a sign-in may say. Strict, so a field nobody listed is an error
+ *  rather than something carried along to the model. */
+export const signInReport = z
+    .object({
+        state: z.enum(SIGN_IN_STATES),
+        site: browserSite.optional(),
+        need: z.enum(SIGN_IN_NEEDS).optional(),
+        reason: z.enum(SIGN_IN_REFUSALS).optional(),
+        choices: z
+            .array(
+                z
+                    .object({
+                        login: signInLogin,
+                        name: z.string().max(120),
+                        /** Masked: never the whole user name. */
+                        user: z.string().max(80)
+                    })
+                    .strict()
+            )
+            .max(20)
+            .optional(),
+        /** The vault item that was filled, for the use log. The server records
+         *  it and never passes it to the model. */
+        used: z.string().uuid().optional()
+    })
+    .strict();
+export type SignInReport = z.infer<typeof signInReport>;
+
 /** What the extension answers. */
 export const browserResult = z.union([
     z.object({
@@ -171,6 +261,7 @@ export const browserResult = z.union([
         /** A snapshot's elements. */
         elements: z.array(element).max(BROWSER_ELEMENTS_MOST).optional()
     }),
+    z.object({ ok: z.literal(true), tab: browserTab, signIn: signInReport }),
     z.object({
         ok: z.literal(false),
         refusal: z.enum(BROWSER_REFUSALS),
