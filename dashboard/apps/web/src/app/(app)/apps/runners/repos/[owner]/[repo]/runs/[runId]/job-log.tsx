@@ -7,7 +7,8 @@
  */
 
 import { RowsWaiting } from "@/app/(app)/apps/runners/waiting";
-import { LogLines } from "./log-lines";
+import { LogViewer } from "@/components/log-viewer";
+import { startDownload } from "@/lib/drive/downloads";
 import { readPoll } from "@/lib/poll-fetch";
 import { useEffect, useState } from "react";
 import { keepTail } from "@/lib/runners/log-view";
@@ -123,13 +124,21 @@ export function JobLog({ repo, jobId, running }: { repo: string; jobId: number; 
             ? t("view.log.truncated")
             : null;
 
+    const download = `/api/runners/job-log/download?${new URLSearchParams(target)}`;
     return (
-        <LogLines
-            text={text}
-            live={running}
-            note={note}
-            fileName={`job-${jobId}.log`}
-            downloadHref={done ? `/api/runners/job-log/download?${new URLSearchParams(target)}` : null}
-        />
+        <div className="flex min-w-0 flex-col gap-2">
+            {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+            <LogViewer
+                log={text}
+                name={`job-${jobId}`}
+                storageKey="runner-job"
+                markers
+                searchable
+                autoScroll={running}
+                className="h-[32rem] max-h-[70vh]"
+                // GitHub's whole log, once there is one; before that, what is on screen.
+                onExport={done ? () => startDownload(download, `job-${jobId}.log`) : undefined}
+            />
+        </div>
     );
 }

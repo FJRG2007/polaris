@@ -541,19 +541,14 @@
             "workflowFile": "Workflow file"
         },
         "log": {
-            "title": "Job log",
-            "waiting": "The steps above update as they run. GitHub releases the log text only when the job ends.",
-            "search": "Search the log",
-            "matches": "{count, plural, one {# line} other {# lines}}",
             "download": "Download",
+            "error": "Error",
+            "warning": "Warning",
+            "waiting": "The steps above update as they run. GitHub releases the log text only when the job ends.",
             "truncated": "The log is long, so this is its end.",
             "starting": "Waiting for the first line of output.",
             "remote": "Live output is shown only for runners on the Polaris server. The log appears when the job ends.",
-            "finishing": "The job ended. Fetching the whole log from GitHub.",
-            "latest": "Jump to latest",
-            "timestamps": "Timestamps",
-            "error": "Error",
-            "warning": "Warning"
+            "finishing": "The job ended. Fetching the whole log from GitHub."
         },
         "actions": {
             "rerun": "Run again",

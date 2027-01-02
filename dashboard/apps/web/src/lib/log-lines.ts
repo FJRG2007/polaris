@@ -18,7 +18,14 @@ export interface LogEntry {
     level: LogLevel;
     /** The stamp the line carried, verbatim, or null when it carried none. */
     time: string | null;
+    /** The key of the group this entry opens; it survives the log growing. */
+    head?: string;
+    /** The key of the group this entry is inside. */
+    group?: string;
 }
+
+/** A CI runner's own markers: foldable groups, and lines it calls out. */
+const MARKER_RE = /^(?:##\[(group|endgroup|error|warning)\]|\[(command)\])/;
 
 const LEVEL_RANK: Record<LogLevel, number> = { default: 0, info: 1, warn: 2, error: 3 };
 
@@ -97,19 +104,35 @@ export function levelOf(line: string): LogLevel {
     return "default";
 }
 
-/** Split raw output into entries, folding continuation lines into the entry above. */
-export function parseLog(raw: string): LogEntry[] {
+/** Split raw output into entries, folding continuation lines into the entry above.
+ *  With `markers`, a CI runner's `##[...]` lines become groups and levels. */
+export function parseLog(raw: string, { markers = false }: { markers?: boolean } = {}): LogEntry[] {
     const entries: LogEntry[] = [];
+    let group: string | undefined;
     for (const rawLine of raw.split("\n")) {
         const line = stripAnsi(rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine);
         const stamped = TIMESTAMP_RE.exec(line);
-        const body = stamped ? (stamped[2] ?? "") : line;
+        let body = stamped ? (stamped[2] ?? "") : line;
+        const time = stamped?.[1] ?? null;
+        const marker = markers ? MARKER_RE.exec(body) : null;
+        const mark = marker?.[1] ?? marker?.[2];
+        if (marker) body = body.slice(marker[0].length);
+        if (mark === "endgroup") {
+            group = undefined;
+            continue;
+        }
+        if (mark === "group") {
+            group = `${time ?? entries.length} ${body}`;
+            entries.push({ text: body, level: levelOf(body), time, head: group });
+            continue;
+        }
+        const level = mark === "error" ? "error" : mark === "warning" ? "warn" : levelOf(body);
         const last = entries[entries.length - 1];
-        if (last && CONTINUATION_RE.test(body)) {
+        if (!mark && last && !last.head && last.group === group && CONTINUATION_RE.test(body)) {
             last.text += `\n${body}`;
-            if (LEVEL_RANK[levelOf(body)] > LEVEL_RANK[last.level]) last.level = levelOf(body);
+            if (LEVEL_RANK[level] > LEVEL_RANK[last.level]) last.level = level;
         } else {
-            entries.push({ text: body, level: levelOf(body), time: stamped?.[1] ?? null });
+            entries.push({ text: body, level, time, ...(group ? { group } : {}) });
         }
     }
     return entries;

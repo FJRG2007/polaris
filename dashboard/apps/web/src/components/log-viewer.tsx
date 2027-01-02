@@ -26,10 +26,11 @@ import { Button, Input, cn } from "@polaris/ui";
 import { useDisplayFormat } from "./display-format";
 import { useFollowBottom } from "@/lib/use-follow-bottom";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
     Check,
     ChevronDown,
+    ChevronRight,
     ChevronUp,
     Copy,
     Download,
@@ -125,7 +126,9 @@ export function LogViewer({
     className,
     withDates = false,
     onReachStart,
-    startSlot
+    startSlot,
+    markers = false,
+    onExport
 }: {
     log: string;
     name?: string;
@@ -143,6 +146,10 @@ export function LogViewer({
     onReachStart?: () => void;
     /** Shown above the first line, inside the scrolling region. */
     startSlot?: ReactNode;
+    /** The log is a CI runner's: its `##[group]` lines fold what follows them. */
+    markers?: boolean;
+    /** Replaces the export of the lines on hand, for a log held whole elsewhere. */
+    onExport?: () => void;
 }) {
     const t = useTranslations("components");
     const [search, setSearch] = useState("");
@@ -176,7 +183,15 @@ export function LogViewer({
         updateView({ levels: levels.length > 0 ? levels : [...logLines.LOG_BUCKETS] });
     }
 
-    const entries = useMemo(() => (log ? logLines.parseLog(log) : []), [log]);
+    const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+    const toggleGroup = useCallback((key: string) => {
+        setClosed((held) => {
+            const next = new Set(held);
+            if (!next.delete(key)) next.add(key);
+            return next;
+        });
+    }, []);
+    const entries = useMemo(() => (log ? logLines.parseLog(log, { markers }) : []), [log, markers]);
     const counts = useMemo(() => logLines.countBuckets(entries), [entries]);
     const levelKey = view.levels.join(",");
     const times = useMemo(() => explore.entryTimes(entries), [entries]);
@@ -193,12 +208,14 @@ export function LogViewer({
             return explore.matchesFields(entry.text, fields);
         });
     }, [entries, times, levelKey, range, fields]);
-    const folded = useMemo(
-        () => (view.collapse ? logLines.foldRepeats(leveled) : logLines.unfoldedRows(leveled)),
-        [leveled, view.collapse]
-    );
-
     const query = searchable ? search.trim().toLowerCase() : "";
+    const folded = useMemo(() => {
+        // A search shows every match, in a closed group or not.
+        const open =
+            query || closed.size === 0 ? leveled : leveled.filter((entry) => !entry.group || !closed.has(entry.group));
+        return view.collapse ? logLines.foldRepeats(open) : logLines.unfoldedRows(open);
+    }, [leveled, view.collapse, query, closed]);
+
     // enigma:allow-substring-search - a log filter is grep, not a search box.
     // What is typed here is a container name, a status code, a path or a word
     // that appears in the output verbatim, and the reader is looking for the
@@ -298,6 +315,7 @@ export function LogViewer({
     }
 
     function exportLog(): void {
+        if (onExport) return onExport();
         const blob = new Blob([log], { type: "text/plain;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
@@ -563,6 +581,10 @@ export function LogViewer({
                                 aside={aside}
                                 gap={gap}
                                 withDates={withDates}
+                                head={row.entry.head}
+                                open={!row.entry.head || !closed.has(row.entry.head)}
+                                nested={Boolean(row.entry.group)}
+                                onToggle={toggleGroup}
                             />
                         ))}
                     </>
@@ -623,7 +645,11 @@ const LogRow = memo(function LogRow({
     gutter,
     aside,
     gap,
-    withDates
+    withDates,
+    head,
+    open,
+    nested,
+    onToggle
 }: {
     index: number;
     text: string;
@@ -641,6 +667,11 @@ const LogRow = memo(function LogRow({
     /** Lines between this one and the one above are not shown. */
     gap: boolean;
     withDates: boolean;
+    /** The group this row opens and closes. */
+    head?: string;
+    open: boolean;
+    nested: boolean;
+    onToggle: (key: string) => void;
 }) {
     const t = useTranslations("components");
     const [copied, setCopied] = useState(false);
@@ -680,9 +711,27 @@ const LogRow = memo(function LogRow({
                 </span>
             )}
             <span
-                className={cn("min-w-0 flex-1 whitespace-pre-wrap break-words", LEVEL_CLASS[level])}
+                className={cn("min-w-0 flex-1 whitespace-pre-wrap break-words", nested && "ps-4", LEVEL_CLASS[level])}
             >
-                {text ? <Highlighted text={text} query={query} /> : " "}
+                {head ? (
+                    <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => onToggle(head)}
+                        className="inline-flex items-start gap-1 text-start font-medium hover:underline"
+                    >
+                        {open ? (
+                            <ChevronDown aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                        ) : (
+                            <ChevronRight aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                        )}
+                        <Highlighted text={text} query={query} />
+                    </button>
+                ) : text ? (
+                    <Highlighted text={text} query={query} />
+                ) : (
+                    " "
+                )}
                 {badge && (
                     <span
                         className="ms-2 inline-block rounded bg-zinc-700/80 px-1 align-baseline text-[0.6875rem] tabular-nums text-zinc-200"
