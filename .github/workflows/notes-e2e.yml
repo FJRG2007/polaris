@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        without: [ui, core, server, nothing]
+        without: [addresses, history, nothing]
     defaults:
       run:
         working-directory: dashboard
@@ -35,9 +35,8 @@ jobs:
           web=dashboard/apps/web/src
           back() { git rm -rq --cached "$@" > /dev/null; rm -rf "$@"; git checkout -q "$base" -- "$@"; }
           case "${{ matrix.without }}" in
-            ui) back dashboard/packages/ui dashboard/apps/web/src/components ;;
-            core) back dashboard/packages/core ;;
-            server) back dashboard/packages/deploy dashboard/packages/hostd-client dashboard/packages/config ;;
+            addresses) back dashboard/packages/core/src/cidr.ts ;;
+            history) back dashboard/packages/core/src/schemas/database-maintenance.ts ;;
             nothing) ;;
           esac
           node .github/stages.mjs
@@ -55,6 +54,7 @@ jobs:
           ( while sleep 60; do echo "[memory $(date -u +%T)] $(ps -eo rss=,args= --sort=-rss | head -n 1 | awk '{ printf "%d MB", $1 / 1024 }')"; done ) &
           npm run build -w @polaris/web > "$RUNNER_TEMP/build.log" 2>&1 &
           build=$!
+          if [ "${{ matrix.without }}" = nothing ]; then node ../.github/observe.mjs "$RUNNER_TEMP" "finish module graph" & fi
           # The server's compilation is the one that runs out; the rest is not needed.
           until grep -qE "Compiled with|Compiled successfully|FATAL ERROR|Failed to compile|npm error" "$RUNNER_TEMP/build.log"; do sleep 5; done
           kill "$build" 2>/dev/null || true
