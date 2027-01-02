@@ -316,6 +316,7 @@ import { usePolarGroup } from "@/components/polar/use-polar-group";
 import { agentNameAction } from "@/app/(app)/polar/settings/agents-actions";
 import { useAnnounceWrites } from "@/lib/polar/tool-changes";
 import { listsCodeSessions } from "@/lib/polar/code-history";
+import { sendFetch } from "@/lib/polar/send-fetch";
 import { useViewSubject } from "@/components/notifications/presence-reporter";
 import { sessionViewSubject } from "@/lib/notifications/view-subject";
 import { PickedChips } from "@/components/preview/picked-chips";
@@ -1041,6 +1042,7 @@ export function PolarChat({
         () =>
             new DefaultChatTransport({
                 api: "/api/polar/chat",
+                fetch: sendFetch,
                 prepareSendMessagesRequest: ({ messages }) => {
                     // Asked for one answer: the turns after it are plain.
                     const refining = live.current.refine.current;

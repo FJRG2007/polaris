@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const probe = vi.hoisted(() => ({ output: "self 1" }));
 const db = vi.hoisted(() => ({
     session: {} as Record<string, unknown>,
     machine: null as Record<string, unknown> | null,
@@ -35,7 +36,7 @@ vi.mock("@polaris/db", () => ({
 }));
 vi.mock("@/lib/agents/machine/engine", () => engine);
 vi.mock("@/lib/agents/session-ports", () => ({
-    containerPorts: async () => ({ runIn: async () => ({ code: 0, output: "self 1" }) })
+    containerPorts: async () => ({ runIn: async () => ({ code: 0, output: probe.output }) })
 }));
 vi.mock("@/lib/setting-store", () => ({ getSetting: async () => null }));
 
@@ -48,6 +49,7 @@ beforeEach(() => {
     db.session = { state: "idle", goal: null, place: "local", hostId: null, containerId: "c", startedById: "me" };
     db.machine = null;
     db.queued = 0;
+    probe.output = "self 1";
     vi.clearAllMocks();
 });
 
@@ -67,6 +69,13 @@ describe("pausing", () => {
     it("never one finishing a task, or with a message waiting", async () => {
         db.queued = 1;
         expect(await pauseMachine(ID, "idle")).toBe("queued");
+    });
+
+    it("pauses over a background command when a person asks, never by itself", async () => {
+        probe.output = ["self 9", "pane 5", "proc 5 1 claude", "proc 6 5 bash -c sleep 900"].join("\n");
+        expect(await pauseMachine(ID, "idle")).toBe("background");
+        expect(await pauseMachine(ID, "person")).toBeNull();
+        expect(engine.pauseEngine).toHaveBeenCalledOnce();
     });
 
     it("offers nothing on a host that does not know it", async () => {

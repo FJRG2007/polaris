@@ -68,6 +68,41 @@ describe("the layout on two devices", () => {
         expect(tabs(server.stored.layout)).toEqual(["desktop"]);
     });
 
+    it("leaves each screen on the tab it is looking at", async () => {
+        const phone = new LayoutKeeper("u", server.stored, true);
+        phone.change(open("phone"));
+        await settle();
+        const desktop = new LayoutKeeper("u", { ...server.stored, revision: 1 }, true);
+        desktop.change(open("first"));
+        const watched = desktop.layout().recent[0];
+        phone.change(open("another"));
+        await settle();
+        desktop.change((layout) => bench.openTab(layout, { kind: "new", mode: "chat" }, { background: true }));
+        await settle();
+        expect(tabs(desktop.layout())).toContain("another");
+        expect(desktop.layout().recent[0]).toBe(watched);
+        expect(desktop.layout().groups[0]!.active).toBe(watched);
+    });
+
+    it("goes on from the page before, whose save is still on its way", async () => {
+        const read = server.stored;
+        const before = new LayoutKeeper("u", read, true);
+        before.change(open("opened last"));
+        before.leave();
+        const after = new LayoutKeeper("u", read, true);
+        after.resume();
+        expect(tabs(after.layout())).toEqual(["first", "opened last"]);
+        await settle();
+        after.change(open("next"));
+        await settle();
+        expect(tabs(server.stored.layout)).toEqual(["first", "next", "opened last"]);
+        // Somebody else signed in on this browser starts from their own.
+        before.leave();
+        const other = new LayoutKeeper("other", read, true);
+        other.resume();
+        expect(tabs(other.layout())).toEqual(["first"]);
+    });
+
     it("never stores a change nobody made", async () => {
         const keeper = new LayoutKeeper("u", server.stored, true);
         keeper.change(open("title"), { minor: true });

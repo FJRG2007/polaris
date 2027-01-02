@@ -11,16 +11,20 @@
 
 import {
     emptyLayout,
+    lookingAt,
     parseLayout,
     sameIds,
     type WorkbenchLayout
 } from "@/lib/polar/workbench/layout";
+import { takeStored, writeStored } from "@/lib/polar/stored";
 
 /** How long after the last change the layout is stored: a drag is one write. */
 const SAVE_MS = 800;
 /** Steps remembered while nothing can be stored. */
 const STEPS_MOST = 2000;
 const ROUTE = "/api/polar/workbench";
+/** What this tab of the browser showed when its page went, for the next one. */
+const LEFT_KEY = "polar.layout.left";
 
 export interface StoredLayout {
     readonly layout: WorkbenchLayout;
@@ -122,6 +126,36 @@ export class LayoutKeeper {
         if (this.steps.length > 0) this.later();
     }
 
+    /** The page is going: stored, and left for the next page of this tab, which
+     *  can be drawn before the save arrives. */
+    leave(): void {
+        if (!this.saves) return;
+        void this.save(true);
+        writeStored(
+            LEFT_KEY,
+            JSON.stringify({
+                userId: this.userId,
+                revision: this.stored.revision + this.sending.length,
+                layout: this.stored.layout
+            }),
+            "session"
+        );
+    }
+
+    /** Goes on from what the page before left, unless what was read is as new. */
+    resume(): void {
+        const left = this.saves ? takeStored(LEFT_KEY, "session") : null;
+        if (!left) return;
+        try {
+            const { userId, revision, layout } = JSON.parse(left) as Record<string, unknown>;
+            const parsed = parseLayout(layout);
+            if (userId === this.userId && typeof revision === "number" && parsed)
+                if (revision > this.stored.revision) this.show({ layout: parsed, revision });
+        } catch {
+            // Not something this wrote: what was read stands.
+        }
+    }
+
     private later(): void {
         clearTimeout(this.timer);
         this.timer = setTimeout(() => void this.save(), SAVE_MS);
@@ -135,7 +169,7 @@ export class LayoutKeeper {
             layout = next;
             return changed;
         });
-        this.show({ layout, revision: read.revision });
+        this.show({ layout: lookingAt(layout, this.stored.layout), revision: read.revision });
     }
 
     private show(stored: StoredLayout): void {

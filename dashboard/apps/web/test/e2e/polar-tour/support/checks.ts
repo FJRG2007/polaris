@@ -76,7 +76,7 @@ export async function controls(page: Page, touch: boolean): Promise<{ unnamed: s
             const box = element.getBoundingClientRect();
             const style = getComputedStyle(element);
             // Not on screen, or only there for a screen reader.
-            if (box.width <= 1 || box.height <= 1 || style.visibility === "hidden") continue;
+            if (box.width <= 1 || box.height <= 1 || !element.checkVisibility({ visibilityProperty: true })) continue;
             if (element.closest('[aria-hidden="true"], [inert]')) continue;
             const labels = (element as HTMLInputElement).labels;
             const name = (
@@ -93,8 +93,10 @@ export async function controls(page: Page, touch: boolean): Promise<{ unnamed: s
             if (!name) unnamed.push(what);
             // A link inside a sentence is as tall as its line.
             const inline = element.tagName === "A" && style.display === "inline";
-            const target = labels?.[0]?.getBoundingClientRect() ?? box;
-            if (measure && !inline && (target.height < 24 || target.width < 24) && !answers(element))
+            const label = labels?.[0]?.getBoundingClientRect();
+            const fits = (area: DOMRect | undefined) =>
+                area !== undefined && area.height >= 24 && area.width >= 24;
+            if (measure && !inline && !fits(box) && !fits(label) && !answers(element))
                 small.push(what);
         }
         return { unnamed: unnamed.slice(0, 10), small: small.slice(0, 15) };

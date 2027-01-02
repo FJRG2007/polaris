@@ -104,8 +104,9 @@ export type PauseRefusal = "running" | "finishing" | "queued" | "background" | "
 
 /**
  * Pause one machine. Only one whose turn has finished: one waiting on an answer
- * is in the middle of its turn. A person may pause one with a terminal open;
- * the idle sweep does not.
+ * is in the middle of its turn. A person may pause one with a terminal open or
+ * a command in the background, which freezes and goes on after; the idle sweep
+ * does not.
  */
 export async function pauseMachine(sessionId: string, by: "idle" | "person"): Promise<PauseRefusal | null> {
     const row = await prisma.agentSession.findUnique({
@@ -129,8 +130,7 @@ export async function pauseMachine(sessionId: string, by: "idle" | "person"): Pr
         } finally {
             await Promise.resolve(ports.dispose?.()).catch(() => undefined);
         }
-        if (busy === "background") return "background";
-        if (busy === "terminal" && by === "idle") return "terminal";
+        if (busy && by === "idle") return busy;
     }
     // Marked before it is frozen: whatever arrives in between finds the mark and
     // resumes it, where the other order would send a command to a frozen machine.

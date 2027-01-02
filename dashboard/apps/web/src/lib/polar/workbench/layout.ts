@@ -390,6 +390,16 @@ export function activate(layout: WorkbenchLayout, tabId: string): WorkbenchLayou
     };
 }
 
+/** What another device stored, still showing here what `was` shows here: which
+ *  tab somebody is looking at is each screen's own. */
+export function lookingAt(layout: WorkbenchLayout, was: WorkbenchLayout): WorkbenchLayout {
+    const focused = was.groups.find((group) => group.id === was.focused);
+    return [...was.groups.filter((group) => group !== focused), focused].reduce(
+        (next, group) => (group?.active ? activate(next, group.active) : next),
+        layout
+    );
+}
+
 export function focusGroup(layout: WorkbenchLayout, groupId: string): WorkbenchLayout {
     if (layout.focused === groupId || !layout.groups.some((group) => group.id === groupId))
         return layout;

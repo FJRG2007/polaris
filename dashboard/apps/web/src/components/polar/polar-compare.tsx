@@ -56,6 +56,7 @@ import * as polarRuns from "@/components/polar/polar-runs";
 import * as polarFailure from "@/lib/polar/provider-failure";
 import { learnPath, pathThrough, type VersionTree } from "@/lib/polar/versions";
 import { isAutomatic, modelChoiceSchema, type ModelChoice } from "@/lib/polar/shared";
+import { sendFetch } from "@/lib/polar/send-fetch";
 
 /** Fewest and most models one question goes to. */
 export const COMPARE_MIN = 2;
@@ -754,6 +755,7 @@ function ColumnChat({
         () =>
             new DefaultChatTransport({
                 api: "/api/polar/chat",
+                fetch: sendFetch,
                 prepareSendMessagesRequest: ({ messages }) => ({
                     body: {
                         threadId: column.threadId,

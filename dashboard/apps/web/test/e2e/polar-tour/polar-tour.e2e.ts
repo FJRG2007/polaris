@@ -63,6 +63,11 @@ function watch(target: Page): void {
         const text = `${new URL(target.url()).pathname}: ${message.text()} ${message.location().url}`;
         if (!EXPECTED_ERRORS.test(text)) errors.push(text.slice(0, 400));
     });
+    // Why a file never came, which a failed script's own message leaves out.
+    target.on("requestfailed", (request) => {
+        const why = request.failure()?.errorText ?? "";
+        if (!why.includes("ERR_ABORTED")) console.error(`FAILED REQUEST ${request.url()} ${why}`);
+    });
 }
 
 async function open(locale: Locale, username: string, viewport: { width: number; height: number }) {
@@ -97,7 +102,9 @@ async function reads(text: string, timeout = WAIT): Promise<void> {
 
 /** Choose a model in the composer's picker by what its row says. */
 async function chooseModel(search: string): Promise<void> {
-    const trigger = `button[title="${word("picker.title")}"]:visible, button[aria-label^="${word("code.model")}:"]:visible`;
+    // A title moves to `data-polaris-title` once the pointer has been over it.
+    const title = word("picker.title");
+    const trigger = `button[title="${title}"]:visible, button[data-polaris-title="${title}"]:visible, button[aria-label^="${word("code.model")}:"]:visible`;
     await page.locator(trigger).last().click();
     await page.getByPlaceholder(word("picker.search")).fill(search);
     await page.getByRole("menu").last().getByText(new RegExp(search, "i")).first().click();
@@ -316,7 +323,8 @@ describe("what Polar does", () => {
 
     it("C2: finishes an answer whose tab was closed", async () => {
         await say("TOUR-SLOW answer while I am away");
-        await reads("tour-3");
+        // Closed as soon as it is on screen, before any of its answer.
+        await reads("TOUR-SLOW answer while I am away");
         const left = page.url();
         await page.close();
         page = await context.newPage();
@@ -324,8 +332,10 @@ describe("what Polar does", () => {
         // Long enough for the answer to end with nobody reading it.
         await page.waitForTimeout(12_000);
         await page.goto(left);
-        await reads("TOUR-SLOW answer while I am away");
-        await reads("tour-slow-end");
+        const mine = page.getByText("TOUR-SLOW answer while I am away").last();
+        await mine.waitFor({ timeout: WAIT });
+        // The answer under that message, not the one to the message before it.
+        await expect.poll(() => page.getByText("tour-slow-end").count(), { timeout: WAIT }).toBe(2);
     });
 
     it("C3: stops, edits the message, and keeps both versions", async () => {
@@ -344,6 +354,8 @@ describe("what Polar does", () => {
         await page.getByText("TOUR-SECOND the other wording").last().hover();
         await page.getByRole("button", { name: word("elements.previousVersion") }).first().click();
         await reads("tour-2");
+        // The buttons come with the pointer, and the other version is elsewhere.
+        await page.getByText("TOUR-SLOW the first wording").last().hover();
         await page.getByRole("button", { name: word("elements.nextVersion") }).first().click();
         await reads("Tour reply for TOUR-SECOND.");
     });
@@ -594,6 +606,7 @@ async function visit(
         const control = target
             .getByRole("button", { name })
             .or(target.locator(`button[title="${name}"]`))
+            .or(target.getByRole("menuitem", { name }))
             .filter({ visible: true })
             .last();
         const last = at === presses.length - 1;
