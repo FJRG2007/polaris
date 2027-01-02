@@ -244,6 +244,10 @@ export function ProjectDetail({
                 {active ? (
                     view === "canvas" ? (
                         <DeployCanvas
+                            // A board of its own per environment: one kept across a
+                            // switch would place the services of the next one by the
+                            // positions of the last, and save that.
+                            key={active.id}
                             environment={active}
                             canManage={canManage}
                             stagedIds={stagedIds}

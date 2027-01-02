@@ -87,6 +87,18 @@ describe("a release's vulnerability warning", () => {
         expect(screen.getByText(/This service blocks such releases/)).toBeDefined();
     });
 
+    it("moves to the findings at once, without asking the server for the page", () => {
+        render(<SecurityNote deployment={row()} onDeployStarted={vi.fn()} />, {
+            wrapper: MessagesWrapper
+        });
+        const moved = vi.spyOn(window.history, "replaceState");
+        const link = screen.getByRole("link", { name: "See all findings" });
+        // Answered here: the link's own navigation, which reads the page again, is not.
+        expect(fireEvent.click(link)).toBe(false);
+        expect(String(moved.mock.calls.at(-1)?.[2])).toContain("tab=vulnerabilities");
+        moved.mockRestore();
+    });
+
     it("only warns on a release that went live, with no way past to offer", () => {
         const live = row({
             status: "running",

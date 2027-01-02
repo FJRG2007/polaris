@@ -117,6 +117,13 @@ export function SecurityNote({
                 href={findingsHref}
                 replace
                 scroll={false}
+                // Only the tab changes, so the panel answers at once instead of
+                // waiting for the whole project to be read again.
+                onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    window.history.replaceState(null, "", findingsHref);
+                }}
                 className="w-fit text-primary underline-offset-2 hover:underline"
             >
                 {t("security.seeFindings")}

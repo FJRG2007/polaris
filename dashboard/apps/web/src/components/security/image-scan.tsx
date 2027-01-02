@@ -31,6 +31,7 @@ const ERRORS = new Set([
     "reportUnreadable",
     "lost",
     "timeout",
+    "busy",
     "imageMissing",
     "noRoom",
     "daemonOutdated",

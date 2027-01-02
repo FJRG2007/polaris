@@ -30,6 +30,9 @@ type Loaded =
           status: "ready";
           image: string | null;
           scan: ImageScanView | null;
+          /** The last scan that finished, while the newest one has not. Absent from a
+           *  copy kept by an older version. */
+          earlier?: ImageScanView | null;
           findings: ImageFindingRow[];
       };
 
@@ -70,6 +73,8 @@ export function ImageVulnerabilitiesPanel({ applicationId }: { applicationId: st
     const read = live.refresh;
 
     const scan = loaded.status === "ready" ? loaded.scan : null;
+    const earlier = (loaded.status === "ready" && loaded.earlier) || null;
+    const finished = scan?.state === "done" ? scan : earlier;
     const scanning = scanBusy(scan);
     useEffect(() => {
         setBusy(scanning);
@@ -122,11 +127,11 @@ export function ImageVulnerabilitiesPanel({ applicationId }: { applicationId: st
                     </Button>
                 )}
             </div>
-            {scan?.state === "done" && (
+            {finished && (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <SeverityCounts scan={scan} />
+                    <SeverityCounts scan={finished} />
                     <span>
-                        <ScanWhen scan={scan} />
+                        <ScanWhen scan={finished} />
                     </span>
                 </div>
             )}
@@ -138,8 +143,13 @@ export function ImageVulnerabilitiesPanel({ applicationId }: { applicationId: st
                     {message.text}
                 </p>
             )}
+            {earlier && (
+                // How the newest scan stands, over what the one before it found.
+                <ImageScanFindings scan={scan} findings={null} />
+            )}
+            {earlier && <p className="text-xs text-muted-foreground">{t("earlier")}</p>}
             <ImageScanFindings
-                scan={scan}
+                scan={finished ?? scan}
                 findings={loaded.status === "ready" ? loaded.findings : null}
                 failed={loaded.status === "failed"}
                 loading={loaded.status === "loading"}
