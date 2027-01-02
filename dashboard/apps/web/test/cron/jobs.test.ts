@@ -111,6 +111,8 @@ describe("the work Polaris runs on a schedule", () => {
             // An announcement fans out to every reader, so two clocks in the same
             // minute would both send it and everybody would be told twice.
             "announcements",
+            // Two passes would both create the record for the API's address.
+            "api-address",
             // Two passes would send the same message, or delete the same files, twice.
             "app-mail",
             // Two sweeps would both see the same stopped server off its place and

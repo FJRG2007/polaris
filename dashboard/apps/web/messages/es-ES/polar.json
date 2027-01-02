@@ -4535,8 +4535,6 @@
             "otherHint": "Cualquier programa compatible con OpenAI usa esta dirección y una clave.",
             "example": "Ejemplo",
             "formats": "Otros formatos",
-            "noHost": "La API aún no tiene dominio propio.",
-            "domains": "Ponle uno en Dominios",
             "toolLabel": "Herramienta"
         },
         "ollamaMode": {
