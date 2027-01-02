@@ -32,6 +32,7 @@ import { createLootCard, lootLines } from '../ui/loot-card.js';
 import * as bag from './inventory.js';
 import { HELI_BOT, policeMethods } from './shooter-police.js';
 import { cabinMethods } from './shooter-cabin.js';
+import { Explosions, shakeAt } from '../vehicles/explosion.js';
 import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
@@ -207,6 +208,11 @@ class Shooter {
     this.root.add(this.playerGun, this.viewRoot);
     this.effects = new ShotEffects(this.root, quality);
     this.initCabin();
+    this.wreckBody = null; // () => a burnt car's mesh, from the game
+    this.explosions = new Explosions(this.root, quality, {
+      groundAt: (x, z) => this.groundAt(x, z),
+      body: () => this.wreckBody?.() ?? null
+    });
     // The crews are people, drawn and animated like the rest of the city's
     this.crewCrowd = new PersonCrowd(MAX_CREW_DRAWN, { farDistance: 40, outline: true });
     this.root.add(...this.crewCrowd.meshes);
@@ -363,7 +369,7 @@ class Shooter {
       if (burn(ref, dt)) {
         vehicle.wreck?.();
         this.net?.wreck(ref);
-        this.damageFx.blast(x, y, z);
+        this.explode(x, y, z, vehicle.heading);
         const distance = Math.hypot(player.x - x, player.z - z);
         if (ref === driven || distance < 6) this.hurtPlayer(ref === driven ? 60 : Math.round(60 * (1 - distance / 6)), { x, z }, 'blast');
         for (const target of this.civilians?.targets({ x, z }, 5) ?? []) this.civilians.hurt(target.person, 100, { x, z });
@@ -377,6 +383,25 @@ class Shooter {
     this.damageFx.update(dt);
     const camera = this.cameraSystem.camera;
     this.combatHud.renderVehicleBars(bars, (n) => screenPoint(n, camera, window.innerWidth, window.innerHeight, _screen));
+  }
+
+  /** A car blowing up here: the sight, the sound and the shake. */
+  explode(x, y, z, heading = 0, { car = true } = {}) {
+    if (!this.explosions.blast(x, y, z, heading, { car })) return;
+    const distance = Math.hypot(this.player.x - x, this.player.z - z);
+    this.explosions.shake = Math.max(this.explosions.shake, shakeAt(distance));
+    this.sfx.boom({ x, y: y + 1, z });
+  }
+
+  /** Burns, smoke and thrown pieces; shells are cleared away out of sight, and the view shakes. */
+  updateExplosions(dt) {
+    this.explosions.update(dt, (wreck) => this.inView(wreck));
+    const shake = this.explosions.shake;
+    if (shake <= 0) return;
+    const camera = this.cameraSystem.camera;
+    camera.position.x += (Math.random() - 0.5) * shake * 0.5;
+    camera.position.y += (Math.random() - 0.5) * shake * 0.35;
+    camera.updateMatrixWorld();
   }
 
   /** The people in a car of the traffic answer for being shot or rammed, once, and once more if it blows up. */
@@ -829,6 +854,8 @@ class Shooter {
   vehiclesAround() {
     const out = this.controllerManager.fleet?.targets(this.player.x, this.player.z, NEAR_RADIUS) ?? [];
     // The cars the others drive, with who is in each
+    // A burnt shell is as solid as any car
+    for (const { x, y, z, heading } of this.explosions.wrecks) out.push({ x, y, z, heading, look: { body: 'sedan' } });
     const cars = new Map();
     for (const other of this.others?.({ all: true }) ?? []) {
       if (other.seat === null || other.seat === undefined || this.riddenWith() === other.id) continue;
@@ -1722,6 +1749,12 @@ class Shooter {
     const body = onFoot ? this.controllerManager.entities?.person : null;
     if (body) add(body, player.x, player.z, 2);
     for (const other of this.others?.() ?? []) add(null, other.x, other.z, 0);
+    // A burnt shell is two posts nobody walks through
+    for (const wreck of this.explosions.wrecks) {
+      for (const ahead of [-1.2, 1.2]) {
+        add(null, wreck.x + Math.sin(wreck.heading) * ahead, wreck.z + Math.cos(wreck.heading) * ahead, 0);
+      }
+    }
     for (const m of this.crew) if (m.alive && m.knockedAt === undefined) add(m, m.x, m.z, 1.5);
     const passers = this.civilians?.bodies(player.x, player.z, 50) ?? [];
     for (const p of passers) add(p, p.x, p.z, 1);
@@ -1834,6 +1867,7 @@ class Shooter {
     this.damageNumbers.length = 0;
     this.pardon();
     this.police.reset();
+    this.explosions.reset();
     this.feedback.reset();
     for (const m of this.crew) this.root.remove(m.group, m.gun);
     this.crew = [];
@@ -1999,6 +2033,7 @@ class Shooter {
     this.keepApart(player);
     this.updatePolice(dt);
     this.updateVehicles(dt, player);
+    this.updateExplosions(dt);
     this.poseCrew(dt, player);
     this.seated.update(this.sitters(player));
 

@@ -1,9 +1,19 @@
 // What a police unit looks like in the city: the patrol car, the dark armored one and the helicopter.
+import { allBroken } from '../../../engine/shooter/vehicles/glass.js';
 import * as THREE from 'three/webgpu';
 import { buildModel } from './remote-players.js';
 import { BODY_SPECS, buildLightbarGeometry, createLightbarMaterial } from './cars.js';
 
 let lightbar = null;
+
+/** A burnt-out car: the saloon charred black with every window gone. */
+export function createWreckBody() {
+  const { root } = buildModel('car', 0x14100d);
+  root.traverse((part) => {
+    part.userData.glass = allBroken();
+  });
+  return root;
+}
 
 /** A body for a unit of this kind, facing +z at the origin: { root, rotors }. */
 export function createPoliceBody(kind) {

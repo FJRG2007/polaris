@@ -177,7 +177,7 @@ export const policeMethods = {
       return;
     }
     this.heat('hit', by);
-    if (this.police.hit(unit.id, amount)) this.damageFx.blast(unit.x, unit.y, unit.z);
+    if (this.police.hit(unit.id, amount)) this.explode(unit.x, unit.y, unit.z, unit.heading, { car: false });
   },
 
   /** Police cars are solid to rounds, like any other. */

@@ -243,6 +243,24 @@ class WeaponAudio {
     v.sources[0] = this.play(this.cue(name), v.near, delay, 0.92 + Math.random() * 0.16);
   }
 
+  /** An explosion: close it is a crack and a thump; from far off it arrives late, dull, with its tail rolling. */
+  boom(point) {
+    if (!this.ready()) return;
+    const distance = this.distance(point);
+    if (distance > HEARING_RANGE) return;
+    const delay = Math.min(1.5, distance / 340);
+    for (const [name, gain, later, cutoff] of [
+      ['explosion', 1.6 / (1 + distance / 30), 0, 500 + 17000 * Math.exp(-distance / 90)],
+      ['rumble', 0.9 / (1 + distance / 90), 0.12, 420]
+    ]) {
+      const v = this.voice(this.reports, this.reportIndex++, point);
+      v.filter.frequency.value = cutoff;
+      v.near.gain.value = gain;
+      v.far.gain.value = 0;
+      v.sources[0] = this.play(this.cue(name), v.near, delay + later, 0.9 + Math.random() * 0.2);
+    }
+  }
+
   /** The whizz of a round going past `head`, with the snap of a fast one. True when it was close enough. */
   passing(from, to, head, supersonic) {
     const pass = closestApproach(from, to, head, this.pass);

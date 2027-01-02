@@ -79,7 +79,7 @@ import { startRenderer } from "./graphics-start.js";
 import { Shooter } from "../../../engine/shooter/combat/shooter.js";
 import { wantedMode } from "../../../engine/shooter/modes/wanted.js";
 import { NEW_YORK_THEME } from "./theme.js";
-import { createPoliceBody } from "./police-units.js";
+import { createPoliceBody, createWreckBody } from "./police-units.js";
 
 // js/main.js
 // Main entry point for New York City (Midtown Manhattan) in Three.js WebGPURenderer & TSL (three.js, bundled by the app build)
@@ -553,6 +553,7 @@ async function initApp() {
     // The police drive the same streets as everybody else (modes/police.js)
     shooter.roads = () => trafficSystem.network.nodes;
     shooter.unitBody = createPoliceBody;
+    shooter.wreckBody = createWreckBody;
     // On foot, for keeping bodies apart; with `all`, who sits in which car (vehicles/seated.js)
     shooter.others = (want) => (want?.all ? remotePlayers.sitters() : remotePlayers.list().filter((p) => p.mode === "person"));
     await stepDone("postFX");

@@ -185,6 +185,16 @@ const CUES = {
     }
     return finish(out, rate, 0.75);
   },
+  // A car going up: the crack of it, then a deep thump and the air rushing after
+  explosion: (rate) => {
+    const out = new Float32Array(Math.floor(rate * 1.4));
+    thump(out, rate, 90, 28, 0.35, 1.4);
+    mix(out, lowpass(noise(out.length, seeded(131), rate, 0.32), rate, 2400), 1.5);
+    mix(out, bandpass(noise(out.length, seeded(137), rate, 0.03), rate, 3200, 0.8), 1.2);
+    return finish(out, rate, 0.95);
+  },
+  // What rolls back off the buildings afterwards
+  rumble: (rate) => finish(lowpass(noise(Math.floor(rate * 2.4), seeded(139), rate, 0.9), rate, 260), rate, 0.7),
   // The snap of a supersonic round
   snap: (rate) => finish(noise(Math.floor(rate * 0.02), seeded(53), rate, 0.0018), rate, 0.9),
   // Where a round lands

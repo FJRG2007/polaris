@@ -313,7 +313,7 @@ export class SharedWorld {
     shooter.occupants(car, event.wrecked);
     if (!event.wrecked) return;
     this.wrecked(car);
-    shooter.damageFx?.blast(event.x, 0, event.z);
+    shooter.explode?.(event.x, 0, event.z, event.heading);
     shooter.traffic.take(car);
   }
 
@@ -347,7 +347,7 @@ export class SharedWorld {
       if (gone) {
         const car = traffic.at(k);
         if (!car || !this.pinned.has(car)) continue;
-        shooter.damageFx?.blast(x / 10, 0, z / 10);
+        shooter.explode?.(x / 10, 0, z / 10, heading / 100);
         traffic.take(car);
         continue;
       }
