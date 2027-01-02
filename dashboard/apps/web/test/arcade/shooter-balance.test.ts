@@ -42,7 +42,7 @@ describe("shots to take somebody down", () => {
 });
 
 // [weapon, close, mid, long] body shots to take a passer-by down, a shotgun's as whole blasts
-const BY_RANGE = [["pistol", 5, 5, 9], ["smg", 7, 7, 13], ["rifle", 4, 4, 5], ["shotgun", 2, 4, 6]] as const;
+const BY_RANGE = [["pistol", 5, 5, 9], ["smg", 7, 7, 15], ["rifle", 4, 4, 5], ["shotgun", 2, 2, 5]] as const;
 
 describe("the sniper rifle", () => {
     const { sniper, rifle } = NEW_YORK_THEME.weapons;

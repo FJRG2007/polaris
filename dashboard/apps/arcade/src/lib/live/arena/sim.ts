@@ -28,6 +28,8 @@ const MAX_MASS = 20_000;
 const MAX_BLOBS = 300;
 const EJECT_EVERY = 3;
 const RESPAWN_TICKS = 3 * TICK_RATE;
+/** How long a creature that just came in cannot be eaten, so it is not swallowed before it can move. */
+export const SAFE_TICKS = 3 * TICK_RATE;
 const REST_TICKS = 8 * TICK_RATE;
 const SIZES = { small: 2400, medium: 3600, large: 5200 } as const;
 
@@ -85,6 +87,10 @@ export interface Swimmer {
     ejectedAt: number;
     /** While it has no cells, the tick it comes back. */
     backAt: number;
+    /** Until this tick it cannot be eaten: it has only just come in. */
+    safeUntil: number;
+    /** The computer's pursuit: whom it chases, until when, and when it will chase again. */
+    chase?: { prey: number; until: number; restUntil: number };
 }
 
 export interface ArenaOptions {
@@ -223,6 +229,7 @@ function spawn(arena: Arena, player: Swimmer): void {
     ];
     player.split = false;
     player.eject = false;
+    player.safeUntil = arena.tick + SAFE_TICKS;
 }
 
 export function addPlayer(arena: Arena, name: string, bot = false): Swimmer {
@@ -242,7 +249,8 @@ export function addPlayer(arena: Arena, name: string, bot = false): Swimmer {
         split: false,
         eject: false,
         ejectedAt: -EJECT_EVERY,
-        backAt: 0
+        backAt: 0,
+        safeUntil: 0
     };
     arena.players.set(id, player);
     spawn(arena, player);
@@ -435,7 +443,9 @@ function feed(arena: Arena): void {
         }
         arena.cellGrid.near(cell.x, cell.y, radius, (prey) => {
             if (prey.owner === cell.owner || eaten.has(prey.id) || !swallows(cell, prey)) return;
-            if (owner.team >= 0 && arena.players.get(prey.owner)!.team === owner.team) return;
+            const victim = arena.players.get(prey.owner)!;
+            if (owner.team >= 0 && victim.team === owner.team) return;
+            if (victim.safeUntil > arena.tick) return;
             eaten.add(prey.id);
             cell.mass = Math.min(MAX_MASS, cell.mass + prey.mass);
         });
