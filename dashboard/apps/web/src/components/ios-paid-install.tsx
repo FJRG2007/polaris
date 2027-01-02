@@ -75,7 +75,7 @@ export function IosPaidInstall() {
             <p className="text-muted-foreground">
                 {t(`downloads.mobile.paidState.${view.state}`)}{" "}
                 {view.admin && view.state !== "unpublished" ? (
-                    <a href={view.state === "off" ? "/admin/iphone" : "/admin/domains"} className={LINK}>
+                    <a href={view.state === "off" ? "/admin/integrations?configure=apple-signing" : "/admin/domains"} className={LINK}>
                         {t(`downloads.mobile.paidFix.${view.state}`)}
                     </a>
                 ) : null}

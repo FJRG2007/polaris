@@ -17,6 +17,7 @@ const { dismiss, refresh } = vi.hoisted(() => ({
     refresh: vi.fn()
 }));
 
+vi.mock("@/app/(app)/admin/integrations/iphone/actions", () => ({}));
 vi.mock("@/app/(app)/admin/integrations/actions", () => ({
     dismissConnectionFailureAction: dismiss
 }));

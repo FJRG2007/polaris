@@ -32,19 +32,19 @@ export async function saveAppleAccountAction(input: unknown): Promise<{ error?: 
     // Makes the certificate and the app identifier at once, so a problem with
     // the account shows here rather than on somebody's phone.
     await provision();
-    revalidatePath("/admin/iphone");
+    revalidatePath("/admin/integrations");
     return {};
 }
 
 export async function checkAppleAccountAction(): Promise<void> {
     await requireAdmin();
     await provision();
-    revalidatePath("/admin/iphone");
+    revalidatePath("/admin/integrations");
 }
 
 export async function removeAppleAccountAction(): Promise<void> {
     const admin = await requireAdmin();
     await removeAccount();
     await recordAudit({ actorId: admin.id, action: "settings.ios-install.remove", targetType: "setting" });
-    revalidatePath("/admin/iphone");
+    revalidatePath("/admin/integrations");
 }

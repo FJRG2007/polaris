@@ -1,5 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
+import { requestOrigin } from "@/lib/cli/distribution";
+import { accountView } from "@/lib/ios-install/account";
+import { secureOrigin } from "@/lib/ios-install/status";
 import { DEFAULT_IOS_BUNDLE } from "@/lib/mobile/voip-push";
 import { requireAdmin } from "@/lib/session";
 import { getTranslations } from "@/lib/i18n/request";
@@ -88,6 +92,8 @@ export async function loadIntegrationsAction() {
         emailTrust,
         imageryFailure,
         gamesApp,
+        appleAccount,
+        here,
         dnsAccounts
     ] = await Promise.all([
         listIntegrationStates(),
@@ -124,10 +130,16 @@ export async function loadIntegrationsAction() {
         // Minecraft accounts only matter to the Game servers app, so its card is
         // offered only while that app is installed. Its stored settings stay.
         isAppInstalled(GAME_SERVERS_APP_ID).catch(() => false),
+        accountView(),
+        headers(),
         // Accounts at other DNS hosts are rows of their own, several to a card.
         listDnsAccounts()
     ]);
     const accountLimits = new Map(oauthLimits);
+    // iOS installs only over HTTPS on a real name: this address or the published one.
+    const iosSecure = Boolean(
+        secureOrigin(requestOrigin(here) ?? "") ?? secureOrigin(publicUrl ?? "")
+    );
     // What a step can ask the operator to paste in: the public pages a review desk
     // reads, the domain under them, and the logo Epic wants uploaded. Built from
     // the address the round trips run on, so what is copied is what is sent.
@@ -152,6 +164,8 @@ export async function loadIntegrationsAction() {
         const isDnsAccounts = entry.slug === "dns-accounts";
         const duckConfigured =
             isDuck && domains.hasDuckdnsToken && Boolean(domains.duckdnsSubdomain);
+        // The signing account lives in its own table, not in an Integration row.
+        const isSigning = entry.slug === "apple-signing";
         return {
             slug: entry.slug,
             name: entry.name,
@@ -179,14 +193,19 @@ export async function loadIntegrationsAction() {
             apiKeyHelp: words.apiKeyHelp,
             enabled: isDuck
                 ? duckConfigured
-                : isDnsAccounts
-                  ? dnsAccounts.length > 0
-                  : (state?.enabled ?? false),
+                : isSigning
+                  ? Boolean(appleAccount && !appleAccount.lastError)
+                  : isDnsAccounts
+                    ? dnsAccounts.length > 0
+                    : (state?.enabled ?? false),
             hasSecret: isDuck
                 ? domains.hasDuckdnsToken
-                : isDnsAccounts
-                  ? dnsAccounts.length > 0
-                  : (state?.hasSecret ?? false),
+                : isSigning
+                  ? Boolean(appleAccount)
+                  : isDnsAccounts
+                    ? dnsAccounts.length > 0
+                    : (state?.hasSecret ?? false),
+            iosSigning: isSigning ? { account: appleAccount, secure: iosSecure } : undefined,
             dnsAccounts: isDnsAccounts ? dnsAccounts : undefined,
             duckdnsSubdomain: isDuck ? domains.duckdnsSubdomain : undefined,
             scanDropPoints: virustotal?.scanDropPoints ?? true,

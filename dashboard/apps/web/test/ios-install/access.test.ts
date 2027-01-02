@@ -72,7 +72,7 @@ describe("routes and actions", () => {
     });
 
     it("keep the Apple account to administrators", async () => {
-        const actions = await import("@/app/(app)/admin/iphone/actions");
+        const actions = await import("@/app/(app)/admin/integrations/iphone/actions");
         session.user = { id: "u1", isAdmin: false };
         await expect(actions.saveAppleAccountAction({})).rejects.toBe(redirected);
         await expect(actions.removeAppleAccountAction()).rejects.toBe(redirected);

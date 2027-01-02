@@ -1,7 +1,5 @@
 {
     "iphone": {
-        "title": "iPhone install",
-        "description": "Sign the iPhone app with your Apple Developer account, so people install it from this Polaris with no computer and no App Store.",
         "off": "Switched off until you add an API key. It needs a paid Apple Developer Program membership (99 USD a year).",
         "insecure": "This Polaris has no HTTPS address with a trusted certificate, which iOS requires. Set one up in Domains, or use Polaris Cloud.",
         "check": "Check with Apple",
@@ -2446,6 +2444,10 @@
             "cloudflare": "That is not a Cloudflare tunnel token. Copy the token from the connector install command."
         },
         "categories": {
+            "mobile": {
+                "name": "Mobile",
+                "hint": "How phones get the Polaris app."
+            },
             "security": {
                 "name": "Security",
                 "hint": "What checks a file, an address or a visitor before Polaris trusts it."
@@ -2472,6 +2474,10 @@
             }
         },
         "catalog": {
+            "appleSigning": {
+                "summary": "Optional. Install the iPhone app from this Polaris, without the App Store.",
+                "description": "Optional. Sign the iPhone app with your own Apple Developer account so people install it from this Polaris without the App Store."
+            },
             "virustotal": {
                 "summary": "Scan uploaded files against 70+ antivirus engines.",
                 "description": "Automatically scans files uploaded to your drop points with the VirusTotal Public API and alerts you when something is flagged. Choose whether a detection blocks, quarantines, or just notifies.",
@@ -2960,10 +2966,6 @@
         "title": "Management",
         "description": "Administer Polaris: users and access, policies, domains, integrations, and updates.",
         "sections": {
-            "iphone": {
-                "title": "iPhone install",
-                "description": "Sign the iPhone app with your Apple Developer account, so people install it from this Polaris with no computer and no App Store."
-            },
             "cloud": {
                 "title": "Polaris Cloud",
                 "description": "Your server's free address at onpolaris.app, with HTTPS for every app."

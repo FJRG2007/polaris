@@ -959,7 +959,6 @@ const ADMIN_AREAS: AppSubapp[] = [
         base: "/admin/updates",
         match: [
             "/admin/settings",
-            "/admin/iphone",
             "/admin/seasonal-themes",
             "/admin/apps",
             "/admin/setup",
@@ -975,13 +974,6 @@ const ADMIN_AREAS: AppSubapp[] = [
                 adminOnly: true,
                 icon: RefreshCw,
                 keywords: ["version", "upgrade", "update schedule", "app updates"]
-            },
-            {
-                label: "iPhone install", // i18n-ignore
-                href: "/admin/iphone",
-                adminOnly: true,
-                icon: Smartphone,
-                keywords: ["ios", "apple developer", "ipa", "provisioning", "mobile app"]
             },
             {
                 label: "General settings", // i18n-ignore
@@ -1157,7 +1149,7 @@ const ADMIN_AREAS: AppSubapp[] = [
                 href: "/admin/integrations",
                 adminOnly: true,
                 icon: Blocks,
-                keywords: ["github", "cloudflare", "connect"]
+                keywords: ["github", "cloudflare", "connect", "iphone", "ios", "apple developer", "ipa"]
             },
             {
                 // Senders belong to whoever added them, so anybody holding

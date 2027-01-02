@@ -2423,7 +2423,7 @@
                 "enroll": "Enroll your iPhone first.",
                 "processing": "Apple is still registering your device. On a new account this can take up to 72 hours; this page updates by itself.",
                 "preparing": "Signing the app for your device...",
-                "failed": "The app could not be prepared. An administrator can see why in Management > iPhone install."
+                "failed": "The app could not be prepared. An administrator can see why in Management > Integrations."
             },
             "paidFix": {
                 "off": "Add the account",

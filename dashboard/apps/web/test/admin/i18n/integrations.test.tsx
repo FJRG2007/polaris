@@ -17,6 +17,7 @@ import { SERVICE_INTEGRATIONS } from "@/lib/integrations/registry";
 import type { IntegrationCard } from "@/app/(app)/admin/integrations/integrations-view";
 
 // The dialogs call the page's server actions, which reach the database on import.
+vi.mock("@/app/(app)/admin/integrations/iphone/actions", () => ({}));
 vi.mock("@/app/(app)/admin/integrations/actions", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 

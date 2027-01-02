@@ -212,6 +212,7 @@ const SERVICE_MARKS: Record<string, ComponentType<{ className?: string }>> = {
     krisp: brand.KrispMark,
     // Apple's own mark, as the downloads page draws it for iOS.
     "apple-push": AppleMark,
+    "apple-signing": AppleMark,
     dymo: DymoMark,
     nuki: brand.NukiMark,
     tplink: brand.TpLinkMark,
