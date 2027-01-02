@@ -102,6 +102,9 @@ export interface GuardRule {
     readonly endpointScopes?: readonly string[];
     /** The password every visitor is asked for first (`service-password.ts`). */
     readonly password?: GuardPassword;
+    /** The hash of the password that opens a login's route while the Polaris that signs
+     *  visitors in cannot be reached, and at no other time. */
+    readonly reserve?: string;
     /**
      * Who may show the route's pages in a frame, besides the site itself. Absent means
      * the edge adds no framing protection at all (an operator switched it off);
@@ -173,7 +176,7 @@ export interface GuardRule {
  * injection protection, `x` = XSS protection, `e` = email obfuscation, `c` = the
  * browser challenge, `mt` = the maintenance page and who still gets through, `pw` = the password and the paths it leaves open, `f` = the origins allowed to frame the route, present only while
  * framing protection is on, `z` = the protections that are switched on, `fr` = the conditional framing rules, only beside `f` and
- * only when there are any, `ep` = the scopes that list its addresses, `k` = the login's public keys, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
+ * only when there are any, `ep` = the scopes that list its addresses, `k` = the login's public keys, `rp` = the password for while nobody can sign in, `o` = the route is the dashboard, `p` = pack ids, `r` = custom
  * rules).
  *
  * The login keys are left out entirely when they say nothing, which is the case on
@@ -222,6 +225,7 @@ export function encodeGuardRule(rule: GuardRule): string {
                 ? { fr: rule.frameRules!.slice(0, FRAME_RULES_MAX) }
                 : {}),
             ...(rule.requireLogin && (rule.keys?.length ?? 0) > 0 ? { k: rule.keys } : {}),
+            ...(rule.requireLogin && rule.reserve ? { rp: rule.reserve } : {}),
             ...(rule.requireLogin && validMaxAge(rule.loginMaxAge) ? { m: rule.loginMaxAge } : {}),
             ...(rule.dashboard === true ? { o: true } : {}),
             ...(protections ? { z: protections } : {}),
@@ -409,6 +413,7 @@ function decodeUncached(header: string): GuardRule {
                 z?: unknown;
                 tc?: unknown;
                 ep?: unknown;
+                rp?: unknown;
             };
             const cert = decodeClientCert(obj.tc);
             const protections = decodeWafProtections(obj.z);
@@ -427,12 +432,14 @@ function decodeUncached(header: string): GuardRule {
             const legacy = obj.i === true;
             // One that cannot be read leaves the login it was written with standing.
             const password = decodeGuardPassword(obj.pw);
+            const reserve = decodeGuardPassword({ h: obj.rp })?.hash;
             return {
                 deny,
                 requireLogin: password
                     ? (obj.pw as { readonly r?: unknown }).r === true
                     : obj.l === true,
                 ...(password ? { password } : {}),
+                ...(reserve ? { reserve } : {}),
                 ...(cert ? { clientCert: cert.scopes } : {}),
                 ...(Array.isArray(obj.ep)
                     ? { endpointScopes: obj.ep.filter((v): v is string => typeof v === "string") }
@@ -619,7 +626,20 @@ export interface EdgeToken {
      * MEMBERSHIP_MAX_AGE_SECONDS when a rule actually names principals.
      */
     readonly prn?: readonly string[];
+    /**
+     * Until when, in unix seconds, the token still lets its holder in past `exp` - only
+     * while the Polaris that would renew it cannot be reached. Absent where it must not:
+     * a private address decides on a membership nothing at the edge can take back.
+     */
+    readonly away?: number;
 }
+
+/**
+ * How long somebody who signed in keeps their access while Polaris cannot be reached.
+ * The list of re-decided accounts goes back exactly this far, so an account shut out
+ * before Polaris went away stays out.
+ */
+export const EDGE_TOKEN_AWAY_SECONDS = 30 * 24 * 60 * 60;
 
 /**
  * How old a token's membership claim may be before a rule that names principals stops
@@ -640,10 +660,7 @@ export const MEMBERSHIP_MAX_AGE_SECONDS = 30 * 60;
  * How long a minted edge token is valid. After this the visitor re-authenticates,
  * which requires Polaris to be reachable again.
  *
- * Shared rather than owned by the endpoint that mints them, because the snapshot of
- * re-decided accounts is pruned to exactly this window: an entry older than the longest
- * a token can live can only concern tokens that have already expired. Two copies of
- * this number drifting apart would silently shorten that window.
+ * While Polaris is not reachable, `EDGE_TOKEN_AWAY_SECONDS` takes over.
  */
 export const EDGE_TOKEN_TTL_SECONDS = 12 * 60 * 60;
 
@@ -652,15 +669,7 @@ export const EDGE_TOKEN_TTL_SECONDS = 12 * 60 * 60;
  *  `prn` and `iat` are always written, so a token minted by a current Polaris is
  *  always distinguishable from one that predates membership. */
 export function signEdgeToken(token: EdgeToken, secret: string): string {
-    const payload = Buffer.from(
-        JSON.stringify({
-            sub: token.sub,
-            aud: token.aud,
-            exp: token.exp,
-            iat: token.iat ?? Math.floor(Date.now() / 1000),
-            prn: token.prn ?? []
-        })
-    ).toString("base64url");
+    const payload = edgeTokenPayload(token);
     const sig = createHmac("sha256", secret).update(`edge:${payload}`).digest("base64url");
     return `${payload}.${sig}`;
 }
@@ -716,7 +725,8 @@ function edgeTokenPayload(token: EdgeToken): string {
             aud: token.aud,
             exp: token.exp,
             iat: token.iat ?? Math.floor(Date.now() / 1000),
-            prn: token.prn ?? []
+            prn: token.prn ?? [],
+            ...(token.away === undefined ? {} : { away: token.away })
         })
     ).toString("base64url");
 }
@@ -756,7 +766,8 @@ function publicKey(encoded: string): KeyObject | null {
 function readEdgePayload(
     payload: string,
     now: number,
-    audience: string | undefined
+    audience: string | undefined,
+    away: boolean
 ): EdgeToken | null {
     try {
         const raw: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
@@ -767,19 +778,23 @@ function readEdgePayload(
                 exp?: unknown;
                 iat?: unknown;
                 prn?: unknown;
+                away?: unknown;
             };
+            const until = typeof obj.away === "number" ? obj.away : undefined;
             if (
                 typeof obj.sub === "string" &&
                 typeof obj.aud === "string" &&
                 typeof obj.exp === "number" &&
-                obj.exp > now &&
+                (obj.exp > now || (away && until !== undefined && until > now)) &&
                 (audience === undefined || obj.aud === audience)
             ) {
+                // Left undefined when the payload carries none, which is how a token from
+                // before membership stays recognizable as one.
                 const prn = Array.isArray(obj.prn)
                     ? obj.prn.filter((v): v is string => typeof v === "string")
                     : undefined;
                 const iat = typeof obj.iat === "number" ? obj.iat : undefined;
-                return { sub: obj.sub, aud: obj.aud, exp: obj.exp, iat, prn };
+                return { sub: obj.sub, aud: obj.aud, exp: obj.exp, iat, prn, away: until };
             }
         }
     } catch {
@@ -800,10 +815,12 @@ export function verifyEdgeTokenFor(
     value: string | undefined | null,
     trust: { readonly secret: string; readonly keys?: readonly string[] },
     now: number,
-    audience?: string
+    audience?: string,
+    /** Whether Polaris is known to be out of reach, which is when `away` counts. */
+    away = false
 ): EdgeToken | null {
     const keys = trust.keys ?? [];
-    if (keys.length === 0) return verifyEdgeToken(value, trust.secret, now, audience);
+    if (keys.length === 0) return verifyEdgeToken(value, trust.secret, now, audience, away);
     if (!value || !value.startsWith(ED25519_PREFIX)) return null;
     const body = value.slice(ED25519_PREFIX.length);
     const dot = body.indexOf(".");
@@ -819,7 +836,7 @@ export function verifyEdgeTokenFor(
             return false;
         }
     });
-    return trusted ? readEdgePayload(payload, now, audience) : null;
+    return trusted ? readEdgePayload(payload, now, audience, away) : null;
 }
 
 /**
@@ -834,7 +851,8 @@ export function verifyEdgeToken(
     value: string | undefined | null,
     secret: string,
     now: number,
-    audience?: string
+    audience?: string,
+    away = false
 ): EdgeToken | null {
     if (!value || !secret) return null;
     const dot = value.indexOf(".");
@@ -845,36 +863,7 @@ export function verifyEdgeToken(
         createHmac("sha256", secret).update(`edge:${payload}`).digest("base64url")
     );
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return null;
-    try {
-        const raw: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-        if (raw && typeof raw === "object") {
-            const obj = raw as {
-                sub?: unknown;
-                aud?: unknown;
-                exp?: unknown;
-                iat?: unknown;
-                prn?: unknown;
-            };
-            if (
-                typeof obj.sub === "string" &&
-                typeof obj.aud === "string" &&
-                typeof obj.exp === "number" &&
-                obj.exp > now &&
-                (audience === undefined || obj.aud === audience)
-            ) {
-                // Both left undefined when the payload carries neither, which is how a
-                // token minted before membership existed stays recognizable as one.
-                const prn = Array.isArray(obj.prn)
-                    ? obj.prn.filter((v): v is string => typeof v === "string")
-                    : undefined;
-                const iat = typeof obj.iat === "number" ? obj.iat : undefined;
-                return { sub: obj.sub, aud: obj.aud, exp: obj.exp, iat, prn };
-            }
-        }
-    } catch {
-        // Fall through to null (invalid payload).
-    }
-    return null;
+    return readEdgePayload(payload, now, audience, away);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1012,6 +1001,10 @@ export function verifyEdgePass(
 
 /** The cookie a right password is kept in, on the app's own domain. */
 export const EDGE_PASSWORD_COOKIE = "polaris.access";
+
+/** The same, for the password asked while nobody can sign in: a cookie of its own, so a
+ *  route with both keeps both. */
+export const EDGE_RESERVE_COOKIE = "polaris.reserve";
 
 /** How long a visitor who gave it is not asked again. */
 export const EDGE_PASSWORD_TTL_SECONDS = 7 * 24 * 60 * 60;

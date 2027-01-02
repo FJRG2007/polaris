@@ -1266,8 +1266,8 @@ export async function getApplicationEdgeSettings(
         select: { id: true }
     });
     return {
-        // The password has a card of its own, and its hash stays here.
-        config: { ...parseAppEdgeConfig(app.edgeConfig), password: null },
+        // The passwords have a card of their own, and their hashes stay here.
+        config: { ...parseAppEdgeConfig(app.edgeConfig), password: null, reserve: null },
         // Closed already when the release that closes it is on its way.
         publishPort: app.publishPort && !(await closingInFlight(app.id)),
         flooded: (await floodedServices()).has(app.id),
@@ -1305,7 +1305,8 @@ export async function setApplicationEdgeConfig(
         canary: stored.canary,
         maintenance: stored.maintenance,
         downPage: stored.downPage,
-        password: stored.password
+        password: stored.password,
+        reserve: stored.reserve
     };
     await prisma.application.update({
         where: { id: app.id },
@@ -3581,6 +3582,7 @@ async function buildAppPlan(
                   frameAncestors: frameRuleOf(resolvedWaf),
                   challenge,
                   password,
+                  reserve: edge.reserve?.hash,
                   loginUrl: resolvedWaf.requireLogin ? await appBaseUrl() : undefined,
                   loginKeys: resolvedWaf.requireLogin ? await edgeLoginKeys() : undefined
               }
@@ -3826,6 +3828,7 @@ async function buildAppPlan(
                                       frameAncestors: frameRuleOf(resolvedWaf),
                                       challenge,
                                       password,
+                                      reserve: edge.reserve?.hash,
                                       ...privateLogin
                                   },
                                   access

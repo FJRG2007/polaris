@@ -516,6 +516,7 @@ function routeMiddlewares(
             challenge: route.challenge === true,
             maintenance: route.maintenance,
             password: route.password,
+            reserve: route.edge?.reserve?.hash,
             clientCert: route.clientCertScopes,
             endpointScopes: route.endpointScopes,
             // Only when this route really is the guard's to frame-protect: a route
@@ -541,7 +542,7 @@ function routeMiddlewares(
             );
             names.push("polaris-waf-guard");
             // Read by now: the app is not handed what its own password is checked with.
-            if (route.password) {
+            if (route.password || (route.requireLogin && route.edge?.reserve)) {
                 const done = `${name}-waf-done`;
                 defs.set(
                     done,

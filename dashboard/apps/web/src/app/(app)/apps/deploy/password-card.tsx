@@ -7,6 +7,7 @@
 
 import * as core from "@polaris/core";
 import { PasswordLink } from "./password-link";
+import { ReservePassword } from "./reserve-password";
 import * as actions from "./password-actions";
 import { Badge, Input, Select, Textarea } from "@polaris/ui";
 import { useTranslations } from "@/components/i18n/i18n-provider";
@@ -204,6 +205,14 @@ function Loaded({
                     key={view.addresses.map((one) => one.id).join()}
                     applicationId={applicationId}
                     addresses={view.addresses}
+                />
+            ) : null}
+            {typeof view.reserve === "boolean" ? (
+                <ReservePassword
+                    applicationId={applicationId}
+                    stored={view.reserve}
+                    canEdit={canEdit}
+                    onSaved={onSaved}
                 />
             ) : null}
         </SettingsCard>

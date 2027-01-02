@@ -18,7 +18,8 @@ import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { verifyIp } from "@/lib/integrations/dymo";
-import { EDGE_TOKEN_TTL_SECONDS } from "@polaris/core/waf";
+import { goneAccounts } from "@/lib/gone-accounts";
+import { EDGE_TOKEN_AWAY_SECONDS } from "@polaris/core/waf";
 import { mkdir, rename, stat, writeFile } from "node:fs/promises";
 import { getSetting, setSetting } from "@/lib/setting-store";
 import type { BudgetedProvider } from "@/lib/reputation-budget";
@@ -551,13 +552,14 @@ export async function publishWafIntel(): Promise<void> {
 
     // Accounts Polaris has re-decided recently enough that a live edge token could
     // still be asserting the old answer: membership moved, banned, sessions revoked.
-    // Bounded by the token lifetime rather than kept - an older stamp can only concern
-    // tokens that have already expired, and this file is read on the hot path.
-    const movedSince = new Date(now - EDGE_TOKEN_TTL_SECONDS * 1000);
+    // Bounded by the longest a token lets anybody in rather than kept - an older stamp can
+    // only concern tokens that are already over, and this file is read on the hot path.
+    const movedSince = new Date(now - EDGE_TOKEN_AWAY_SECONDS * 1000);
     const moved = await prisma.user.findMany({
         where: { principalsMovedAt: { gt: movedSince } },
         select: { id: true, principalsMovedAt: true }
     });
+    const gone = await goneAccounts(now);
 
     const lists = await prisma.wafIpList.findMany({ select: { id: true, entries: true } });
     const certs = await prisma.wafClientCert.findMany({
@@ -577,7 +579,10 @@ export async function publishWafIntel(): Promise<void> {
     const snapshot = buildWafIntel(
         [...entries].reverse(),
         now,
-        moved.map((user) => [user.id, user.principalsMovedAt?.getTime() ?? 0] as const),
+        [
+            ...moved.map((user) => [user.id, user.principalsMovedAt?.getTime() ?? 0] as const),
+            ...gone
+        ],
         lists.map((list) => [list.id, parseEntries(list.entries)] as const),
         certs.map((cert) => [cert.fingerprint, `${cert.scopeType}:${cert.scopeId}`] as const),
         listing.map(

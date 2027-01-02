@@ -382,16 +382,19 @@ export function createProxyServer(config: () => GuardConfig): Server {
         };
         const decision = evaluate(guardRequest, cfg);
         if (decision.status !== 401) return answer(decision);
-        void settlePassword(guardRequest, cfg, decision.password, {
+        const reserve = decision.reserve === true;
+        const attempt = {
             authorization: header(req, "authorization"),
             fromPage: header(req, PASSWORD_ATTEMPT_HEADER) !== undefined
-        })
+        };
+        void settlePassword(guardRequest, cfg, decision.password, attempt, reserve)
             .then((outcome) => {
                 if (outcome.kind === "decision") return answer(outcome.decision);
                 sendPassword(res, outcome, {
                     host: guardRequest.forwardedHost,
                     accept: guardRequest.accept,
-                    acceptLanguage: guardRequest.acceptLanguage
+                    acceptLanguage: guardRequest.acceptLanguage,
+                    reserve
                 });
             })
             .catch(() => {

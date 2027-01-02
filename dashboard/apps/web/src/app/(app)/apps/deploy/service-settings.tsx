@@ -731,6 +731,8 @@ export function SettingsTab({
     // section would let one card save over what another had just stored.
     const source = useSourceCards(app, onChanged);
     const behaviour = useDeployBehaviour(app.id);
+    // The password card says more once the service asks for a sign-in.
+    const [loginSaves, setLoginSaves] = useState(0);
 
     const sections: Record<
         ServiceSettingsSection,
@@ -856,8 +858,11 @@ export function SettingsTab({
 
             <SettingsSection {...head("security")}>
                 {/* Shown to anybody on the tab: who cannot change it is told why. */}
-                <ServiceLoginCard applicationId={app.id} />
-                <PasswordCard applicationId={app.id} canEdit={domains} />
+                <ServiceLoginCard
+                    applicationId={app.id}
+                    onSaved={() => setLoginSaves((saves) => saves + 1)}
+                />
+                <PasswordCard key={loginSaves} applicationId={app.id} canEdit={domains} />
                 {(configure || domains) && (
                     <EdgeSettings
                         applicationId={app.id}

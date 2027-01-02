@@ -354,7 +354,17 @@
         "guardTooOld": "Este servidor aún no puede pedirla, así que los visitantes tienen que iniciar sesión en Polaris. Actualiza Polaris desde Ajustes.",
         "direct": "El servicio también responde en la dirección del propio servidor, y ahí no se pide contraseña. Ciérralo en \"Accesible en la dirección del servidor\".",
         "loadFailed": "No se han podido leer los ajustes de la contraseña",
-        "saveFailed": "No se ha podido guardar. Vuelve a probar."
+        "saveFailed": "No se ha podido guardar. Vuelve a probar.",
+        "reserve": {
+            "title": "Clave de reserva",
+            "off": "Quien ya inició sesión sigue entrando 30 días si Polaris deja de responder. Añade una contraseña para los demás.",
+            "on": "Solo se pide mientras Polaris no puede iniciar sesiones. Quien ya inició sesión sigue entrando 30 días.",
+            "how": "Solo se pide mientras Polaris no puede iniciar sesiones. Guárdala donde no dependa de Polaris.",
+            "add": "Añadirla",
+            "change": "Cambiar",
+            "remove": "Quitar",
+            "save": "Guardar"
+        }
     },
     "maintenance": {
         "title": "Mantenimiento",

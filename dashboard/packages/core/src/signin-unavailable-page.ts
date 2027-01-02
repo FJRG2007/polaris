@@ -3,8 +3,8 @@
  * the Polaris that signs them in cannot be reached.
  *
  * Served by the edge guard on the service's own server, which carries on deciding
- * every request while the control plane is down: anybody already signed in keeps
- * their access until their token's hard expiry, and only a NEW sign-in - which needs
+ * every request while the control plane is down: anybody already signed in on this
+ * browser keeps their access for up to 30 days, and only a NEW sign-in - which needs
  * Polaris to vouch for the account - is impossible. Without this page that visitor
  * would be redirected to a login that does not answer, and see their browser's own
  * connection error with nothing saying whose fault it is or what to do.

@@ -14,6 +14,11 @@ import { createHmac, randomBytes } from "node:crypto";
 import { verifyLinkPassword } from "@polaris/core/link-password";
 import { GUARD_ANSWER_HEADER } from "@polaris/core/instance-fallback";
 import {
+    EDGE_PASSWORD_COOKIE,
+    EDGE_PASSWORD_TTL_SECONDS,
+    EDGE_RESERVE_COOKIE
+} from "@polaris/core/waf";
+import {
     PASSWORD_ANSWER,
     passwordPage,
     SERVICE_PASSWORD_MAX,
@@ -117,7 +122,9 @@ export async function settlePassword(
     req: GuardRequest,
     cfg: GuardConfig,
     password: GuardPassword,
-    attempt: PasswordAttempt
+    attempt: PasswordAttempt,
+    /** It is the one for while nobody can sign in. */
+    reserve = false
 ): Promise<GateOutcome> {
     const { fromPage } = attempt;
     const given = presentedPassword(attempt.authorization);
@@ -125,8 +132,12 @@ export async function settlePassword(
     const who = `${clientIp(req.forwardedFor) ?? ""}|${(req.forwardedHost ?? "").toLowerCase()}`;
     const verdict = await check(given, password, who, cfg.now);
     if (verdict !== "right") return { kind: "ask", refused: verdict, fromPage };
-    if (fromPage) return { kind: "cookie", setCookie: passwordCookie(cfg, req, password) };
-    const decision = evaluate(req, { ...cfg, passwordGiven: true });
+    if (fromPage) {
+        const name = reserve ? EDGE_RESERVE_COOKIE : EDGE_PASSWORD_COOKIE;
+        const setCookie = passwordCookie(cfg, req, password, EDGE_PASSWORD_TTL_SECONDS, name);
+        return { kind: "cookie", setCookie };
+    }
+    const decision = evaluate(req, { ...cfg, passwordGiven: password.hash });
     return decision.status === 401 ? { kind: "ask", fromPage } : { kind: "decision", decision };
 }
 
@@ -134,7 +145,12 @@ export async function settlePassword(
 export function sendPassword(
     res: ServerResponse,
     outcome: Exclude<GateOutcome, { kind: "decision" }>,
-    ctx: { readonly host?: string; readonly accept?: string; readonly acceptLanguage?: string }
+    ctx: {
+        readonly host?: string;
+        readonly accept?: string;
+        readonly acceptLanguage?: string;
+        readonly reserve?: boolean;
+    }
 ): void {
     // Any answer Traefik would pass on works; a redirect is the one that is not also
     // read as "let it through".
@@ -165,5 +181,5 @@ export function sendPassword(
         "content-type": "text/html; charset=utf-8",
         "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
     });
-    res.end(passwordPage({ host: ctx.host, acceptLanguage: ctx.acceptLanguage, nonce }));
+    res.end(passwordPage({ ...ctx, nonce }));
 }

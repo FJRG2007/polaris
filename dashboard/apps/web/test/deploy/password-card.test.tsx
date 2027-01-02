@@ -11,12 +11,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 let view: Record<string, unknown> = {};
 const save = vi.fn(async (_id: string, _input: unknown) => ({}));
 
+const reserve = vi.fn(async (_id: string, _password: unknown) => ({}));
+
 const LINK = { url: "https://shop.example.com/?polaris-access=x", until: 1_900_000_000_000 };
 const link = vi.fn(async (_id: string, _input: unknown) => LINK);
 
 vi.mock("../../src/app/(app)/apps/deploy/password-actions", () => ({
     servicePasswordAction: async () => view,
     saveServicePasswordAction: (id: string, input: unknown) => save(id, input),
+    saveServiceReserveAction: (id: string, password: unknown) => reserve(id, password),
     servicePasswordLinkAction: (id: string, input: unknown) => link(id, input)
 }));
 vi.mock("@/components/send-link-button", () => ({
@@ -114,5 +117,24 @@ describe("the password card", () => {
         cleanup();
         await card("previews");
         expect(screen.queryByRole("button", { name: "Create link" })).toBeNull();
+    });
+
+    it("sets a backup password, where the service asks for a sign-in", async () => {
+        await card(null);
+        expect(screen.queryByText("Backup password")).toBeNull();
+        cleanup();
+        await card(null, { reserve: false });
+        fireEvent.click(screen.getByRole("button", { name: "Add password" }));
+        const field = await screen.findByLabelText("Backup password", { selector: "input" });
+        const button = () => screen.getAllByRole("button", { name: "Save" }).at(-1)!;
+        fireEvent.change(field, { target: { value: "short" } });
+        expect((button() as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.change(field, { target: { value: "long enough" } });
+        fireEvent.click(button());
+        await waitFor(() => expect(reserve).toHaveBeenCalledWith("app", "long enough"));
+        cleanup();
+        await card(null, { reserve: true });
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+        await waitFor(() => expect(reserve).toHaveBeenLastCalledWith("app", null));
     });
 });

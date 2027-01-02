@@ -444,6 +444,8 @@
     "deploy.password.link": "Created a link past a service's password",
     "deploy.password.off": "Removed a service's password",
     "deploy.password.set": "Put a password on a service",
+    "deploy.reserve.off": "Removed a service's backup password",
+    "deploy.reserve.set": "Set a service's backup password",
     "deploy.maintenance.on": "Put a service in maintenance",
     "deploy.edge.update": "Changed the edge settings",
     "deploy.env.create": "Created an environment",

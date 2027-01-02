@@ -25,7 +25,7 @@ import {
     serviceMaintenanceSchema,
     servicePageSchema
 } from "./maintenance.js";
-import { servicePasswordSchema } from "./service-password.js";
+import { servicePasswordSchema, serviceReserveSchema } from "./service-password.js";
 
 /* -------------------------------------------------------------------------- */
 /* Hostnames                                                                   */
@@ -355,7 +355,9 @@ export const appEdgeConfigSchema = z.object({
     /** What visitors read when the service is down by itself. */
     downPage: servicePageSchema.default(NO_PAGE),
     /** Asked of every visitor before anything of the service answers. */
-    password: servicePasswordSchema.nullable().default(null)
+    password: servicePasswordSchema.nullable().default(null),
+    /** Asked only while the Polaris its visitors sign in to cannot be reached. */
+    reserve: serviceReserveSchema.nullable().default(null)
 });
 export type AppEdgeConfig = z.infer<typeof appEdgeConfigSchema>;
 
@@ -409,6 +411,7 @@ export function parseAppEdgeConfig(raw: string | null | undefined): AppEdgeConfi
     const maintenance = serviceMaintenanceSchema.safeParse(obj.maintenance ?? {});
     const downPage = servicePageSchema.safeParse(obj.downPage ?? {});
     const password = servicePasswordSchema.safeParse(obj.password);
+    const reserve = serviceReserveSchema.safeParse(obj.reserve);
     return {
         rateLimits: each(obj.rateLimits, edgeRateLimitSchema, EDGE_RATE_LIMITS_MAX),
         concurrency: concurrency.success ? concurrency.data : 0,
@@ -421,7 +424,8 @@ export function parseAppEdgeConfig(raw: string | null | undefined): AppEdgeConfi
         canary: canary.success ? canary.data : null,
         maintenance: maintenance.success ? maintenance.data : NO_MAINTENANCE,
         downPage: downPage.success ? downPage.data : NO_PAGE,
-        password: password.success ? password.data : null
+        password: password.success ? password.data : null,
+        reserve: reserve.success ? reserve.data : null
     };
 }
 

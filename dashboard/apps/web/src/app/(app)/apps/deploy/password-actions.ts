@@ -10,7 +10,11 @@ import { failure, reply } from "./reply";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
 import { recordDeployAudit } from "@/lib/deploy-audit";
-import { PASSWORD_LINK_HOURS, servicePasswordInputSchema } from "@polaris/core";
+import {
+    PASSWORD_LINK_HOURS,
+    servicePasswordInputSchema,
+    serviceReserveInputSchema
+} from "@polaris/core";
 import * as passwords from "@/lib/deploy/service-password";
 import { requireApplicationAccess } from "@/lib/deploy-project-access";
 
@@ -85,6 +89,32 @@ export async function saveServicePasswordAction(
                       open: parsed.data.open.length
                   }
                 : {}
+        });
+        revalidatePath("/apps/deploy");
+        return {};
+    } catch (caught) {
+        return { error: await failure(caught, "password.saveFailed") };
+    }
+}
+
+/** The password asked while nobody can sign in to Polaris; null takes it off. */
+export async function saveServiceReserveAction(
+    applicationId: string,
+    input: unknown
+): Promise<{ error?: string }> {
+    const user = await requirePermission("deploy.manage");
+    const parsed = serviceReserveInputSchema.safeParse(input);
+    if (!parsed.success) return { error: await reply("password.invalid") };
+    try {
+        const access = await requireApplicationAccess(applicationId, user.id, "domains.manage");
+        await passwords.saveServiceReserve(applicationId, parsed.data);
+        await recordDeployAudit({
+            actorId: user.id,
+            orgId: access.orgId ?? undefined,
+            action: parsed.data === null ? "deploy.reserve.off" : "deploy.reserve.set",
+            targetType: "application",
+            targetId: applicationId,
+            metadata: {}
         });
         revalidatePath("/apps/deploy");
         return {};

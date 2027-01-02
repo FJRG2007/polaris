@@ -80,7 +80,7 @@ describe("a service that only answers known addresses", () => {
     });
 
     it("takes the password form from whatever page asked for it", () => {
-        expect(ask("/", "POST", {}, { passwordGiven: true }).status).toBe(200);
+        expect(ask("/", "POST", {}, { passwordGiven: "a hash" }).status).toBe(200);
     });
 
     it("stands aside for a rule that lets the request in", () => {

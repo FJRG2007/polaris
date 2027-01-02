@@ -85,6 +85,7 @@ import {
     EDGE_PASS_TTL_SECONDS,
     EDGE_PASSWORD_COOKIE,
     EDGE_PASSWORD_TTL_SECONDS,
+    EDGE_RESERVE_COOKIE,
     issueEdgeChallenge,
     issueEdgePassword,
     loginTooOld,
@@ -130,14 +131,15 @@ export function passwordCookie(
     cfg: GuardConfig,
     req: GuardRequest,
     password: GuardPassword,
-    lasts: number = EDGE_PASSWORD_TTL_SECONDS
+    lasts: number = EDGE_PASSWORD_TTL_SECONDS,
+    name: string = EDGE_PASSWORD_COOKIE
 ): string {
     const value = issueEdgePassword(
         { hash: password.hash, host: req.forwardedHost ?? "", now: cfg.now, lasts },
         cfg.challengeSecret || cfg.secret
     );
     const secure = (req.forwardedProto || "https") === "https";
-    return buildCookie(EDGE_PASSWORD_COOKIE, value, secure, lasts);
+    return buildCookie(name, value, secure, lasts);
 }
 
 /** Path (on the app's own domain) the login handoff returns to. */
@@ -203,8 +205,8 @@ export interface GuardConfig {
     readonly limiter?: RateCounter;
     /** How each visitor has been moving around. Absent in a decision that is a repeat. */
     readonly sessions?: SessionWatch;
-    /** Set once this very request has presented the route's right password. */
-    readonly passwordGiven?: boolean;
+    /** The hash of the route's password this very request has presented the right one for. */
+    readonly passwordGiven?: string;
 }
 
 export type GuardDecision =
@@ -243,7 +245,12 @@ export type GuardDecision =
     | { readonly status: 503; readonly maintenance: GuardMaintenance }
     | { readonly status: 503; readonly signInUnavailable: true }
     /** The route's password is needed. `password-gate.ts` decides what was presented. */
-    | { readonly status: 401; readonly password: GuardPassword };
+    | {
+          readonly status: 401;
+          readonly password: GuardPassword;
+          /** It is the one for while nobody can sign in. */
+          readonly reserve?: true;
+      };
 
 /** The originating client IP as Traefik forwarded it (leftmost X-Forwarded-For).
  *  Exported because the block page shows the visitor the same address the rules were
@@ -321,7 +328,7 @@ export function requestFacts(
 function unlisted(rule: GuardRule, req: GuardRequest, cfg: GuardConfig): GuardDecision | null {
     const scopes = rule.endpointScopes ?? [];
     // The form that carries the password is posted to whatever page asked for it.
-    if (rule.protections?.knownOnly !== true || scopes.length === 0 || cfg.passwordGiven === true)
+    if (rule.protections?.knownOnly !== true || scopes.length === 0 || cfg.passwordGiven !== undefined)
         return null;
     const { method, path } = requestFacts(req);
     if (endpointAlwaysOpen(path)) return null;
@@ -373,8 +380,9 @@ function signInDown(cfg: GuardConfig, rule: GuardRule): boolean {
 }
 
 /**
- * Send a visitor to sign in - or, when the Polaris that would do it is down, refuse
- * with the page that says so. Never admits: a protected route stays protected.
+ * Send a visitor to sign in - or, when the Polaris that would do it is down, ask for the
+ * route's reserve password where it has one, and otherwise refuse with the page that says
+ * so. A protected route stays protected: only the right password admits.
  */
 function signIn(
     cfg: GuardConfig,
@@ -383,7 +391,18 @@ function signIn(
     rule: GuardRule,
     returnTo?: string
 ): GuardDecision {
-    if (signInDown(cfg, rule)) return { status: 503, signInUnavailable: true };
+    if (signInDown(cfg, rule)) {
+        if (!rule.reserve) return { status: 503, signInUnavailable: true };
+        const held =
+            cfg.passwordGiven === rule.reserve ||
+            verifyEdgePassword(
+                readCookie(req.cookie, EDGE_RESERVE_COOKIE),
+                { hash: rule.reserve, host: req.forwardedHost ?? "", now: cfg.now },
+                cfg.challengeSecret || cfg.secret
+            );
+        if (held) return { status: 200 };
+        return { status: 401, password: { hash: rule.reserve, open: [] }, reserve: true };
+    }
     return { status: 302, location: loginRedirect(cfg, req, proto, rule, returnTo) };
 }
 
@@ -509,7 +528,7 @@ function protectionsVerdict(
 
     // The second look at a request whose password was just accepted counts nothing: it is
     // the same request.
-    if (skipped.has("rate_limits") || !cfg.limiter || cfg.passwordGiven === true) return null;
+    if (skipped.has("rate_limits") || !cfg.limiter || cfg.passwordGiven !== undefined) return null;
     if (!facts.ip) return null;
     const who = `${rateSubject(facts.ip)}|${(host ?? "").toLowerCase()}`;
     const { loginLimit } = protections;
@@ -718,7 +737,7 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
     }
 
     // The password next, ahead of the login: both are asked for where both are set.
-    if (rule.password && cfg.passwordGiven !== true) {
+    if (rule.password && cfg.passwordGiven !== rule.password.hash) {
         if (!host) return { status: 403, reason: "host unknown" };
         const held = verifyEdgePassword(
             readCookie(req.cookie, EDGE_PASSWORD_COOKIE),
@@ -745,6 +764,8 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         if (!host) return { status: 403, reason: "host unknown" };
         const uri = parseUri(req.forwardedUri, proto, host);
         const trust = { secret: cfg.secret, keys: rule.keys };
+        const listed = (decision: GuardDecision): GuardDecision =>
+            decision.status === 200 ? (unlisted(rule, req, cfg) ?? decision) : decision;
         // Login handoff back from Polaris: mint the URL token into a same-domain cookie.
         // A route that carries public keys reads the Ed25519 token; Polaris sends the
         // HMAC one beside it for guards that predate them.
@@ -753,7 +774,10 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
                 uri.searchParams.get((rule.keys?.length ?? 0) > 0 ? "etoken" : "token") ?? "";
             const verified = verifyEdgeTokenFor(token, trust, cfg.now, host);
             if (verified && !loginTooOld(verified, rule, cfg.now)) {
-                const maxAge = Math.max(1, verified.exp - cfg.now);
+                // Kept past its expiry for when Polaris cannot be reached; until then an
+                // expired one is sent for another like always.
+                const until = Math.max(verified.exp, verified.away ?? 0);
+                const maxAge = Math.max(1, until - cfg.now);
                 return {
                     status: 302,
                     location: sameHostRedirect(uri.searchParams.get("redirect"), proto, host),
@@ -763,15 +787,19 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
             // Round the login again, back to where the visitor was headed - not to this
             // URL, whose token is the thing that just failed.
             const headedFor = sameHostRedirect(uri.searchParams.get("redirect"), proto, host);
-            return signIn(cfg, req, proto, rule, headedFor);
+            const asked = signIn(cfg, req, proto, rule, headedFor);
+            return asked.status === 200 ? { status: 302, location: headedFor } : asked;
         }
         const token = readCookie(req.cookie, cfg.cookieName);
-        const verified = verifyEdgeTokenFor(token, trust, cfg.now, host);
-        if (!verified) return signIn(cfg, req, proto, rule);
+        // Past its expiry only while Polaris is known to be gone, and only on a guard that
+        // holds the list of accounts Polaris shut out before it went.
+        const away = (cfg.intel?.at ?? 0) > 0 && signInDown(cfg, rule);
+        const verified = verifyEdgeTokenFor(token, trust, cfg.now, host, away);
+        if (!verified) return listed(signIn(cfg, req, proto, rule));
         // Older than this route takes, however long the token itself has left: a
         // private address re-decides who gets in every few minutes, and a token minted
         // before the address turned private never went through that decision at all.
-        if (loginTooOld(verified, rule, cfg.now)) return signIn(cfg, req, proto, rule);
+        if (loginTooOld(verified, rule, cfg.now)) return listed(signIn(cfg, req, proto, rule));
         // Polaris re-decided this account after the token was minted - its membership
         // moved, it was banned, or its sessions were revoked. Asked here rather than
         // inside the principal check below, because "this account may no longer come in
@@ -782,10 +810,9 @@ export function evaluate(req: GuardRequest, cfg: GuardConfig): GuardDecision {
         // With Polaris down that is a refusal rather than a redirect: the account was
         // re-decided, and nothing can re-decide it in its favour until Polaris is back.
         if (principalsSuperseded(verified, cfg.intel?.movedAt(verified.sub) ?? null)) {
-            return signIn(cfg, req, proto, rule);
+            return listed(signIn(cfg, req, proto, rule));
         }
-        const admitted = admits(verified, rule, cfg, req, proto);
-        return admitted.status === 200 ? (unlisted(rule, req, cfg) ?? admitted) : admitted;
+        return listed(admits(verified, rule, cfg, req, proto));
     }
     return unlisted(rule, req, cfg) ?? { status: 200 };
 }

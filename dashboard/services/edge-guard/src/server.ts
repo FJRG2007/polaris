@@ -31,7 +31,7 @@ export const GUARD_FEATURES_HEADER = "x-polaris-guard-features";
 
 /** What this guard enforces beyond the rules every guard has always read. `frame` is
  *  the proxy merging framing protection into the app's own response headers. */
-export const GUARD_FEATURES = "challenge,frame,ed25519,blocks,vacant,maintenance,password,protections,places,scripts";
+export const GUARD_FEATURES = "challenge,frame,ed25519,blocks,vacant,maintenance,password,reserve,protections,places,scripts";
 
 /** First value of a request header (Node lower-cases header names). */
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -190,16 +190,19 @@ export function createGuardServer(config: () => GuardConfig): Server {
         };
         const decision = evaluate(guardRequest, cfg);
         if (decision.status !== 401) return answer(decision);
-        void settlePassword(guardRequest, cfg, decision.password, {
+        const reserve = decision.reserve === true;
+        const attempt = {
             authorization: header(req, "authorization"),
             fromPage: header(req, PASSWORD_ATTEMPT_HEADER) !== undefined
-        })
+        };
+        void settlePassword(guardRequest, cfg, decision.password, attempt, reserve)
             .then((outcome) => {
                 if (outcome.kind === "decision") return answer(outcome.decision);
                 sendPassword(res, outcome, {
                     host: guardRequest.forwardedHost,
                     accept: guardRequest.accept,
-                    acceptLanguage: guardRequest.acceptLanguage
+                    acceptLanguage: guardRequest.acceptLanguage,
+                    reserve
                 });
             })
             .catch(() => {

@@ -7,6 +7,7 @@ import { expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
     remove: vi.fn(async () => ({})),
+    gone: vi.fn(async (_query: unknown) => ({})),
     scopes: vi.fn(async () => ({ count: 1 }))
 }));
 
@@ -17,7 +18,7 @@ vi.mock("@polaris/db", () => ({
             count: async () => 1,
             delete: db.remove
         },
-        setting: { deleteMany: async () => ({ count: 0 }) },
+        setting: { deleteMany: async () => ({ count: 0 }), upsert: db.gone },
         resourceScope: { deleteMany: db.scopes }
     }
 }));
@@ -45,6 +46,10 @@ const { deleteUser } = await import("@/lib/user-admin-service");
 it("drops the limits of a deleted account", async () => {
     expect(await deleteUser("admin", "gone")).toEqual({});
     expect(db.remove).toHaveBeenCalled();
+    // The services they were signed in to have to hear about it.
+    expect(db.gone).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { key: "edge-gone.gone" } })
+    );
     expect(db.scopes).toHaveBeenCalledWith({
         where: { principalType: "user", principalId: "gone" }
     });

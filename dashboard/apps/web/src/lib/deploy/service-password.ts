@@ -7,6 +7,7 @@
  */
 
 import { prisma } from "@polaris/db";
+import { resolveWaf } from "@/lib/waf-service";
 import { guardSupportsFeature } from "./router";
 import { syncAppRoutes } from "@/lib/deploy-service";
 import { hashLinkPassword } from "@polaris/core/link-password";
@@ -31,6 +32,9 @@ export interface ServicePasswordView {
     readonly direct: boolean;
     /** Every address that asks for it, a release's own ones last. */
     readonly addresses: readonly { readonly id: string; readonly address: string }[];
+    /** The one asked while nobody can sign in to Polaris: whether there is one. Null on a
+     *  service that asks nobody to sign in. */
+    readonly reserve: boolean | null;
 }
 
 /** Addresses one card offers a link to: the ones people use, and the latest previews. */
@@ -84,7 +88,7 @@ const SELECT = {
     edgeConfig: true,
     publishPort: true,
     target: { select: { kind: true } },
-    domains: { where: { enabled: true, servedBy: "polaris" }, select: { id: true }, take: 1 }
+    domains: { where: { enabled: true }, select: { servedBy: true, privateAccess: true } }
 } as const;
 
 export async function readServicePassword(applicationId: string): Promise<ServicePasswordView> {
@@ -92,8 +96,12 @@ export async function readServicePassword(applicationId: string): Promise<Servic
         where: { id: applicationId },
         select: SELECT
     });
-    const { password } = parseAppEdgeConfig(app.edgeConfig);
-    const servedHere = app.target.kind === "local" || app.domains.length > 0;
+    const { password, reserve } = parseAppEdgeConfig(app.edgeConfig);
+    const servedHere =
+        app.target.kind === "local" || app.domains.some((domain) => domain.servedBy === "polaris");
+    const signsIn =
+        app.domains.some((domain) => domain.privateAccess !== null) ||
+        (await resolveWaf(applicationId)).requireLogin;
     return {
         scope: password?.scope ?? null,
         open: password?.open ?? [],
@@ -102,7 +110,8 @@ export async function readServicePassword(applicationId: string): Promise<Servic
         addresses: (await coveredAddresses(applicationId)).map(({ id, address }) => ({
             id,
             address
-        }))
+        })),
+        reserve: signsIn ? reserve !== null : null
     };
 }
 
@@ -129,4 +138,22 @@ export async function saveServicePassword(
     });
     await syncAppRoutes();
     return true;
+}
+
+/** Save the one asked while nobody can sign in to Polaris, or take it off with null. */
+export async function saveServiceReserve(
+    applicationId: string,
+    password: string | null
+): Promise<void> {
+    const hash = password === null ? null : await hashLinkPassword(password);
+    const app = await prisma.application.findUniqueOrThrow({
+        where: { id: applicationId },
+        select: { edgeConfig: true }
+    });
+    const config = parseAppEdgeConfig(app.edgeConfig);
+    await prisma.application.update({
+        where: { id: applicationId },
+        data: { edgeConfig: JSON.stringify({ ...config, reserve: hash ? { hash } : null }) }
+    });
+    await syncAppRoutes();
 }

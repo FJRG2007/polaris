@@ -444,6 +444,8 @@
     "deploy.password.link": "Creó un enlace que evita la contraseña de un servicio",
     "deploy.password.off": "Quitó la contraseña de un servicio",
     "deploy.password.set": "Puso una contraseña a un servicio",
+    "deploy.reserve.off": "Quitó la contraseña de reserva de un servicio",
+    "deploy.reserve.set": "Puso una contraseña de reserva a un servicio",
     "deploy.maintenance.on": "Puso un servicio en mantenimiento",
     "deploy.edge.update": "Cambió los ajustes del borde",
     "deploy.env.create": "Creó un entorno",
