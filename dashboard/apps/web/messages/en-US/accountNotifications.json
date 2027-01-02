@@ -573,8 +573,8 @@
             "description": "A Polar answer finished, stopped or needs you while you were elsewhere."
         },
         "polarKeyBudget": {
-            "label": "An AI key is near or at its own limit",
-            "description": "A provider key reached 80% or all of a daily or monthly cap you set on it."
+            "label": "An AI key or app is near its limit",
+            "description": "A provider key or an app reached 80% of a cap set on it."
         },
         "storageUnreachable": {
             "label": "Upload storage is not reachable",

@@ -6,6 +6,7 @@
  * with a placeholder where the key goes - never a real one.
  */
 
+import { apiRoot } from "@/lib/api-addresses";
 import Link from "next/link";
 import { useAppUrl } from "@/components/app-url";
 import { curlCommand } from "@/lib/api-docs/curl";
@@ -54,6 +55,7 @@ export function ApiReferenceView({
 }) {
     const t = useTranslations("account");
     const appBase = useAppUrl();
+    // The paths below carry `/api` themselves on the dashboard's address.
     const base = apiBase ?? appBase;
     const tags = [...new Set(entries.map((entry) => entry.tag))];
     // i18n-ignore: an HTTP header, typed as is
@@ -114,12 +116,12 @@ export function ApiReferenceView({
                     {/* An address, not code: a highlighter has nothing to paint in
                         a bare URL, so it is a value in the code blocks' frame. */}
                     <code
-                        title={base}
+                        title={apiRoot(apiBase, appBase)}
                         className={cn(settingType.small, "min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 p-3 font-mono leading-relaxed")}
                     >
-                        {base}
+                        {apiRoot(apiBase, appBase)}
                     </code>
-                    <CopyButton value={base} />
+                    <CopyButton value={apiRoot(apiBase, appBase)} />
                 </div>
             </section>
 

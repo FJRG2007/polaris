@@ -15,6 +15,8 @@ import Link from "next/link";
 import { EditorsCard } from "./polar-editors";
 import { useEffect, useState } from "react";
 import { useAppUrl } from "@/components/app-url";
+import { apiRoot } from "@/lib/api-addresses";
+import { gatewayBases } from "@/lib/polar/gateway/snippets";
 import { activeProfileOf, profilesOf, type PolarRouting, type ProfileOp } from "@/lib/polar/routing";
 import type { RouteScoreRow } from "@/lib/polar/routing-scores";
 import { ProfilesEditor, RouteScores, SessionRoutingSettings } from "@/components/polar/routing-profiles";
@@ -51,7 +53,14 @@ function writeCache(screen: RoutingScreen) {
     }
 }
 
-export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) {
+export function PolarRoutingSettings({
+    part,
+    apiHost = null
+}: {
+    part: "fallbacks" | "tools";
+    /** The API's own hostname as a base URL, when it has a working one. */
+    apiHost?: string | null;
+}) {
     const t = useTranslations("polar");
     const toast = useToast();
     const { answer } = useSettingsModels();
@@ -222,7 +231,7 @@ export function PolarRoutingSettings({ part }: { part: "fallbacks" | "tools" }) 
             ) : (
                 <EditorSkeleton />
             )}
-            {part === "tools" ? <ConnectCard /> : null}
+            {part === "tools" ? <ConnectCard apiHost={apiHost} /> : null}
             {part === "tools" ? <EditorsCard /> : null}
             {confirmElement}
         </section>
@@ -265,22 +274,22 @@ function EditorSkeleton() {
 
 /** The two endpoints a coding tool is pointed at, on the deployment's own
  *  address, and where the key it signs in with is made. */
-function ConnectCard() {
+function ConnectCard({ apiHost }: { apiHost: string | null }) {
     const t = useTranslations("polar");
-    const base = useAppUrl().replace(/\/+$/, "");
+    const bases = gatewayBases(apiRoot(apiHost, useAppUrl()));
     const endpoints = [
         {
             id: "anthropic",
             title: t("routing.connect.anthropic"),
             hint: t("routing.connect.anthropicHint"),
-            url: `${base}/api`,
+            url: bases.anthropic,
             variables: ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"]
         },
         {
             id: "openai",
             title: t("routing.connect.openai"),
             hint: t("routing.connect.openaiHint"),
-            url: `${base}/api/v1`,
+            url: bases.openai,
             variables: []
         }
     ];

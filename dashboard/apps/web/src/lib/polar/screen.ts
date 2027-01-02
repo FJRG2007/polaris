@@ -52,6 +52,7 @@ export const SCREEN_RECORDS: readonly ScreenRecord[] = [
     { route: "/account/plugins/[pluginId]", kind: "device plugin", id: "pluginId" },
     { route: "/account/addons/[pluginId]", kind: "device plugin", id: "pluginId" },
     { route: "/account/app/[category]", kind: null },
+    { route: "/account/api-keys/apps/[appId]", kind: "polar app", id: "appId" },
     { route: "/account/api-keys/[keyId]/usage", kind: "api key", id: "keyId" },
     { route: "/account/api-keys/[keyId]", kind: "api key", id: "keyId" },
     { route: "/account/assistants/[id]", kind: "connection", id: "id" },

@@ -155,6 +155,20 @@ const CUES = {
     }
     return finish(out, rate, 0.8);
   },
+  // Somebody frightened: a voice that jumps up, wavers and falls away, with breath in it
+  scream: (rate) => {
+    const out = new Float32Array(Math.floor(rate * 0.7));
+    const breath = bandpass(noise(out.length, seeded(97), rate, 0.3, 0.05), rate, 2600, 1.2);
+    let phase = 0;
+    for (let i = 0; i < out.length; i++) {
+      const u = i / out.length;
+      const pitch = 760 + 420 * Math.sin(Math.PI * Math.min(1, u * 1.4)) + 35 * Math.sin((2 * Math.PI * 11 * i) / rate);
+      phase += (2 * Math.PI * pitch) / rate;
+      const voice = Math.sin(phase) + 0.5 * Math.sin(2 * phase) + 0.3 * Math.sin(3 * phase);
+      out[i] = (voice + breath[i]) * Math.sin(Math.PI * u) ** 0.6;
+    }
+    return finish(out, rate, 0.7);
+  },
   // The snap of a supersonic round
   snap: (rate) => finish(noise(Math.floor(rate * 0.02), seeded(53), rate, 0.0018), rate, 0.9),
   // Where a round lands
