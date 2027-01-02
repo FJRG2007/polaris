@@ -5937,12 +5937,15 @@ async function releaseTakenDown(applicationId: string, deploymentId: string): Pr
  * Refused when the release it was planned against is no longer the one serving:
  * a deploy ahead of it in the queue replaced that release, and running the step
  * would bring the old one back. Otherwise, when it goes down to fewer copies, the
- * edge is pointed at that many first, so the copies it removes are no longer
- * dialed by the time they go.
+ * edge is pointed at that many first and given the time a deploy gives it, so the
+ * copies it removes are neither dialed nor answering anybody by the time they go.
  */
-async function prepareScale(releaseId: string, replicas: number): Promise<string | null> {
-    const serving = await prisma.application.count({ where: { currentDeploymentId: releaseId } });
-    if (serving === 0) {
+export async function prepareScale(releaseId: string, replicas: number): Promise<string | null> {
+    const serving = await prisma.application.findFirst({
+        where: { currentDeploymentId: releaseId },
+        select: { drainSeconds: true, target: { select: { hostId: true } } }
+    });
+    if (!serving) {
         return "The release this was to scale was replaced by a deploy that ran first. Scaling again applies the count to the one serving now.";
     }
     const release = await prisma.deployment.findUnique({
@@ -5951,7 +5954,15 @@ async function prepareScale(releaseId: string, replicas: number): Promise<string
     });
     if (release?.replicas && replicas < release.replicas) {
         await prisma.deployment.update({ where: { id: releaseId }, data: { replicas } });
-        await syncAppRoutes().catch(() => undefined);
+        if (!(await switchEdge(serving.target.hostId))) {
+            // It still sends visitors to all of them.
+            await prisma.deployment.update({
+                where: { id: releaseId },
+                data: { replicas: release.replicas }
+            });
+            return "The copies were kept: the server could not be told to stop sending visitors to them. Save it again once the server answers.";
+        }
+        await drain(serving.drainSeconds);
     }
     return null;
 }
