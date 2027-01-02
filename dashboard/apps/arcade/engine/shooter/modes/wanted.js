@@ -1,6 +1,6 @@
 // A game mode is a plugin: when and how many opponents join, and how the player's deeds are judged. This one is the
-// wanted level (combat-ai.js): it climbs with what the player does and each star allows more crew at once.
-import { crewBudget, stars } from '../combat/combat-ai.js';
+// open city: a couple of armed crews roam it, and the wanted level brings the police (police.js) on top of them.
+import { crewBudget } from '../combat/combat-ai.js';
 
 /** @typedef {{ id: string, spawnInterval: number, budget: (shooter: object) => number }} GameMode */
 
@@ -8,7 +8,7 @@ import { crewBudget, stars } from '../combat/combat-ai.js';
 export const wantedMode = Object.freeze({
   id: 'wanted',
   spawnInterval: 8,
-  budget: (shooter) => crewBudget(stars(shooter.wanted))
+  budget: () => crewBudget(0)
 });
 
 /** Nobody comes: a range to practise in. */

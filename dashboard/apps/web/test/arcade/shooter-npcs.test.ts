@@ -78,7 +78,7 @@ describe("a passer-by shared by a session", () => {
         world.peers = new Map([["b", { id: "b", x: 0, z: 0 }]]);
         world.onEvent("b", false, sent[0]);
         expect(host.person.struck).toBeTruthy();
-        expect(shooter.heat).toHaveBeenCalledWith("takedown");
+        expect(shooter.heat).toHaveBeenCalledWith("takedown", "b");
 
         follower.system.mirror(host.system.report());
         expect(follower.person.struck).toBeTruthy();

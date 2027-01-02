@@ -679,6 +679,8 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   }
 
   /** Sends `p` running from `from`; true when they have only now taken fright. */
+  const SCREAM_AGAIN = 20;
+
   function frighten(p, from) {
     const fresh = clock >= p.panicUntil;
     if (fresh) {
@@ -865,7 +867,11 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         p.brawlUntil = clock + 14;
         continue;
       }
-      if (frighten(p, threat) && screams.length < 3) screams.push({ x: p.x, y: 1.6, z: p.z });
+      // A voice only as the fright sets in, and not again from the same person for a while
+      if (frighten(p, threat) && screams.length < 3 && clock >= (p.screamAfter ?? 0)) {
+        p.screamAfter = clock + SCREAM_AGAIN;
+        screams.push({ x: p.x, y: 1.6, z: p.z, female: p.female, seed: p.seed });
+      }
     }
     return screams;
   }

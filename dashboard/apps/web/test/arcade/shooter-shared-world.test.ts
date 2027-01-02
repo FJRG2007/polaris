@@ -140,6 +140,7 @@ describe("the people in a car", () => {
         expect(occupantPlan({ police: true, wrecked: false, roll: 0 }).action).toBe("fight");
         expect(occupantPlan({ police: false, wrecked: false, roll: 0.1 }).action).toBe("run");
         expect(occupantPlan({ police: false, wrecked: false, roll: 0.9 }).action).toBe("drive");
+        expect(occupantPlan({ police: false, wrecked: false, roll: 0.95 }).action).toBe("fight");
         expect(occupantPlan({ police: true, wrecked: true, roll: 0 }).action).toBe("down");
     });
 });

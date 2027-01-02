@@ -13,15 +13,19 @@ const LAYOUTS = {
   yard: {
     half: { x: 30, z: 38 }, hillRadius: 6, cars: [[20, 2, 0.3]],
     obstacles: mirror([
+      // Screens before each spawn: nobody is seen from the other side's, and the three ways out stay open
+      ['wall', 0, 29, 12, 1.2, 2.4], ['wall', -12, 29, 7, 1.2, 2.4], ['wall', 12, 29, 7, 1.2, 2.4],
       ['wall', -10, 18, 4, 16, 4], ['wall', 10, 17, 4, 14, 4], ['barrier', 0, 8, 6, 0.6, 1.1], ['crate', -4, 19, 2, 2, 1.1],
       ['crate', -20, 7, 2.4, 2.4, 1.1], ['crate', -22.4, 7, 2.4, 2.4, 2.2], ['kiosk', 19, 11, 3, 3, 2.8],
-      ['barrier', -21, 23, 6, 0.6, 1.1], ['bench', 4, 24, 2.4, 0.7, 0.9]
+      ['barrier', -21, 23, 6, 0.6, 1.1], ['bench', 4, 24, 2.4, 0.7, 0.9], ['deck', 24, 28, 8, 9, 1.1]
     ])
   },
   // The docks: long lanes between containers, with a loading deck on each flank
   docks: {
     half: { x: 26, z: 44 }, hillRadius: 7, cars: [[0, 20, 1.57]],
     obstacles: mirror([
+      // Screens before each spawn: nobody is seen from the other side's, and the three ways out stay open
+      ['wall', 0, 35, 12, 1.2, 2.4], ['wall', -12, 35, 7, 1.2, 2.4], ['wall', 12, 35, 7, 1.2, 2.4],
       ['container', -9, 8, 2.6, 18, 2.6], ['container', -9, 30, 2.6, 8, 2.6], ['container', 9, 24, 2.6, 14, 2.6],
       ['crate', -18, 18, 3, 3, 1.1], ['crate', -18, 21, 3, 3, 2.2], ['crate', 17, 6, 2, 2, 1.4],
       ['deck', 20, 30, 7, 8, 1.1], ['barrier', 0, 12, 6, 0.6, 1.1]
@@ -31,6 +35,8 @@ const LAYOUTS = {
   court: {
     half: { x: 34, z: 34 }, hillRadius: 7, cars: [],
     obstacles: mirror([
+      // Screens before each spawn: nobody is seen from the other side's, and the three ways out stay open
+      ['wall', 0, 25, 12, 1.2, 2.4], ['wall', -12, 25, 7, 1.2, 2.4], ['wall', 12, 25, 7, 1.2, 2.4],
       ['train', -15, 0, 3, 18, 3], ['pillar', -6, 13, 1.4, 1.4, 4], ['pillar', 6, 13, 1.4, 1.4, 4], ['pillar', -6, 22, 1.4, 1.4, 4],
       ['pillar', 16, 20, 1.4, 1.4, 4], ['deck', -27, 9, 8, 12, 0.9], ['kiosk', 22, 10, 4, 3, 2.8],
       ['bench', 0, 9, 3, 0.7, 0.9], ['barrier', 10, 22, 6, 0.6, 1.1], ['crate', 27, 2, 2, 3, 1.4]
@@ -40,6 +46,8 @@ const LAYOUTS = {
   roofs: {
     half: { x: 30, z: 32 }, hillRadius: 6, cars: [],
     obstacles: mirror([
+      // Screens before each spawn: nobody is seen from the other side's, and the three ways out stay open
+      ['wall', 0, 23, 12, 1.2, 2.4], ['wall', -12, 23, 7, 1.2, 2.4], ['wall', 12, 23, 7, 1.2, 2.4],
       ['wall', -10, 12, 5, 5, 3], ['wall', 13, 5, 3, 10, 2.4], ['unit', 0, 9, 4, 2, 1.3], ['deck', -23, 5, 8, 10, 1],
       ['crate', -18, 5, 2, 2, 0.5], ['unit', 5, 18, 3, 3, 1.4], ['pillar', 20, 18, 3.4, 3.4, 3.5], ['unit', -18, 21, 5, 2, 1.3]
     ])

@@ -7,7 +7,6 @@ import * as THREE from 'three/webgpu';
 import { parseArenaMode } from './match.js';
 import { arenaMap } from '../world/arenas.js';
 import { buildArenaScenery } from '../world/arena-scenery.js';
-import { createWeaponState } from '../combat/weapons.js';
 import { boxSolid, roundSolid } from '../world/solids.js';
 import { arenaKill, arenaTick, createArena, finish, ladderWeapon } from './arena.js';
 import { seatHumans } from '../net/rules.js';
@@ -222,7 +221,7 @@ export class MatchDirector {
   }
 
   buildArena(map) {
-    const root = this.root = buildArenaScenery(map);
+    const root = this.root = buildArenaScenery(map, this.shooter.arenaKit?.() ?? null);
     this.flagMeshes = [];
     this.hillMesh = null;
     this.scene.add(root);
@@ -278,10 +277,7 @@ export class MatchDirector {
     const shooter = this.shooter;
     const weapon = ladderWeapon(shooter.order, this.arena.entrants[id].kills);
     if (id === 0) {
-      shooter.current = weapon;
-      shooter.unarmed = false;
-      shooter.inventory = { [weapon]: createWeaponState(shooter.weapons[weapon]) };
-      shooter.anim.shown = null;
+      shooter.resetLoadout(weapon);
       return;
     }
     const member = shooter.crew.find((m) => m.alive && m.entrant === id);

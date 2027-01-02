@@ -71,6 +71,8 @@ import { bryantParkLawn } from "./landmarks.js";
 import { BODY_SPECS } from "./cars.js";
 import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
 import { MatchLobby } from "../../../engine/shooter/ui/match-lobby.js";
+import { LobbyScene } from "../../../engine/shooter/ui/lobby-scene.js";
+import { InventoryScreen } from "../../../engine/shooter/ui/inventory-screen.js";
 import { MatchDirector } from "../../../engine/shooter/modes/director.js";
 import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
 import { installBrowserGuards } from "./browser-defaults.js";
@@ -78,6 +80,8 @@ import { startRenderer } from "./graphics-start.js";
 import { Shooter } from "../../../engine/shooter/combat/shooter.js";
 import { wantedMode } from "../../../engine/shooter/modes/wanted.js";
 import { NEW_YORK_THEME } from "./theme.js";
+import { createPoliceBody, createWreckBody } from "./police-units.js";
+import { createArenaKit } from "./arena-kit.js";
 
 // js/main.js
 // Main entry point for New York City (Midtown Manhattan) in Three.js WebGPURenderer & TSL (three.js, bundled by the app build)
@@ -548,7 +552,13 @@ async function initApp() {
     controllerManager.ejectDriver = (car, from) => shooter.ejectDriver(car, from);
     // Drivers who are shot at or rammed stop or floor it (vehicles/occupants.js)
     shooter.traffic = trafficSystem.takeable;
-    shooter.others = () => remotePlayers.list().filter((p) => p.mode === "person");
+    // The police drive the same streets as everybody else (modes/police.js)
+    shooter.roads = () => trafficSystem.network.nodes;
+    shooter.unitBody = createPoliceBody;
+    shooter.wreckBody = createWreckBody;
+    shooter.arenaKit = createArenaKit;
+    // On foot, for keeping bodies apart; with `all`, who sits in which car (vehicles/seated.js)
+    shooter.others = (want) => (want?.all ? remotePlayers.sitters() : remotePlayers.list().filter((p) => p.mode === "person"));
     await stepDone("postFX");
 
     // Arenas hide the whole city, and no match but the open city has traffic or passers-by
@@ -628,6 +638,7 @@ async function initApp() {
             [["Shift"], "sprint"],
             [["Space"], "up"],
             [["C", "Ctrl"], "crouch"],
+            [["Shift", "C"], "slide"],
             [["E"], "enter"],
             [["RightClick"], "aim"],
             [["Click"], "fire"],
@@ -675,7 +686,7 @@ async function initApp() {
     // On foot a row shows the keys the player has bound
     const BOUND = {
         W: "forward", A: "left", S: "backward", D: "right", Shift: "sprint", Space: "jump", C: "crouch",
-        RightClick: "aim", Click: "fire", E: "interact", F: "exit", M: "map", Tab: "menu"
+        RightClick: "aim", Click: "fire", E: "interact", F: "exit", M: "map", Tab: "inventory", P: "menu", Q: "shield"
     };
     const boundName = (key) => (BOUND[key] ? keyLabel(bindings.keys[BOUND[key]], t) : keyName(key));
     const modeHints = (mode) =>
@@ -692,7 +703,9 @@ async function initApp() {
             {
                 title: t("controls.general"),
                 rows: [
-                    [["1", "2", "3", "4"], t("controls.weapons")],
+                    [["1", "2", "3", "4", "5"], t("controls.weapons")],
+                    [[boundName("Tab"), "I"], t("shooter.inventory.title")],
+                    [[boundName("Q")], t("shooter.inventory.use")],
                     [[boundName("E")], t("controls.enter")],
                     [[boundName("E"), boundName("F")], t("controls.exit")],
                     [["T"], t("shooter.vehicle.seat")],
@@ -701,7 +714,7 @@ async function initApp() {
                     [["M"], t("controls.map")],
                     [["H"], t("controls.hud")],
                     [["N"], t("controls.sound")],
-                    [["Tab", "Esc"], t("controls.menu")]
+                    [[boundName("P"), "Esc"], t("controls.menu")]
                 ]
             }
         ];
@@ -742,6 +755,7 @@ async function initApp() {
                           [[t("controls.dpadSides")], t("controls.padWeapon")],
                           [[b(0)], t("controls.padJump")],
                           [[b(1)], t("controls.person.crouch")],
+                          [[b(10), b(1)], t("controls.person.slide")],
                           [[b(10)], t("controls.person.sprint")]
                       ]
                     : []),
@@ -755,7 +769,8 @@ async function initApp() {
                 [[b(3)], t("controls.padUse")],
                 [[b(4), b(5)], t("controls.padCamera")],
                 [["↑", "↓"], t("controls.padZoom")],
-                [[b(8)], t("controls.padMap")],
+                [[b(8)], t("controls.padInventory")],
+                [[b(12)], t("controls.padMap")],
                 [[b(9)], t("controls.padMenu")],
                 ...(pad && !gamepadControls.standard ? [[["?"], t("controls.padUnmapped")]] : [])
             ]
@@ -1043,6 +1058,13 @@ async function initApp() {
         }
     });
     gameMenu.hudLayout = createHudLayout();
+    const inventory = new InventoryScreen({
+        shooter,
+        onOpenChange: setPaused,
+        blocked: () => !playing || gameMenu.isOpen || startScreen?.isOpen || lobby?.isOpen || mapSystem.isFullMapOpen
+    });
+    shooter.combatHud.bag.addEventListener("click", () => inventory.open());
+    gamepadControls.callbacks.inventory = inventory;
     gamepadControls.callbacks.menu = gameMenu;
     // The menu and the start screen both hold the city still while they are open
     function setPaused(open) {
@@ -1063,7 +1085,7 @@ async function initApp() {
     cameraSystem.onLockLost = () => gameMenu.openFromLockLoss();
     // The mouse is captured for on-foot look only while nothing else on screen needs the pointer
     cameraSystem.lockAllowed = () =>
-        playing && !paused && !startScreen?.isOpen && !lobby?.isOpen && !mapSystem.isFullMapOpen;
+        playing && !paused && !inventory.isOpen && !startScreen?.isOpen && !lobby?.isOpen && !mapSystem.isFullMapOpen;
     // Before anything moves, the reader picks how they play (start-screen.js); it opens once the city is on screen
     // A phone paired from the start screen is one more gamepad (phone-pad.js)
     const phonePad = new PhonePad();
@@ -1071,7 +1093,7 @@ async function initApp() {
     gamepadControls.remote = tvRemote;
     tvRemote.name = () => t("start.tvRemote");
     tvRemote.context = () => ({
-        menu: Boolean(startScreen?.isOpen || lobby?.isOpen || gameMenu.isOpen),
+        menu: Boolean(startScreen?.isOpen || lobby?.isOpen || gameMenu.isOpen || inventory.isOpen),
         mode: controllerManager.activeMode,
         use: canUse()
     });
@@ -1089,6 +1111,7 @@ async function initApp() {
             if (startScreen.view === "main") return false;
             startScreen.goBack();
         } else if (mapSystem.isFullMapOpen) mapSystem.toggleFullMap(false);
+        else if (inventory.isOpen) inventory.close();
         else if (gameMenu.isOpen) {
             if (key === "back") gameMenu.goBack();
             else gameMenu.close();
@@ -1135,6 +1158,8 @@ async function initApp() {
     });
     let matchChosen = false;
     lobby = new MatchLobby({
+        stage: (dialog) => new LobbyScene(dialog, quality),
+        onReady: (on) => sharedWorld?.ready(on),
         onStart: (settings) => {
             matchChosen = true;
             // With others, the match is the one the host runs
@@ -1158,10 +1183,7 @@ async function initApp() {
         restore: () => controllerManager.fleet.setSpots(soloSpots.map((s) => ({ ...s }))),
         closeLobby: () => {
             matchChosen = true;
-            if (!lobby.isOpen) return;
-            lobby.isOpen = false;
-            lobby.dialog.close();
-            setPaused(false);
+            if (lobby.dismiss()) setPaused(false);
         }
     });
     onPlayers((players) => sharedWorld.onPlayers(players));
@@ -1439,7 +1461,12 @@ async function initApp() {
         viewPosition.copy(cameraSystem.camera.position);
         colorGrade.update(cameraSystem.camera, lightingSystem.sunLight.position, rawDt);
         pipelineGate.setNearRadius(warmedUp ? 0 : FIRST_FRAME_RADIUS);
-        renderPipeline.render();
+        // On the match screen its own scene is drawn instead of the city (engine/shooter/ui/lobby-scene.js)
+        if (warmedUp && lobby?.isOpen && lobby.scene) {
+            const party = sharedWorld?.party(t("lobby.you")) ?? [{ id: "me", name: t("lobby.you") }];
+            lobby.scene.update(dt, party, window.innerWidth, window.innerHeight);
+            lobby.scene.render(renderer);
+        } else renderPipeline.render();
         // A pipeline that never turns up (a driver that fails it without an error) must not hold the loading screen: no
         // progress for STALL_MS and the game starts with what it has
         if (pipelineGate.stats.builtNear !== lastBuiltNear) {

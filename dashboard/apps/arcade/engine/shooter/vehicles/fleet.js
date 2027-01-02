@@ -211,6 +211,9 @@ class VehicleFleet {
     }
     view.used = true;
     view.set?.(spot.look);
+    view.mesh.traverse?.((part) => {
+      part.userData.glass = spot.glass ?? 0;
+    });
     spot.y ??= this.controller.getGroundHeight(spot.x, spot.z);
     view.mesh.position.set(spot.x, spot.y, spot.z);
     view.mesh.rotation.y = spot.heading;

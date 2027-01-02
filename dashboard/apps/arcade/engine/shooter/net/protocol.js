@@ -47,7 +47,9 @@ export const EVENTS = Object.freeze({
   down: { check: shape({ by: maybe(str), bot: maybe(int), w: maybe(str), a: maybe(list(str, 8)), npc: maybe(str), out: maybe(bool) }) },
   feed: { host: true, check: shape({ k: maybe(str), v: str, w: maybe(str), a: maybe(list(str, 8)), out: bool }) },
   up: { check: shape({}) },
-  held: { check: shape({ w: maybe(str), reload: bool }) },
+  held: { check: shape({ w: maybe(str), reload: bool, s: maybe(bool), seat: maybe(int) }) },
+  ready: { check: shape({ on: bool }) },
+  glass: { check: shape({ k: maybe(int), id: maybe(str), g: int }) },
   react: { check: shape({ k: maybe(num), x: num, z: num, heading: num, police: bool, wrecked: bool }) },
   eject: { check: shape({ x: num, z: num, heading: num }) },
   npchit: { check: shape({ i: int, x: num, z: num, dmg: num, ram: bool }) },
@@ -58,7 +60,9 @@ export const EVENTS = Object.freeze({
   state: {
     host: true,
     check: shape({
-      n: int, bots: list(bot, 32), heat: maybe(num),
+      n: int, bots: list(bot, 32),
+      cops: maybe(list(numbers(6), 14)),
+      wanted: maybe(list((v) => Array.isArray(v) && v.length === 3 && str(v[0]) && int(v[1]) && int(v[2]), 32)),
       entrants: maybe(list((v) => Array.isArray(v) && v.length === 2 && str(v[0]) && int(v[1]), 32)),
       score: maybe(list(num, 32)), flags: maybe(list(shape({ x: num, z: num, holder: maybe(int) }), 2)),
       hill: maybe(num), left: maybe(num), round: maybe(int), over: maybe(bool), winner: maybe(int),

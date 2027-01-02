@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Every arena map is a place: spawns stand clear inside its walls, the sides can reach each other, and it is drawn. */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ARENA_MAP_IDS } from "../../../arcade/engine/shooter/modes/match.js";
 import { arenaMap } from "../../../arcade/engine/shooter/world/arenas.js";
 import { ARENA_THEMES, buildArenaScenery } from "../../../arcade/engine/shooter/world/arena-scenery.js";
@@ -40,6 +40,29 @@ describe.each(ARENA_MAP_IDS)("the %s arena", (id) => {
             }
         }
         expect(seen.has(key(to))).toBe(true);
+    });
+
+    it("lets neither side see the other from where it comes in", () => {
+        type Point = { x: number; z: number };
+        const blocks = (a: Point, b: Point, o: Box) => Array.from({ length: 401 }, (_, i) => i / 400)
+            .some((t) => inside({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, o, 0));
+        const tall = solids.filter((o) => o.h >= 1.6);
+        for (const a of map.spawns[0]) for (const b of map.spawns[1]) expect(tall.some((o) => blocks(a, b, o))).toBe(true);
+    });
+
+    it("is the same from both ends and has ground to climb to", () => {
+        const obstacles = map.obstacles as Box[];
+        const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+        for (const o of obstacles) {
+            expect(obstacles.some((p) => p.kind === o.kind && near(p.x, 2 * map.hill.x - o.x) && near(p.z, 2 * map.hill.z - o.z))).toBe(true);
+        }
+        expect(obstacles.some((o) => o.h > 0.4 && o.h <= 1.5)).toBe(true);
+    });
+
+    it("is built of the game's own buildings where it gives them", () => {
+        const building = vi.fn(() => null);
+        buildArenaScenery(map, { building, ground: () => null, prop: () => null });
+        expect(building.mock.calls.length).toBeGreaterThan(40);
     });
 
     it("is drawn with its own textured ground and walls", () => {

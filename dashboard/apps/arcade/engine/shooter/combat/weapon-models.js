@@ -53,6 +53,21 @@ const PARTS = {
     ['polymer', 'box', 0.012, 0.055, 0.012, 0.12, 0.42], // front sight
     ['dot', 'box', 0.012, 0.012, 0.004, 0.15, -0.052]
   ],
+  sniper: [
+    ['steel', 'box', 0.062, 0.085, 0.3, 0.055, 0.03], // receiver
+    ['trim', 'box', 0.066, 0.06, 0.34, 0.04, 0.34], // forestock
+    ['steel', 'tube', 0.018, 0.5, 0.068, 0.72], // long barrel
+    ['polymer', 'tube', 0.028, 0.07, 0.068, 1.0], // muzzle brake
+    ['polymer', 'box', 0.048, 0.13, 0.06, -0.04, -0.04, 0.3], // grip
+    ['polymer', 'box', 0.044, 0.08, 0.07, -0.025, 0.09], // magazine
+    ['trim', 'box', 0.056, 0.1, 0.24, 0.025, -0.23, -0.06], // stock
+    ['polymer', 'box', 0.062, 0.14, 0.028, 0.015, -0.36], // butt plate
+    ['polymer', 'tube', 0.03, 0.34, 0.165, 0.04], // scope tube
+    ['polymer', 'tube', 0.045, 0.07, 0.165, 0.23], // objective bell
+    ['steel', 'box', 0.02, 0.045, 0.04, 0.122, -0.05], // rear ring
+    ['steel', 'box', 0.02, 0.045, 0.04, 0.122, 0.13], // front ring
+    ['dot', 'box', 0.012, 0.012, 0.004, 0.165, -0.132]
+  ],
   shotgun: [
     ['steel', 'box', 0.066, 0.095, 0.24, 0.055, 0.02], // receiver
     ['steel', 'tube', 0.024, 0.46, 0.085, 0.37], // barrel
@@ -74,6 +89,7 @@ const WEAPON_POINTS = {
   pistol: { muzzle: [0, 0.078, 0.23], sight: 0.124, grip: [0, -0.025, -0.02], support: [0.022, -0.045, -0.01], magazine: [0, -0.13, -0.04] },
   smg: { muzzle: [0, 0.07, 0.35], sight: 0.166, grip: [0, -0.04, -0.03], support: [0, 0.025, 0.22], magazine: [0, -0.15, 0.12] },
   rifle: { muzzle: [0, 0.068, 0.72], sight: 0.15, grip: [0, -0.035, -0.04], support: [0, 0.005, 0.3], magazine: [0, -0.13, 0.12] },
+  sniper: { muzzle: [0, 0.068, 1.04], sight: 0.165, grip: [0, -0.035, -0.04], support: [0, 0.0, 0.33], magazine: [0, -0.08, 0.09] },
   shotgun: { muzzle: [0, 0.085, 0.61], sight: 0.128, grip: [0, -0.03, -0.07], support: [0, 0.01, 0.31], magazine: [0, -0.01, 0.08] }
 };
 

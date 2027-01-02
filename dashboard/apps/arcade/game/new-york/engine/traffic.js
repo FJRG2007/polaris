@@ -1594,7 +1594,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     v.dl = v.dlv = 0;
     v.evade = v.alarm = v.panicUntil = v.panicAcc = 0;
       v.halted = false;
-      v.reacted = v.condition = undefined;
+      v.reacted = v.condition = v.glass = v.driverHealth = undefined;
       v.pin = null;
       v.heldUntil = 0;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
@@ -1722,7 +1722,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     const b0 = brakeLamp(c.acc, c.speed);
     const b1 = blinkOn && c.blink < 0 ? 1 : 0;
     const b2 = blinkOn && c.blink > 0 ? 1 : 0;
-    const b3 = c.style;
+    const b3 = c.style + 256 * (c.glass ?? 0);
     if (state[o4] !== b0 || state[o4 + 1] !== b1 || state[o4 + 2] !== b2 || state[o4 + 3] !== b3) {
       state[o4] = b0;
       state[o4 + 1] = b1;
@@ -2092,6 +2092,19 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       const color = new THREE.Color(best.paint[0], best.paint[1], best.paint[2]).getHex();
       return { ref: best, x: best.x, z: best.z, heading: best.yaw, speed: best.speed, look: { body: best.bodyType, color } };
     },
+    // The patrol car nearest to (x, z), taken out of the traffic to answer a call from where it is
+    takePatrol(x, z, reach = 320) {
+      let best = null, bestDistance = reach;
+      for (const v of cars) {
+        if (!v.edge || !v.isPolice || v.halted) continue;
+        const distance = Math.hypot(v.x - x, v.z - z);
+        if (distance < bestDistance) [best, bestDistance] = [v, distance];
+      }
+      if (!best) return null;
+      const from = { x: best.x, z: best.z, heading: best.yaw };
+      this.take(best);
+      return from;
+    },
     // The cars and buses a round can strike
     around(x, z, reach) {
       const out = [];
@@ -2118,7 +2131,7 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       v.edge = null;
       v.condition = undefined;
       v.halted = false;
-      v.reacted = undefined;
+      v.reacted = v.glass = v.driverHealth = undefined;
       v.pin = null;
       v.heldUntil = 0;
     },
@@ -2507,9 +2520,10 @@ function createHighwayTraffic(scene, lanes) {
       const brake = c.acc < -1.2 ? 1 : 0; // brake lights
       const state = attrs.carState.array;
       const o4 = slot * 4;
-      if (state[o4] !== brake || state[o4 + 3] !== c.style) {
+      const coded = c.style + 256 * (c.glass ?? 0);
+      if (state[o4] !== brake || state[o4 + 3] !== coded) {
         state[o4] = brake;
-        state[o4 + 3] = c.style;
+        state[o4 + 3] = coded;
         dirtyState.add(mesh);
       }
 

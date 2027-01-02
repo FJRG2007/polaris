@@ -72,8 +72,11 @@ function shaped(o, w, h, d, tile) {
   return geometry;
 }
 
-/** Everything of `map` there is to see, as one group: its ground is named `ArenaGround`. */
-export function buildArenaScenery(map) {
+/**
+ * Everything of `map` there is to see, as one group: its ground is named `ArenaGround`. `kit` is the game's own city
+ * ({ building, ground, prop }), used where it has something; without one every surface is a texture drawn here.
+ */
+export function buildArenaScenery(map, kit = null) {
   const theme = ARENA_THEMES[map.id] ?? ARENA_THEMES.yard;
   const root = new THREE.Group();
   root.name = 'MatchArena';
@@ -91,17 +94,37 @@ export function buildArenaScenery(map) {
   };
   const { x: cx, z: cz } = map.hill;
   const { x: hx, z: hz } = map.half;
-  add('ground', theme.ground, cx, -0.1, cz, hx * 2 + 2, 0.2, hz * 2 + 2).name = 'ArenaGround';
+  const floor = add('ground', theme.ground, cx, -0.1, cz, hx * 2 + 2, 0.2, hz * 2 + 2);
+  floor.name = 'ArenaGround';
+  floor.material = kit?.ground(map.id) ?? floor.material;
+  // A building of the game's, or a textured block where it has none
+  const building = (surface, x, y, z, w, h, d, edge = false) => {
+    const own = kit?.building({ x, y, z, w, h, d }, { id: map.id, edge });
+    if (own) root.add(own);
+    else add('block', surface, x, y, z, w, h, d);
+  };
   // The street outside, so no edge of the world is ever seen
   add('ground', ['asphalt', 0x3a3c42, 8], cx, -theme.below - 0.2, cz, 600, 0.2, 600);
   if (theme.below > 1) add('block', ['windows', 0x8a6a58, 6], cx, -theme.below / 2 - 0.2, cz, hx * 2 + 2, theme.below, hz * 2 + 2);
   let containers = 0;
   for (const o of map.obstacles) {
     if (o.kind === 'boundary') {
-      add(o.kind, theme.edge, o.x, theme.edgeHeight / 2, o.z, o.w, theme.edgeHeight, o.d);
+      // A parapet stays a low wall: a facade on it would be windows on a ledge
+      if (theme.edgeHeight < 3) add(o.kind, theme.edge, o.x, theme.edgeHeight / 2, o.z, o.w, theme.edgeHeight, o.d);
+      else building(theme.edge, o.x, theme.edgeHeight / 2, o.z, o.w, theme.edgeHeight, o.d, true);
       continue;
     }
-    let surface = o.kind === 'wall' ? theme.wall : SURFACES[o.kind] ?? SURFACES.wall;
+    if (o.kind === 'wall') {
+      building(theme.wall, o.x, o.h / 2, o.z, o.w, o.h, o.d);
+      continue;
+    }
+    const prop = kit?.prop(o.kind, o);
+    if (prop) {
+      prop.position.set(o.x, 0, o.z);
+      root.add(prop);
+      continue;
+    }
+    let surface = SURFACES[o.kind] ?? SURFACES.wall;
     if (o.kind === 'container' && containers++ % 2) surface = RED;
     add(o.kind, surface, o.x, o.h / 2, o.z, o.w, o.h, o.d);
   }
@@ -111,7 +134,7 @@ export function buildArenaScenery(map) {
     const angle = (i / 20) * Math.PI * 2 + (i >= 20 ? 0.16 : 0);
     const far = (i >= 20 ? 55 : 24) + noise(i, 1) * 10;
     const w = 12 + noise(i, 2) * 8, h = 18 + noise(i, 3) * (i >= 20 ? 60 : 24);
-    add('block', ['windows', tones[i % tones.length], 6], cx + Math.sin(angle) * (hx + far), h / 2 - theme.below,
+    building(['windows', tones[i % tones.length], 6], cx + Math.sin(angle) * (hx + far), h / 2 - theme.below,
       cz + Math.cos(angle) * (hz + far), w, h, w);
   }
   return root;

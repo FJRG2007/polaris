@@ -1795,5 +1795,15 @@ body[data-mode="person"] .gauge {
 .menu-item.lobby-start { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55); background: var(--hover); }
 .menu-item.lobby-start { justify-content: center; font-weight: 700; }
 .lobby-result { font-weight: 700; }
+
+/* With the rooftop scene behind it, the choices are a sheet of cards along the bottom */
+.game-menu.lobby-stage { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; background: transparent; border: 0; }
+.game-menu.lobby-stage::backdrop { background: transparent; backdrop-filter: none; }
+.lobby-stage .menu-panel.lobby { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(760px, calc(100vw - 24px)); max-height: 46vh; }
+.lobby-stage .lobby-choice { min-height: 56px; }
+.lobby-stage .lobby-start { min-height: 60px; font-size: 1.25em; }
+.lobby-tags { position: absolute; inset: 0; pointer-events: none; }
+.lobby-tags > div { position: absolute; left: 0; top: 0; max-width: 12em; padding: 2px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font-weight: 600; }
+.lobby-tags > div.ready { background: rgba(28, 128, 66, 0.9); }
 /* The street map shows the city, which an arena is not in */
 body.in-arena #minimap-card { display: none; }

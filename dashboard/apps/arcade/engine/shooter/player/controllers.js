@@ -21,7 +21,7 @@ import { FAR_RING_MAX, mapClamp, overlapsBodies, overlapsFootprints, placeArriva
 
 const groundCollider = { type: 'ground' };
 // Faster than this (m/s) nobody steps out, nor higher than this above the ground (m)
-const EXIT_SPEED = 9;
+
 const EXIT_HEIGHT = 1.2;
 // Where a helicopter's cockpit seat sits, against the one a car's boarding is posed for
 const HELI_SEAT = new THREE.Vector3(0.1, 0.35, 1.3);
@@ -198,12 +198,13 @@ class PlayerController {
     ent.carState?.value.set(0, 0, 0, 0);
   }
 
-  /** Why the player cannot step out right now: 'fast', 'airborne', or null. */
+  /** Why the player cannot step out right now: 'airborne', or null. */
   exitBlocked() {
     const ent = this.getActiveEntity();
     const height = ent.position.y - this.getGroundHeight(ent.position.x, ent.position.z);
     if (this.activeMode === 'helicopter' && height > EXIT_HEIGHT) return 'airborne';
-    return Math.abs(ent.speed) > EXIT_SPEED ? 'fast' : null;
+    // A car or a bike can be jumped from at any speed, at a price (combat/shooter-cabin.js)
+    return null;
   }
 
   /** Moves a standing person out of whatever solid they are in. */
@@ -1010,6 +1011,7 @@ class PlayerController {
       v = stepSlide(p.vx || 0, p.vz || 0, dt);
       p.sliding = Boolean(v);
     }
+    if (p.rig) p.rig.slide = p.sliding ? 1 : 0;
     v ??= approachVelocity(p.vx || 0, p.vz || 0, move.x * move.amount * top, move.z * move.amount * top, rate, dt);
     p.vx = v.vx;
     p.vz = v.vz;

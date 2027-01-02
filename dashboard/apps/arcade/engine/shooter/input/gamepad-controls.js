@@ -226,8 +226,8 @@ class GamepadControls {
     // Confirm and back sit where the pad's family puts them (Nintendo's A is on the right)
     const { confirm, back } = menuButtons(pad.family);
     // Capture edges before callbacks: changing mode or opening the map may synchronously call reset().
-    // Start (9) is the game menu, Back (8) the map.
-    const toggleMenu = edge(9), toggleMap = edge(8), closeMap = edge(back);
+    // Start (9) is the game menu, Back/View (8) the inventory, up on the d-pad the map.
+    const toggleMenu = edge(9), toggleInventory = edge(8), toggleMap = edge(12), closeMap = edge(back);
     const menuKeys = { up: edge(12), down: edge(13), left: edge(14), right: edge(15), accept: edge(confirm), back: edge(back) };
     const cycleCamera = Number(Boolean(edge(5))) - Number(Boolean(edge(4)));
     // Y gets in and out, as in most open-world games; the shoulder buttons step through the cameras
@@ -246,14 +246,15 @@ class GamepadControls {
     }
 
     // The start screen, before play, is driven exactly like the menu
-    const menu = this.callbacks.startScreen?.isOpen ? this.callbacks.startScreen : this.callbacks.menu;
+    const bag = this.callbacks.inventory;
+    const menu = this.callbacks.startScreen?.isOpen ? this.callbacks.startScreen : bag?.isOpen ? bag : this.callbacks.menu;
     if (menu?.isOpen) {
       this.controller.clearGamepadInput();
       const y = stick(pad, 0).y;
       const direction = y > 0.6 ? 1 : y < -0.6 ? -1 : 0;
       const stepped = direction !== this.navDirection ? direction : 0;
       this.navDirection = direction;
-      if (toggleMenu) menu.close();
+      if (toggleMenu || (toggleInventory && menu === bag)) menu.close();
       else if (menuKeys.back) menu.goBack();
       else if (menuKeys.accept) menu.activate();
       else if (menuKeys.up || stepped < 0) menu.move(-1);
@@ -267,6 +268,12 @@ class GamepadControls {
       return;
     }
 
+    if (toggleInventory && this.enabled && bag) {
+      this.controller.clearGamepadInput();
+      bag.open();
+      return;
+    }
+
     const revision = this.revision;
     if (toggleMap) {
       this.controller.clearGamepadInput();
@@ -275,7 +282,7 @@ class GamepadControls {
     }
     if (!this.enabled) {
       this.controller.clearGamepadInput();
-      for (let i = 0; i < BUTTON_COUNT; i++) if (i !== back && i !== 8) this.suppressedButtons[i] = pressed[i];
+      for (let i = 0; i < BUTTON_COUNT; i++) if (i !== back && i !== 12) this.suppressedButtons[i] = pressed[i];
       if (closeMap) this.callbacks.onCloseMap?.();
       return;
     }

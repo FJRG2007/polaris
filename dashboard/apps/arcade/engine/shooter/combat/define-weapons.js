@@ -5,7 +5,7 @@ const NUMBERS = [
   'magazine', 'reserve', 'rate', 'reload', 'damage', 'pellets', 'range', 'spread', 'aimSpread', 'moveSpread', 'bloom',
   'bloomRecovery', 'recoil', 'recovery', 'aimFov'
 ];
-const MODELS = new Set(['pistol', 'smg', 'rifle', 'shotgun']);
+const MODELS = new Set(['pistol', 'smg', 'rifle', 'shotgun', 'sniper']);
 
 // The character rig's skins (characters/pedestrians.js). A crew member's `scale` gains up to `scaleRange` at random
 const CHARACTERS = Object.freeze({
@@ -14,7 +14,7 @@ const CHARACTERS = Object.freeze({
 });
 const HUD = Object.freeze({ text: '#fff', health: '#4ade80', stars: '#ffd24a' });
 // The band (Hz) each synthesized gunshot rings at
-const GUN_TONES = Object.freeze({ pistol: 1800, smg: 2400, rifle: 1200, shotgun: 1200 });
+const GUN_TONES = Object.freeze({ pistol: 1800, smg: 2400, rifle: 1200, shotgun: 1200, sniper: 950 });
 
 /** @param {Record<string, object>} weapons by id */
 export function defineWeapons(weapons) {
@@ -31,6 +31,8 @@ export function defineWeapons(weapons) {
       throw new Error(`weapon ${id}: multipliers need head, body and limb`);
     }
     if (kick !== undefined && !(kick >= 0)) throw new Error(`weapon ${id}: kick must be a number`);
+    const { drop } = weapon;
+    if (drop && !(drop.from >= 0 && drop.speed > 0)) throw new Error(`weapon ${id}: drop needs from and speed`);
     if (!MODELS.has(weapon.model)) throw new Error(`weapon ${id}: unknown model ${weapon.model}`);
     if (!MODELS.has(weapon.sound)) throw new Error(`weapon ${id}: unknown sound ${weapon.sound}`);
   }

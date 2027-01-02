@@ -1403,6 +1403,8 @@ class PersonRig {
     this.diving = false;
     this.diveGround = 0;
     this.fallBack = false; // a take-down from the front throws the body onto its back instead
+    this.slide = 0; // 1 while sliding along the ground
+    this.slideWeight = 0; // how much of the sliding pose shows
     this.aim = 0; // 0 hands free .. 1 weapon up, at aimPitch (rad, + up)
     this.aimPitch = 0;
     this.longGun = false; // held in both hands, ready across the body when not aiming
@@ -1577,7 +1579,37 @@ class PersonRig {
       this.airWeight *= Math.exp(-dt / 0.035); // the ground's pose again in about a tenth of a second
       this.updateGait(dt, x, z, heading, yawErr, ground, owner);
     }
+    this.slideWeight += ((this.slide ? 1 : 0) - this.slideWeight) * ease(dt, 0.07);
+    if (this.slideWeight > 0.01 && !this.airborne) this.poseSlide(x, z, ground, owner);
     if (updatePose) this.solve();
+  }
+
+  // Sliding: down on one hip, leaning back, one leg thrown out ahead and the other folded. The planted feet are kept
+  // under the body, so the stride picks up from where it ends.
+  poseSlide(x, z, ground, owner) {
+    const s = this.s;
+    const w = this.slideWeight;
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    const floor = ground(owner, x, z);
+    for (let i = 0; i < 2; i++) {
+      const foot = this.feet[i];
+      const lat = foot.side * GAIT.spread * s;
+      const ahead = (i === 0 ? 0.82 : 0.42) * s;
+      foot.swing = false;
+      foot.px = foot.tx = x + cos * lat;
+      foot.py = foot.ty = floor;
+      foot.pz = foot.tz = z - sin * lat;
+      foot.ax += (x + sin * ahead + cos * lat - foot.ax) * w;
+      foot.ay += (floor + (i === 0 ? 0.12 : 0.09) * s - foot.ay) * w;
+      foot.az += (z + cos * ahead - sin * lat - foot.az) * w;
+      foot.pitch += ((i === 0 ? -0.7 : 0) - foot.pitch) * w;
+      foot.toe *= 1 - w;
+    }
+    this.pelvisY += (floor + 0.3 * s - this.pelvisY) * w;
+    this.pelvisTilt += (-0.62 - this.pelvisTilt) * w;
+    this.pelvisRoll += (0.28 - this.pelvisRoll) * w;
+    this.setPelvisRotation();
   }
 
   // Touching down: the legs give by how fast it came down and the stride carries on from the leading foot

@@ -1,3 +1,5 @@
+import { paneAt } from './glass.js';
+
 // A car as two convex solids in its own frame (+Z ahead): the body up to the belt, and the glasshouse with its raked
 // windshield and rear glass and leaning sides, so a round lands on the metal or the glass it would really meet.
 const CAR_HULL = Object.freeze({
@@ -74,7 +76,8 @@ function castVehicles(origin, dir, maxDistance, vehicles) {
     const rx = origin.x - vehicle.x, rz = origin.z - vehicle.z;
     const ox = cos * rx - sin * rz, oz = sin * rx + cos * rz, oy = origin.y - (vehicle.y ?? 0);
     const dx = cos * dir.x - sin * dir.z, dz = sin * dir.x + cos * dir.z;
-    for (const { planes, surface } of hullSolids(vehicle.hull ?? CAR_HULL)) {
+    const hull = vehicle.hull ?? CAR_HULL;
+    for (const { planes, surface } of hullSolids(hull)) {
       const hit = rayConvex(ox, oy, oz, dx, dir.y, dz, planes, best);
       if (!hit) continue;
       best = hit.distance;
@@ -84,6 +87,7 @@ function castVehicles(origin, dir, maxDistance, vehicles) {
         distance: best, surface, vehicle, hole: surface === 'glass' || Math.abs(nx) > 0.9,
         normal: { x: cos * nx + sin * nz, y: ny, z: -sin * nx + cos * nz }
       };
+      if (surface === 'glass') found.pane = paneAt(ox + dx * best, oz + dz * best, nx, hull);
     }
   }
   return found;
