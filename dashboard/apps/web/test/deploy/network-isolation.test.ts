@@ -187,7 +187,9 @@ describe("taking the offer", () => {
     it("brings each database back before the services that use it, from their kept images", async () => {
         const plans = await isolation.applyNetworkIsolation("owner-1", ["env-shared", "env-private"]);
         await isolation.restartForIsolation(plans!, "owner-1", "actor-1");
-        expect(calls).toEqual(["db:db-1", "app:app-1", "app:app-2", "app:app-3"]);
+        // Environments go side by side; inside each one the database is first.
+        expect([...calls].sort()).toEqual(["app:app-1", "app:app-2", "app:app-3", "db:db-1"]);
+        expect(calls.filter((call) => call !== "app:app-3")).toEqual(["db:db-1", "app:app-1", "app:app-2"]);
         expect(restartFromKeptImage).toHaveBeenCalledWith("app-1", "owner-1", "actor-1", "settings", {
             reason: "isolation"
         });

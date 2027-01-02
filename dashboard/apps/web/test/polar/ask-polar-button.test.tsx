@@ -26,7 +26,11 @@ describe("asking Polar", () => {
         show(<LogViewer log={"[INFO]: started\n[ERROR]: disk full"} />);
         fireEvent.click(screen.getByRole("button", { name: /^Info/ }));
         fireEvent.click(screen.getByRole("button", { name: "Ask Polar about this log" }));
-        expect(ask).toHaveBeenLastCalledWith("[ERROR]: disk full", expect.stringContaining("log"));
+        expect(ask).toHaveBeenLastCalledWith(
+            "[ERROR]: disk full",
+            expect.stringContaining("log"),
+            false
+        );
     });
 
     it("hands over why a deployment failed with the end of its log", () => {

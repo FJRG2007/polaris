@@ -27,7 +27,8 @@ import {
     type ComponentPropsWithoutRef,
     type ElementRef,
     type ForwardedRef,
-    type ReactNode
+    type ReactNode,
+    type RefObject
 } from "react";
 
 export type { PhoneLayout };
@@ -64,18 +65,26 @@ export function useCloseDialog(): () => void {
     return useContext(CloseDialog);
 }
 
-/** Hands the content a way to close the dialog, and the one it was opened from. */
-function Closable({ children }: { children: ReactNode }) {
+/** Hands the content a way to close the dialog, and the one it was opened from: by its
+ *  corner X, or by a button nobody sees where the dialog draws none. */
+function Closable({
+    button,
+    hidden,
+    children
+}: {
+    button: RefObject<HTMLButtonElement | null>;
+    hidden: boolean;
+    children: ReactNode;
+}) {
     const closeOuter = useContext(CloseDialog);
-    const button = useRef<HTMLButtonElement>(null);
     const close = useCallback(() => {
         button.current?.click();
         closeOuter();
-    }, [closeOuter]);
+    }, [button, closeOuter]);
     return (
         <CloseDialog.Provider value={close}>
             {children}
-            <RadixDialog.Close ref={button} hidden tabIndex={-1} />
+            {hidden ? <RadixDialog.Close ref={button} hidden tabIndex={-1} /> : null}
         </CloseDialog.Provider>
     );
 }
@@ -95,6 +104,7 @@ export const DialogContent = forwardRef<
 >(({ className, children, showClose = true, phone, swipeToClose, ...props }, ref) => {
     const layout = phoneLayout(className, phone);
     const swipe = swipeToClose ?? (layout === "sheet" ? "phone" : false);
+    const closeButton = useRef<HTMLButtonElement>(null);
     // The surface in state rather than a ref: this component is mounted while
     // the dialog is closed, and the node only exists while it is open.
     const [surface, setSurface] = useState<HTMLDivElement | null>(null);
@@ -131,9 +141,11 @@ export const DialogContent = forwardRef<
                 data-swipe-back-pane={screen}
                 {...props}
             >
-                <Closable>{children}</Closable>
+                <Closable button={closeButton} hidden={!showClose}>
+                    {children}
+                </Closable>
                 {showClose ? (
-                    <RadixDialog.Close className={CLOSE} data-swipe-back={screen}>
+                    <RadixDialog.Close ref={closeButton} className={CLOSE} data-swipe-back={screen}>
                         <X className="size-4" />
                         <span className="sr-only">
                             <CloseWord />
@@ -215,33 +227,38 @@ DialogScreen.displayName = "DialogScreen";
 export const SheetContent = forwardRef<
     ElementRef<typeof RadixDialog.Content>,
     ComponentPropsWithoutRef<typeof RadixDialog.Content> & { showClose?: boolean }
->(({ className, children, showClose = true, ...props }, ref) => (
-    <RadixDialog.Portal>
-        <RadixDialog.Overlay className={OVERLAY} />
-        <RadixDialog.Content
-            ref={ref}
-            className={cn(
-                "fixed bottom-0 end-0 top-[var(--window-controls-height)] z-50 flex h-[calc(100dvh-var(--window-controls-height))] w-full max-w-full flex-col overflow-hidden pb-[var(--safe-bottom)] pe-[var(--safe-end)] ps-[var(--safe-start)] pt-[var(--safe-top)] sm:p-0 border-s border-border-strong bg-background shadow-modal outline-none transition-[width,max-width] duration sm:bottom-[calc(0.5rem+var(--safe-bottom))] sm:end-[calc(0.5rem+var(--safe-end))] sm:top-[calc(0.5rem+var(--window-controls-height)+var(--safe-top))] sm:h-[calc(100dvh-1rem-var(--window-controls-height)-var(--safe-top)-var(--safe-bottom))] sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border",
-                "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-right-8 data-[state=closed]:slide-out-to-right-8 data-[state=closed]:duration-fast",
-                className
-            )}
-            // Full screen on a phone, where a swipe from the left puts it back
-            // the way a screen goes back (useSwipeBack).
-            data-swipe-back-pane=""
-            {...props}
-        >
-            <Closable>{children}</Closable>
-            {showClose ? (
-                <RadixDialog.Close className={CLOSE} data-swipe-back="">
-                    <X className="size-4" />
-                    <span className="sr-only">
-                        <CloseWord />
-                    </span>
-                </RadixDialog.Close>
-            ) : null}
-        </RadixDialog.Content>
-    </RadixDialog.Portal>
-));
+>(({ className, children, showClose = true, ...props }, ref) => {
+    const closeButton = useRef<HTMLButtonElement>(null);
+    return (
+        <RadixDialog.Portal>
+            <RadixDialog.Overlay className={OVERLAY} />
+            <RadixDialog.Content
+                ref={ref}
+                className={cn(
+                    "fixed bottom-0 end-0 top-[var(--window-controls-height)] z-50 flex h-[calc(100dvh-var(--window-controls-height))] w-full max-w-full flex-col overflow-hidden pb-[var(--safe-bottom)] pe-[var(--safe-end)] ps-[var(--safe-start)] pt-[var(--safe-top)] sm:p-0 border-s border-border-strong bg-background shadow-modal outline-none transition-[width,max-width] duration sm:bottom-[calc(0.5rem+var(--safe-bottom))] sm:end-[calc(0.5rem+var(--safe-end))] sm:top-[calc(0.5rem+var(--window-controls-height)+var(--safe-top))] sm:h-[calc(100dvh-1rem-var(--window-controls-height)-var(--safe-top)-var(--safe-bottom))] sm:max-w-[calc(100vw-1rem)] sm:rounded-xl sm:border",
+                    "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:slide-in-from-right-8 data-[state=closed]:slide-out-to-right-8 data-[state=closed]:duration-fast",
+                    className
+                )}
+                // Full screen on a phone, where a swipe from the left puts it back
+                // the way a screen goes back (useSwipeBack).
+                data-swipe-back-pane=""
+                {...props}
+            >
+                <Closable button={closeButton} hidden={!showClose}>
+                    {children}
+                </Closable>
+                {showClose ? (
+                    <RadixDialog.Close ref={closeButton} className={CLOSE} data-swipe-back="">
+                        <X className="size-4" />
+                        <span className="sr-only">
+                            <CloseWord />
+                        </span>
+                    </RadixDialog.Close>
+                ) : null}
+            </RadixDialog.Content>
+        </RadixDialog.Portal>
+    );
+});
 SheetContent.displayName = "SheetContent";
 
 function setRef<T>(ref: ForwardedRef<T>, value: T | null): void {
