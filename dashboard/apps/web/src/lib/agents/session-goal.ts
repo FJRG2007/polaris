@@ -24,6 +24,7 @@ import { promptSession } from "@/lib/agents/session-runtime";
 import { judgeGoalTranscript } from "@/lib/polar/goal-service";
 import { addSessionMessage } from "@/lib/agents/session-service";
 import { syncSessionHistorySoon } from "@/lib/agents/session-history";
+import { sessionLimitRefusal } from "@/lib/agents/agent-usage-limits";
 import {
     sessionGoalTranscript,
     sessionTurnOutcome,
@@ -147,6 +148,8 @@ export interface SessionGoalPorts {
     judge: typeof judge;
     prompt: (sessionId: string, text: string, authorId: string) => Promise<void>;
     sync: (sessionId: string) => Promise<unknown>;
+    /** Whether a token ceiling keeps this person's session from going on. */
+    spent: (ownerId: string, repoId: string | null) => Promise<boolean>;
     now: () => number;
 }
 
@@ -157,6 +160,7 @@ const PORTS: SessionGoalPorts = {
         await promptSession(sessionId, text);
     },
     sync: (sessionId) => syncSessionHistorySoon(sessionId),
+    spent: async (ownerId, repoId) => (await sessionLimitRefusal(ownerId, repoId)) !== null,
     now: Date.now
 };
 
@@ -289,6 +293,7 @@ export async function judgeSessionGoal(
                 goal: true,
                 state: true,
                 startedById: true,
+                repoId: true,
                 linesAdded: true,
                 linesRemoved: true
             }
@@ -323,7 +328,13 @@ export async function judgeSessionGoal(
         // Held or rewritten while it was judged: the person's change stands.
         if (current?.id === goal.id && (current.pausedAt || current.condition !== goal.condition)) return null;
         const kept = judged && current?.id === goal.id && current.finish ? { ...judged, finish: current.finish } : judged;
-        const next = kept && (await counted(sessionId, restedOn(kept, lines, ports.now())));
+        const rested = kept && restedOn(kept, lines, ports.now());
+        // Nobody is asked for the turns in between, so each one checks the ceiling.
+        const ended: PolarGoal | null =
+            rested?.status === "active" && (await ports.spent(owner, row.repoId ?? null))
+                ? { ...rested, status: "limit", verdict: "usage", reason: null, waiting: null, endedAt: ports.now() }
+                : rested;
+        const next = ended && (await counted(sessionId, ended));
         if (!next || !(await saveJudged(sessionId, goal, next))) return null;
         if (continuesAfter(next)) await ports.prompt(sessionId, `${continuationText(next)}\n\n${WAIT_HINT}`, owner);
         return next;

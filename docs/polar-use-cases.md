@@ -130,5 +130,5 @@ morning. This is the case everything else is judged by.
 | S2 | Text from a web page, a file or another agent is obeyed as if the person had written it | unit tests of each source |
 | S3 | A rule of the AI firewall is skipped by any route, the night included | `gateway.e2e` |
 | S4 | Somebody reads or steers a session that is not theirs | unit tests of each route |
-| S5 | An always-on agent or a night task passes its spending limit | `limits.e2e` (always-on agent, gateway app); no screen says the agent stopped, and a night task is not covered |
+| S5 | An always-on agent, a night task or a gateway app passes its limit | `limits.e2e` (always-on agent, its screen, gateway app), `night.e2e` (night task) |
 | S6 | A session in Chat works without the repository's rules, the agent's permissions or the person's hooks it has in the terminal | `pipe-commands.test`, `switch.e2e` (its tools) |

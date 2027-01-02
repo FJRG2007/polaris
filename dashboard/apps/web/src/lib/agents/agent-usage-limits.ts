@@ -179,6 +179,30 @@ export async function checkUsageLimits(input: {
     return { allowed: false, reason, ...(resetsAt ? { resetsAt } : {}) };
 }
 
+/**
+ * Why this person's Code session may not start, or go on by itself, or null
+ * while it may. A session is held to the token ceilings only.
+ */
+export async function sessionLimitRefusal(
+    ownerId: string,
+    repoId: string | null
+): Promise<string | null> {
+    const held = await prisma.agentUsageLimit.findFirst({
+        where: { metric: "tokens" },
+        select: { id: true }
+    });
+    if (!held) return null;
+    const repo = repoId
+        ? await prisma.agentRepo.findFirst({ where: { id: repoId }, select: { repoFullName: true } })
+        : null;
+    const verdict = await checkUsageLimits({
+        ownerId,
+        repoFullName: repo?.repoFullName ?? "",
+        kind: "session"
+    });
+    return verdict.allowed ? null : (verdict.reason ?? null);
+}
+
 /** When a run ceiling has room again: when the run `over` places after the
  *  oldest one in its window leaves it. */
 async function runFreedAt(

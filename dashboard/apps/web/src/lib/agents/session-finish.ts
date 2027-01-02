@@ -415,6 +415,7 @@ export async function sweepStalled(now = Date.now()): Promise<void> {
 /** Why the goal ended without being met; null when it was. */
 function shortfall(goal: PolarGoal): finishes.FinishReason | null {
     if (goal.status === "met") return null;
+    if (goal.verdict === "usage") return "usage";
     if (goal.status === "limit" || goal.status === "impossible") return goal.status;
     return "idle";
 }

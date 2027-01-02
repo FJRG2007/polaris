@@ -19,7 +19,8 @@ const mocks = vi.hoisted(() => ({
     deliverFirstPrompt: vi.fn(),
     findFirst: vi.fn(),
     count: vi.fn(),
-    findUnique: vi.fn()
+    findUnique: vi.fn(),
+    sessionLimitRefusal: vi.fn(async (): Promise<string | null> => null)
 }));
 
 vi.mock("next/server", () => ({ after: (fn: () => unknown) => fn() }));
@@ -32,6 +33,7 @@ vi.mock("@polaris/db", () => ({
         organization: { findMany: async () => [] }
     }
 }));
+vi.mock("@/lib/agents/agent-usage-limits", () => ({ sessionLimitRefusal: mocks.sessionLimitRefusal }));
 vi.mock("@/lib/agents/session-capacity", async () => {
     const actual = await vi.importActual<typeof import("@/lib/agents/session-capacity")>(
         "@/lib/agents/session-capacity"
@@ -128,6 +130,13 @@ describe("agent_session_start over MCP", () => {
         expect(mocks.createSession.mock.calls[0][0].queued).toBe(true);
         expect(mocks.addSessionMessage).toHaveBeenCalledWith("s-1", "user", "Fix it", "user-1");
         expect((result as { text: string }).text).toContain("Queued");
+    });
+
+    it("starts nothing once the account's tokens are used up", async () => {
+        mocks.sessionCapacity.mockResolvedValue({ mine: 0, perAccount: 3, total: 0, totalCeiling: 12 });
+        mocks.sessionLimitRefusal.mockResolvedValueOnce("This account has used 9 of the 5 tokens");
+        await expect(startTool.run(input as never, caller as never)).rejects.toThrow(/has used/);
+        expect(mocks.createSession).not.toHaveBeenCalled();
     });
 
     it("queues past the deployment's ceiling too", async () => {

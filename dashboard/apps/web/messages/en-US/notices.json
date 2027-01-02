@@ -589,6 +589,7 @@
             "saved": "The work is on its branch.",
             "opened": "Pull request #{number} has what it did.",
             "limit": "It worked for two weeks without finishing.",
+            "usage": "Your token limit is used up. An administrator sets it.",
             "impossible": "It can't be done as asked.",
             "idle": "It wasn't making progress.",
             "push": "It finished, but the branch couldn't be pushed.",

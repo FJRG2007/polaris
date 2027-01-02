@@ -33,6 +33,7 @@ export type FinishStatus = (typeof FINISH_STATUSES)[number];
 /** Why it stopped short of what was asked. */
 export const FINISH_REASONS = [
     "limit",
+    "usage",
     "impossible",
     "idle",
     "push",

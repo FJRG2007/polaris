@@ -22,6 +22,7 @@ import * as sessions from "@/lib/agents/session-service";
 import * as environmentsStore from "@/lib/agents/environments/store";
 import * as capacity from "@/lib/agents/session-capacity";
 import { takeSpare } from "@/lib/agents/session-spares";
+import { sessionLimitRefusal } from "@/lib/agents/agent-usage-limits";
 
 /** One queued session, as the planner needs it. */
 export interface QueuedEntry {
@@ -390,6 +391,8 @@ export async function admitSession(
         orgId,
         environmentId: await environmentsStore.defaultEnvironmentFor({ ...requested, orgId })
     };
+    const spent = await sessionLimitRefusal(input.startedById, input.repoId ?? null);
+    if (spent) throw new sessions.SessionRefusal(spent);
     // The person's own conversations that sit idle give their slot up first,
     // so a new session starts now instead of queueing behind them.
     await makeRoom(input.startedById).catch((error: unknown) => {

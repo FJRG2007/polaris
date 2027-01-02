@@ -589,6 +589,7 @@
             "saved": "El trabajo está en su rama.",
             "opened": "El pull request #{number} tiene lo hecho.",
             "limit": "Trabajó dos semanas sin llegar a terminar.",
+            "usage": "Se acabó tu límite de tokens. Lo fija un administrador.",
             "impossible": "No se puede hacer como se pidió.",
             "idle": "No estaba avanzando.",
             "push": "Terminó, pero no se pudo subir la rama.",

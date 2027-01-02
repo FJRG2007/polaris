@@ -6,6 +6,7 @@
  * nothing else is.
  */
 
+import sharp from "sharp";
 import { join } from "node:path";
 import { prisma } from "@polaris/db";
 import { calmInstance } from "./support/calm-instance";
@@ -45,26 +46,12 @@ async function lastEdit(): Promise<Edit> {
 
 /** One pixel of a PNG, as red, green, blue and alpha; the place is a share of each side. */
 async function pixel(png: string, x: number, y: number): Promise<number[]> {
-    const reader = await context.newPage();
-    try {
-        return await reader.evaluate(
-            async ([data, left, top]) => {
-                const image = new Image();
-                image.src = `data:image/png;base64,${data}`;
-                await image.decode();
-                const canvas = document.createElement("canvas");
-                canvas.width = image.naturalWidth;
-                canvas.height = image.naturalHeight;
-                const drawn = canvas.getContext("2d")!;
-                drawn.drawImage(image, 0, 0);
-                const at = [Math.floor(canvas.width * left), Math.floor(canvas.height * top)] as const;
-                return [...drawn.getImageData(at[0], at[1], 1, 1).data];
-            },
-            [png, x, y] as const
-        );
-    } finally {
-        await reader.close();
-    }
+    const { data, info } = await sharp(Buffer.from(png, "base64"))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    const at = (Math.floor(info.height * y) * info.width + Math.floor(info.width * x)) * 4;
+    return [...data.subarray(at, at + 4)];
 }
 
 /** The editor's drawing surface, once the picture under it has loaded. */

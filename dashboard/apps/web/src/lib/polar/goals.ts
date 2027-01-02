@@ -42,7 +42,8 @@ export const GOAL_CLEAR_WORDS = ["clear", "stop", "off", "reset", "none", "cance
 
 /**
  * How the newest judgment went. `not_met` is the only one that starts the
- * next turn; `idle` (no tool use for a while) and `unchecked` (the judge could
+ * next turn; `usage` ends it at a token ceiling an administrator set; `idle`
+ * (no tool use for a while) and `unchecked` (the judge could
  * not answer) leave the goal set and wait for the person.
  */
 export const GOAL_VERDICTS = [
@@ -50,6 +51,7 @@ export const GOAL_VERDICTS = [
     "met",
     "impossible",
     "limit",
+    "usage",
     "idle",
     "unchecked"
 ] as const;

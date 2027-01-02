@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@polaris/db", () => ({
     prisma: {
         $transaction: vi.fn(async () => []),
+        // No ceiling was set, as on a new install.
+        agentUsageLimit: { findFirst: async () => null },
         agentSession: {
             findMany: mocks.findMany,
             updateMany: mocks.updateMany,

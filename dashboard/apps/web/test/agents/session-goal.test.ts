@@ -57,6 +57,7 @@ function ports(verdict: "met" | "not_met" | "impossible" | null) {
         judge: vi.fn(async () => (verdict ? { verdict, reason: `reason ${verdict}` } : null)),
         prompt: vi.fn(async () => undefined),
         sync: vi.fn(async () => undefined),
+        spent: vi.fn(async () => false),
         now: () => NOW + 1_000
     };
 }
@@ -127,6 +128,25 @@ describe("judging after a turn", () => {
         const p = ports("met");
         expect(await judgeSessionGoal(SESSION, p)).toMatchObject({ status: "met" });
         expect(p.prompt).not.toHaveBeenCalled();
+    });
+
+    it("ends at a token ceiling instead of sending the next turn", async () => {
+        withGoal(newGoal("g1", "tests pass", NOW, "pull"));
+        const p = ports("not_met");
+        p.spent.mockResolvedValue(true);
+        expect(await judgeSessionGoal(SESSION, p)).toMatchObject({
+            status: "limit",
+            verdict: "usage",
+            reason: null
+        });
+        expect(p.prompt).not.toHaveBeenCalled();
+    });
+
+    it("keeps a goal that was met, whatever it spent", async () => {
+        withGoal(newGoal("g1", "tests pass", NOW));
+        const p = ports("met");
+        p.spent.mockResolvedValue(true);
+        expect(await judgeSessionGoal(SESSION, p)).toMatchObject({ status: "met" });
     });
 
     it("pauses as unchecked when the judge cannot answer", async () => {

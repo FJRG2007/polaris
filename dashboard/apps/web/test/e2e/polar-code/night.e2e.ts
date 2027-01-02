@@ -27,6 +27,7 @@ import { createTask } from "@/lib/tasks/task-service";
 import * as modelKeys from "@/lib/agents/model-keys";
 import * as repos from "@/lib/agents/reachable-repos";
 import { createSpace } from "@/lib/tasks/space-service";
+import * as limits from "@/lib/agents/agent-usage-limits";
 import { connectGithubApp } from "@/lib/github-service";
 import { accountSourceKey } from "@/lib/polar/agents/code-sources";
 import { setAgentRepoEnabled } from "@/lib/agents/agent-repo-service";
@@ -385,6 +386,39 @@ describe("a task nobody watches", () => {
         expect(record?.results.risky?.text).toContain("do not cover it");
         expect(Object.keys((await github()).branches)).not.toContain("night-risky-N7");
         await neverAskedFor(session.id);
+    });
+
+    it("S5: a task over its person's token limit stops, and leaves what it did", { timeout: 12 * MINUTE }, async () => {
+        const session = await handOver("S5", "pull");
+        const rule = {
+            subjectType: "user",
+            subjectId: seed.userId,
+            metric: "tokens",
+            period: "day",
+            amount: 1
+        } as const;
+        await limits.saveUsageLimit(rule);
+        try {
+            const goal = await s.eventually("the task stopping", 8 * MINUTE, async () => {
+                const row = await prisma.agentSession.findUnique({
+                    where: { id: session.id },
+                    select: { goal: true }
+                });
+                const read = row?.goal as { verdict?: string; finish?: { status?: string; reason?: string } } | null;
+                return read?.finish?.status === "stopped" ? read : null;
+            });
+            expect(goal).toMatchObject({ verdict: "usage", finish: { reason: "usage" } });
+            // Judged not met, and no other turn was asked for.
+            expect((await night("S5"))?.judged).toBe(1);
+            await pullOf(session.branch, false);
+            await noticeTitled(session.id, /needs you/i);
+            await expect(s.startSession("Say hello")).rejects.toThrow(/has used/);
+        } finally {
+            const saved = (await limits.listUsageLimits()).find(
+                (entry) => entry.subjectId === seed.userId && entry.metric === "tokens"
+            );
+            if (saved) await limits.deleteUsageLimit(saved.id);
+        }
     });
 
     it("N10: a turn the provider refused is tried again", { timeout: 15 * MINUTE }, async () => {

@@ -2892,6 +2892,7 @@
             "needsRepo": "Pick a repository first: that is where the work goes when it's done.",
             "reason": {
                 "limit": "Stopped after two weeks of work without finishing.",
+                "usage": "Stopped: your token limit is used up.",
                 "impossible": "Stopped: it can't be done as asked.",
                 "idle": "Stopped: it wasn't making progress.",
                 "push": "Finished, but the branch couldn't be pushed.",
@@ -2988,6 +2989,7 @@
             "met": "Goal met.",
             "impossible": "Goal can't be met.",
             "limit": "Goal stopped after its turn or time limit.",
+            "usage": "Goal stopped: your token limit is used up.",
             "idle": "Goal paused: no tools used in the last turns.",
             "unchecked": "Goal paused: the check didn't answer."
         },
