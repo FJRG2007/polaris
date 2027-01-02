@@ -12,9 +12,45 @@ import { compatError, errorResponse, isCompatError, providerError, type CompatEr
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { embeddingRequestSchema } from "@/lib/polar/compat/gateway-schemas";
 import { textTokens } from "@/lib/polar/compat/tokens";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
-import { base64Vector, embedWithFailover, embeddingFamilyOf, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
+import { appRoom } from "@/lib/polar/gateway/app-plan";
+import { base64Vector, embedWithFailover, embeddingFamilyOf, EMBEDDING_FAMILIES, type EmbeddingAnswer } from "@/lib/polar/gateway/embeddings";
 import { recordPolarUsage } from "@/lib/polar/usage";
+import { EMBEDDING_DEPS, type EmbeddingDeps } from "@/lib/polar/gateway/embeddings";
+import type { AppRules } from "@/lib/polar/gateway/app-rules";
+import { appPermits } from "@/lib/polar/gateway/app-resolve";
+
+const EMBEDDING_PROVIDERS = new Set(
+    EMBEDDING_FAMILIES.flatMap((family) => family.members.map((member) => member.provider))
+);
+
+/** The embedding walk held to what an app may use. */
+function appEmbeddingDeps(rules: AppRules | null | undefined): EmbeddingDeps {
+    if (!rules || rules.access === "all") return EMBEDDING_DEPS;
+    return {
+        ...EMBEDDING_DEPS,
+        sources: async (userId, access) => {
+            const held = await EMBEDDING_DEPS.sources(userId, access);
+            return {
+                has: (slug) =>
+                    held.has(slug) && rules.connections.some((entry) => entry.provider === slug)
+            };
+        },
+        credentials: async (userId, provider, access) => {
+            const all = await EMBEDDING_DEPS.credentials(userId, provider, access);
+            const mine = rules.connections.filter((entry) => entry.provider === provider);
+            if (mine.some((entry) => entry.keyId === null)) return all;
+            return all.filter((key) => mine.some((entry) => entry.keyId === key.keyId));
+        },
+        modelFor: (member, credential) =>
+            appPermits(rules, member.provider, member.model, credential.keyId ?? null)
+                ? EMBEDDING_DEPS.modelFor(member, credential)
+                : null
+    };
+}
+
 
 
 /** The inputs as strings, or why they cannot be embedded. Pure. */
@@ -53,6 +89,14 @@ export function embeddingBody(model: string, answer: Pick<EmbeddingAnswer, "embe
 /** What the route does once the caller is known: shared by the OpenAI route
  *  and the Ollama emulation. */
 export async function runEmbeddings(
+    ...input: Parameters<typeof embedded>
+): Promise<EmbeddingAnswer | CompatError> {
+    const answer = await embedded(...input);
+    if (isCompatError(answer)) noteAppError(input[0], answer);
+    return answer;
+}
+
+async function embedded(
     caller: CompatCaller,
     model: string,
     values: string[],
@@ -61,7 +105,17 @@ export async function runEmbeddings(
 ): Promise<EmbeddingAnswer | CompatError> {
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return admitted;
-    const answer = await embedWithFailover(caller.userId, caller.access, model, values, dimensions, signal);
+    const rules = await appRoom(caller.profile, (slug) => EMBEDDING_PROVIDERS.has(slug));
+    if (isCompatError(rules)) return rules;
+    const answer = await embedWithFailover(
+        caller.userId,
+        caller.access,
+        model,
+        values,
+        dimensions,
+        signal,
+        appEmbeddingDeps(rules)
+    );
     if ("kind" in answer) {
         switch (answer.kind) {
             case "unknown_model":
@@ -87,6 +141,7 @@ export async function runEmbeddings(
         payer: answer.credential.source,
         usage: { inputTokens: tokens, outputTokens: 0, costUsd: null },
         keyId: answer.credential.keyId ?? null,
+        fallbacks: answer.fallbacks ?? 0,
         surface: "api",
         gateway: usageClient(caller)
     }).catch((error: unknown) => {
@@ -106,7 +161,7 @@ export function embeddingModelFor(caller: Pick<CompatCaller, "profile">, asked: 
 export async function createEmbeddings(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, embeddingRequestSchema);
+    const body = await readJsonBody(request, embeddingRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const values = embeddingInputs(body.input);
     if (isCompatError(values)) return errorResponse(values, "openai");
@@ -114,6 +169,7 @@ export async function createEmbeddings(request: Request): Promise<Response> {
     if (isCompatError(answer)) return errorResponse(answer, "openai");
     return Response.json(embeddingBody(body.model, answer, body.encoding_format === "base64"), {
         headers: {
+            ...answeredHeaders(answer.member, answer.fallbacks ?? 0),
             "x-polar-embedding-family": answer.family.id,
             "x-polar-embedding-dimensions": String(answer.embeddings[0]?.length ?? answer.family.dimensions)
         }

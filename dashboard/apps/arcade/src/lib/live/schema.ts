@@ -21,6 +21,7 @@ export const inputSchema = z
         split: z.boolean().optional(),
         eject: z.boolean().optional(),
         dir: z.number().int().min(0).max(3).optional(),
-        again: z.boolean().optional()
+        again: z.boolean().optional(),
+        ping: z.boolean().optional()
     })
     .strict();

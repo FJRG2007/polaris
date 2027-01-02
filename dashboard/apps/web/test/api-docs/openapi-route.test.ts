@@ -22,9 +22,9 @@ const apps = [
 ];
 
 vi.mock("@/lib/domain-service", () => ({
-    apiHostUrl: async () => "https://api.polaris.example.test",
     appBaseUrl: async () => "https://polaris.example.test/"
 }));
+vi.mock("@/lib/api-host-status", () => ({ workingApiUrl: async () => "https://api.polaris.example.test" }));
 vi.mock("@/lib/app-extensions/registry", () => ({ appApiRoutes: async () => apps }));
 
 describe("GET /api/openapi.json", () => {

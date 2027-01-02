@@ -31,6 +31,12 @@ export interface GameDefinition {
      */
     readonly rooms?: { readonly maxPlayers: number };
     /**
+     * A head-to-head duel: somebody who drops has a short window to come back,
+     * no computer plays for them, and then they lose by forfeit. A game without
+     * it is casual (see `lib/party/presence`).
+     */
+    readonly competitive?: boolean;
+    /**
      * Its cover for the library: an image file in the game's own folder
      * (`game/<id>/`), shown 16:9. A game without one shows a placeholder card.
      */

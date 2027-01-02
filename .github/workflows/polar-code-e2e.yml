@@ -35,7 +35,9 @@ on:
       - "dashboard/apps/web/src/app/(app)/polar/**"
       - "dashboard/apps/web/src/app/api/agents/**"
       - "dashboard/apps/web/src/app/api/polar/**"
-      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/src/lib/api-addresses.ts"
+      - "dashboard/apps/web/next.config.mjs"
       - "dashboard/apps/web/src/lib/shared-stream.ts"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/agent-core/**"
@@ -121,7 +123,9 @@ on:
       - "dashboard/apps/web/src/app/(app)/polar/**"
       - "dashboard/apps/web/src/app/api/agents/**"
       - "dashboard/apps/web/src/app/api/polar/**"
-      - "dashboard/apps/web/src/app/api/v1/sessions/**"
+      - "dashboard/apps/web/src/app/api/v1/**"
+      - "dashboard/apps/web/src/lib/api-addresses.ts"
+      - "dashboard/apps/web/next.config.mjs"
       - "dashboard/apps/web/src/lib/shared-stream.ts"
       - "dashboard/apps/web/test/e2e/polar-code/**"
       - "dashboard/packages/agent-core/**"
@@ -296,6 +300,9 @@ jobs:
 
       - name: Type-check the test
         run: npx tsc --noEmit -p apps/web/test/e2e/polar-code/tsconfig.json
+        env:
+          # The scenarios import the services they set up with, and their types.
+          NODE_OPTIONS: --max-old-space-size=8192
 
       - uses: actions/cache@v6
         id: browser-cache
@@ -439,6 +446,7 @@ jobs:
           echo "0.0.0.0 ghcr.io" | sudo tee -a /etc/hosts
 
       - name: Start the dashboard
+        id: dashboard
         working-directory: dashboard/apps/web
         env:
           NODE_ENV: production
@@ -457,7 +465,13 @@ jobs:
           tail -50 "$E2E_ARTIFACTS_DIR/server.log"
           exit 1
 
+      # Polar as an API, over HTTP. Seconds, so it goes before the sessions.
+      - name: Call the gateway
+        working-directory: dashboard/apps/web
+        run: npx vitest run --config test/e2e/polar-code/vitest.config.ts gateway.e2e
+
       - name: Run the scenarios
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts polar-code.e2e
 
@@ -465,7 +479,7 @@ jobs:
       # the Claude Code scenarios, and run even when one of those failed, so
       # each run says which engines answered.
       - name: Run the engine scenarios
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.dashboard.outcome == 'success' }}
         working-directory: dashboard/apps/web
         run: npx vitest run --config test/e2e/polar-code/vitest.config.ts engines.e2e
 

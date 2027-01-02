@@ -7,13 +7,20 @@
  * Windows line is its own: Invoke-RestMethod, which every PowerShell has.
  */
 
+import { publicApiUrl } from "../api-addresses";
+
 export interface AlertSnippet {
     readonly id: "curl" | "powershell" | "ntfy" | "json" | "gotify" | "kuma" | "grafana";
     readonly text: string;
 }
 
-export function alertSnippets(base: string, addressId: string, secret: string): AlertSnippet[] {
-    const server = `${base}/api/alerts/${addressId}`;
+export function alertSnippets(
+    base: string,
+    addressId: string,
+    secret: string,
+    apiHost: string | null = null
+): AlertSnippet[] {
+    const server = publicApiUrl(`/api/alerts/${addressId}`, apiHost, base);
     const url = `${server}/${secret}`;
     return [
         { id: "curl", text: `curl -d "Backup finished" ${url}` },

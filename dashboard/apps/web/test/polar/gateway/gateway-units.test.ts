@@ -204,14 +204,14 @@ describe("the usage report", () => {
 });
 
 describe("the client setups", () => {
-    const bases = gatewayBases("https://polaris.example/");
+    const bases = gatewayBases("https://polaris.example/api/");
 
     it("point each client at its own base and never carry a key", () => {
         expect(bases).toEqual({
-            openai: "https://polaris.example/api/v1",
-            anthropic: "https://polaris.example/api",
-            gemini: "https://polaris.example/api",
-            ollama: "https://polaris.example/api/ollama"
+            openai: "https://polaris.example/api/polar/v1",
+            anthropic: "https://polaris.example/api/polar",
+            gemini: "https://polaris.example/api/polar",
+            ollama: "https://polaris.example/api/polar/ollama"
         });
         const snippets = gatewaySnippets(bases, "openrouter/qwen/qwen3-coder");
         expect(snippets.map((snippet) => snippet.id)).toEqual([...SNIPPET_IDS]);
@@ -231,7 +231,7 @@ describe("the client setups", () => {
             }
             for (const mode of ["off", "loopback", "key"]) {
                 expect(t.has(`gatewayApi.admin.ollamaModes.${mode}`)).toBe(true);
-                expect(t.has(`gatewayApi.addresses.ollamaMode.${mode}`)).toBe(true);
+                expect(t.has(`gatewayApi.ollamaMode.${mode}`)).toBe(true);
             }
             for (const code of ["not_found", "too_many", "invalid", "noAccess", "viewingAs", "rateLimited", "adminOnly"]) {
                 expect(t.has(`gatewayApi.errors.${code}`)).toBe(true);

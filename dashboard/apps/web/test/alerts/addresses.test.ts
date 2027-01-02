@@ -139,13 +139,13 @@ describe("setup snippets", () => {
     it("give Windows PowerShell a command it runs, not curl's flags", () => {
         const line = text("powershell");
         expect(line.startsWith("Invoke-RestMethod -Method Post")).toBe(true);
-        expect(line).toContain(`-Uri "https://polaris.example/api/alerts/${ADDRESS}/s3cret"`);
+        expect(line).toContain(`-Uri "https://polaris.example/api/automations/v1/alerts/${ADDRESS}/s3cret"`);
         expect(line).not.toMatch(/(^|\s)-d\s/);
     });
 
     it("post to the same address the routes answer", () => {
-        expect(text("curl")).toBe(`curl -d "Backup finished" https://polaris.example/api/alerts/${ADDRESS}/s3cret`);
-        expect(text("gotify")).toContain(`/api/alerts/${ADDRESS}/message?token=s3cret`);
+        expect(text("curl")).toBe(`curl -d "Backup finished" https://polaris.example/api/automations/v1/alerts/${ADDRESS}/s3cret`);
+        expect(text("gotify")).toContain(`/api/automations/v1/alerts/${ADDRESS}/message?token=s3cret`);
     });
 });
 

@@ -19,6 +19,7 @@
 import { z } from "zod";
 import { jsonSchema, tool, type ModelMessage, type ToolSet } from "ai";
 import type { SdkReasoning } from "@/lib/polar/routing";
+import { jsonAnswerMessage } from "@/lib/polar/compat/json-format";
 import { effortForBudget, type SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 
 const part = z
@@ -257,9 +258,5 @@ export function geminiReasoning(config: GeminiRequest["generationConfig"]): SdkR
 export function responseFormatMessage(config: GeminiRequest["generationConfig"]): ModelMessage | null {
     if (config?.responseMimeType !== "application/json") return null;
     const schema = config.responseJsonSchema ?? (config.responseSchema ? geminiSchemaToJson(config.responseSchema) : null);
-    // i18n-ignore: read by the model, never shown.
-    const text = schema
-        ? `Answer with JSON only, matching this JSON Schema:\n${JSON.stringify(schema)}`
-        : "Answer with JSON only.";
-    return { role: "system", content: text };
+    return jsonAnswerMessage(schema);
 }
