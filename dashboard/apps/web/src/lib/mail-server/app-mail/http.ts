@@ -4,6 +4,8 @@
  * API key sends through the mail servers that account manages.
  */
 
+import { workingApiUrl } from "@/lib/api-host-status";
+import { publicApiUrl } from "@/lib/api-addresses";
 import { ZodError } from "zod";
 import { callerWithKey } from "./senders";
 import { appBaseUrl } from "@/lib/domain-service";
@@ -88,5 +90,5 @@ export const answer = (data: unknown, status = 200) => Response.json(data, { sta
 
 /** Where an application outside Polaris sends to. */
 export async function emailApiUrl(): Promise<string> {
-    return `${(await appBaseUrl()).replace(/\/$/, "")}/api/v1/email`;
+    return publicApiUrl("/api/v1/email", await workingApiUrl(), await appBaseUrl());
 }

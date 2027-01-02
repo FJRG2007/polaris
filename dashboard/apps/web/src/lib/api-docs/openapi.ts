@@ -4,6 +4,7 @@
  * document, so a test can hold it to the routes on disk.
  */
 
+import { publicApiPath } from "@/lib/api-addresses";
 import type { ZodTypeAny } from "zod";
 import { curlCommand } from "./curl";
 import { DOCUMENTED_ROUTES, type DocumentedRoute } from "./routes";
@@ -132,9 +133,14 @@ export function appOperationId(route: { readonly method: string; readonly path: 
 
 /**
  * The whole document. `baseUrl` is where the API is called, without a trailing
- * slash: the API's own hostname when the owner gave it one. `alsoAt` lists the
- * other addresses the same paths answer on - the dashboard's, which keeps serving
- * them for integrations made before the API had a hostname of its own.
+ * slash: the API's own hostname when the owner gave it one, with the dashboard's
+ * address then in `alsoAt`. Without one, `baseUrl` is the dashboard's and nothing
+ * is in `alsoAt`.
+ *
+ * Paths are the `/<app>/v1/...` shape (`api-addresses.ts`), which follows the
+ * API hostname directly and `/api` on the dashboard's address, so the servers
+ * say which. A path with no app (MCP, an installed app's own) keeps its full
+ * address and names the plain hosts.
  */
 export function buildOpenApi(
     baseUrl: string,
@@ -143,16 +149,23 @@ export function buildOpenApi(
     apps: readonly AppApiRoutes[] = [],
     alsoAt: readonly string[] = []
 ): JsonSchema {
-    const paths: Record<string, Record<string, JsonSchema>> = {};
+    const ownHost = alsoAt.length > 0;
+    const hosts = [...new Set([baseUrl, ...alsoAt])].map((url) => ({ url }));
+    const servers = ownHost
+        ? [...new Set([baseUrl, ...alsoAt.map((url) => `${url}/api`)])].map((url) => ({ url }))
+        : [{ url: `${baseUrl}/api` }];
+    const paths: Record<string, Record<string, unknown>> = {};
     for (const route of routes) {
-        (paths[route.path] ??= {})[route.method.toLowerCase()] = operation(route);
+        const path = publicApiPath(route.path, true);
+        const item = (paths[path] ??= path === route.path ? { servers: hosts } : {});
+        item[route.method.toLowerCase()] = operation(route);
     }
     for (const { app, routes: own } of apps) {
         for (const route of own) {
             const method = route.method.toLowerCase();
             // Never over one of Polaris's own: an app documents only its own paths.
-            if (paths[route.path]?.[method]) continue;
-            (paths[route.path] ??= {})[method] = {
+            if (paths[publicApiPath(route.path, true)]?.[method]) continue;
+            (paths[route.path] ??= { servers: hosts })[method] = {
                 tags: [app],
                 summary: route.summary,
                 description: `Needs the \`${route.scope}\` scope.`,
@@ -168,9 +181,9 @@ export function buildOpenApi(
             title: "Polaris API",
             version: "1",
             description:
-                "Calls an API key can make. A key acts as the person who made it, and never with more than they can do themselves."
+                "Calls an API key can make. A key acts as the person who made it, and never with more than they can do themselves. Each app's API is at /<app>/v1 on the API hostname, or /api/<app>/v1 on the dashboard's; the addresses published before that keep answering."
         },
-        servers: [...new Set([baseUrl, ...alsoAt])].map((url) => ({ url })),
+        servers,
         tags: [
             ...["Account", "Deploy", "MCP", "Polar", "Alerts", "Analytics"].map((name) => ({ name })),
             ...apps.map(({ app }) => ({ name: app }))
@@ -195,13 +208,14 @@ export function buildOpenApi(
     };
 }
 
-/** A curl line for one route, with the placeholder key and example path values. */
-export function curlExample(route: DocumentedRoute, baseUrl: string): string {
+/** A curl line for one route, with the placeholder key and example path values.
+ *  `baseUrl` is the dashboard's address unless `ownHost` says it is the API's. */
+export function curlExample(route: DocumentedRoute, baseUrl: string, ownHost = false): string {
     const bodyExample = route.body ? JSON.stringify(exampleOf(toJsonSchema(route.body))) : null;
     return curlCommand(
         {
             method: route.method,
-            path: route.path,
+            path: publicApiPath(route.path, ownHost),
             bodyExample,
             binaryType: route.binaryBody?.contentType
         },

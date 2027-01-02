@@ -162,7 +162,7 @@ function request(path: string, init: { method?: string; headers?: Record<string,
 
 describe("a request on the API hostname", () => {
     it("is a JSON 404 anywhere outside the API, the screens included", async () => {
-        for (const path of ["/", "/admin", "/api/auth/session", "/_next/static/x.js"]) {
+        for (const path of ["/admin", "/polar", "/api/auth/session", "/api/polar/models", "/_next/static/x.js"]) {
             const response = middleware(request(path));
             expect(response.status, path).toBe(404);
             expect(await response.json()).toEqual({ error: "Not found" });
@@ -170,9 +170,15 @@ describe("a request on the API hostname", () => {
         }
     });
 
-    it("reaches the route without its cookie, and with CORS", () => {
+    it("names the apps at its root", async () => {
+        const response = middleware(request("/"));
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ apps: { polar: "/polar/v1" }, reference: "/api/openapi.json" });
+    });
+
+    it.each(["/api/v1/me", "/account/v1/me", "/polar/v1/models"])("reaches %s without its cookie, and with CORS", (path) => {
         const response = middleware(
-            request("/api/v1/me", {
+            request(path, {
                 headers: { cookie: "polaris.session_token=abc", authorization: "Bearer plk_x" }
             })
         );
@@ -258,13 +264,16 @@ describe("the OpenAPI document with an API hostname", () => {
         );
         expect(doc.servers).toEqual([
             { url: "https://api.example.com" },
-            { url: "https://polaris.example.com" }
+            { url: "https://polaris.example.com/api" }
         ]);
+        const paths = doc.paths as Record<string, { servers?: unknown }>;
+        expect(paths["/polar/v1/models"]).toBeDefined();
+        expect(paths["/api/mcp"]!.servers).toEqual([{ url: "https://api.example.com" }, { url: "https://polaris.example.com" }]);
     });
 
     it("names one address when there is only one", () => {
         expect(buildOpenApi("https://polaris.example.com").servers).toEqual([
-            { url: "https://polaris.example.com" }
+            { url: "https://polaris.example.com/api" }
         ]);
     });
 });

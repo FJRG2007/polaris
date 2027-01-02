@@ -21,7 +21,7 @@ import type { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit-service";
 import { readCappedBody } from "@/lib/request-body";
 import { polarRouting } from "@/lib/polar/router/store";
-import type { SdkReasoning } from "@/lib/polar/routing";
+import { AUTO_ALIAS, type SdkReasoning } from "@/lib/polar/routing";
 import type { TurnSignals } from "@/lib/polar/automatic";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { addRunTokens, noteRunLimit } from "@/lib/polar/compat/run-records";
@@ -29,16 +29,47 @@ import { classifyProviderFailure, PLAN_LIMIT_MESSAGE } from "@/lib/polar/provide
 import type { SdkToolChoice } from "@/lib/polar/compat/anthropic-request";
 import { choiceFor, routeFor, routeReasoning, type CompatRoute } from "@/lib/polar/compat/route-model";
 import { encodeToolNames, toolNameCodec, toolNamesOf, type ToolNameCodec } from "@/lib/polar/compat/tool-names";
-import { answerUsage, polarLimitReached, recordPolarUsage, routeRecord } from "@/lib/polar/usage";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
+import {
+    answerTiming,
+    answerUsage,
+    polarLimitReached,
+    recordPolarUsage,
+    routeRecord
+} from "@/lib/polar/usage";
 import { isStepCount, streamText, type ModelMessage, type TextStreamPart, type ToolSet } from "ai";
-import { compatError, providerError, refusalError, type CompatError, type FailedModel } from "@/lib/polar/compat/errors";
-import { answeredBy, failedTurn, polarCatalogue, resolvePolarModel, type ResolvedModel } from "@/lib/polar/models";
+import {
+    compatError,
+    isCompatError,
+    providerError,
+    refusalError,
+    type CompatError,
+    type FailedModel
+} from "@/lib/polar/compat/errors";
+import {
+    answeredBy,
+    failedTurn,
+    polarCatalogue,
+    resolvePolarModel,
+    type ResolvedModel
+} from "@/lib/polar/models";
 import { fallbackDetailOn } from "@/lib/polar/router/detail-setting";
 import { routingHeaders } from "@/lib/polar/router/headers";
 import { apiConversation } from "@/lib/polar/router/sticky";
 import { taskTypeOf, type TaskType } from "@/lib/polar/router/scoring";
 import { sendsImages, type CallNeeds } from "@/lib/polar/router/capabilities";
-import { gatewayAdmission, profileModel, usageClient, withProfilePrompt } from "@/lib/polar/gateway/call";
+import {
+    CALLS_PER_USER_MINUTE,
+    gatewayAdmission,
+    profileModel,
+    usageClient,
+    withProfilePrompt
+} from "@/lib/polar/gateway/call";
+import { requestTags } from "@/lib/polar/gateway/tags";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { resolveAppCall } from "@/lib/polar/gateway/app-plan";
+import { routesAsUsual } from "@/lib/polar/gateway/app-resolve";
+import type { AppRules } from "@/lib/polar/gateway/app-rules";
 import { gatewaySettings } from "@/lib/polar/gateway/settings";
 import {
     CACHE_HEADER,
@@ -51,18 +82,15 @@ import {
 
 export type Part = TextStreamPart<ToolSet>;
 
-/** Calls one key's owner may make a minute. A coding tool fires a few per
- *  turn (the answer, a title, a token count), so this is well above a person
- *  typing and well below a runaway loop. */
-const CALLS_PER_MINUTE = 120;
-
 /** Most bytes a request body may hold: a long session with screenshots. */
 export const COMPAT_BODY_MAX = 32 * 1024 * 1024;
 
 /** The request body read and checked, or why it cannot be. */
 export async function readJsonBody<Schema extends z.ZodTypeAny>(
     request: Request,
-    schema: Schema
+    schema: Schema,
+    /** Given, the request's tags are put on it (`gateway/tags.ts`). */
+    caller?: CompatCaller
 ): Promise<z.infer<Schema> | CompatError> {
     const bytes = await readCappedBody(request, COMPAT_BODY_MAX);
     if (!bytes) return compatError("request_too_large", "The request body is too large.");
@@ -72,6 +100,9 @@ export async function readJsonBody<Schema extends z.ZodTypeAny>(
     } catch {
         return compatError("invalid_request_error", "The request body is not valid JSON.");
     }
+    // Before the schema, which may drop fields it does not know.
+    if (caller)
+        caller.tags = requestTags(request.headers, (json as { metadata?: unknown } | null)?.metadata);
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -85,6 +116,8 @@ export interface CompatCall {
     caller: CompatCaller;
     /** The model id the client sent. */
     model: string;
+    /** Several in order, where the wire takes a list (`models`); an app's only. */
+    models?: readonly string[] | null;
     /** The effort the client asked for. */
     reasoning: SdkReasoning | undefined;
     messages: ModelMessage[];
@@ -168,8 +201,14 @@ export function exactPick(
 
 /** The model a call runs on, or why it cannot run. */
 export async function prepareCall(call: CompatCall): Promise<PreparedCall | CompatError> {
+    const prepared = await preparedCall(call);
+    if (isCompatError(prepared)) noteAppError(call.caller, prepared);
+    return prepared;
+}
+
+async function preparedCall(call: CompatCall): Promise<PreparedCall | CompatError> {
     const { userId, access } = call.caller;
-    const limited = await rateLimit(`polar-api:${userId}`, CALLS_PER_MINUTE, 60_000);
+    const limited = await rateLimit(`polar-api:${userId}`, CALLS_PER_USER_MINUTE, 60_000);
     if (!limited.ok) {
         return compatError(
             "rate_limit_error",
@@ -180,10 +219,27 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     // The key's own limit and its client profile's monthly ceilings.
     const admitted = await gatewayAdmission(call.caller);
     if (admitted) return admitted;
+    const app = call.caller.profile?.app;
+    if (app) {
+        if (app.maxOutputTokens !== null)
+            call.maxOutputTokens = Math.min(
+                call.maxOutputTokens ?? app.maxOutputTokens,
+                app.maxOutputTokens
+            );
+        const requested = appModel(call, app);
+        if (!routesAsUsual(app, requested)) return prepareAppCall(call, app, requested);
+    } else if (!call.model.trim() && !call.caller.profile?.model?.trim()) {
+        return compatError("invalid_request_error", "model: is required.");
+    }
     // The deployment's own model servers route like any provider (`polarCatalogue`).
     const [routing, options] = await Promise.all([polarRouting(userId), polarCatalogue(userId, access)]);
     // A profile that pins a model runs every call on it, whatever was asked.
-    const route = routeFor(profileModel(call.caller, call.model), routing, options);
+    const route = routeFor(
+        // An app may leave the model out or ignore the one asked: Automatic.
+        app ? (appModel(call, app) as string) || AUTO_ALIAS : profileModel(call.caller, call.model),
+        routing,
+        options
+    );
     if (route === "unknown_model" || route === "unknown_profile") return refusalError(route);
     // A Polar Code session that names a model gets that model and no other:
     // its transcript cannot show that another answered, and a Venice pick
@@ -214,6 +270,55 @@ export async function prepareCall(call: CompatCall): Promise<PreparedCall | Comp
     );
     if (typeof resolved === "string") return refusalError(resolved);
     // Every key past its own cap: 429 quota_exceeded with when one comes back.
+    const quotaWait = await quotaRetryAfter(resolved.routed, resolved.standIns);
+    if (quotaWait !== null) return quotaError(quotaWait);
+    if (resolved.credential.source === "instance" && (await polarLimitReached(userId))) {
+        return compatError(
+            "rate_limit_error",
+            "This account has reached the usage limit an administrator set for the shared model key."
+        );
+    }
+    return { resolved, reasoning: call.reasoning };
+}
+
+/** What an app's call asks for: the app's pinned model, else what the code
+ *  named, when it may. */
+function appModel(call: CompatCall, rules: AppRules): string | readonly string[] {
+    const pinned = call.caller.profile?.model?.trim();
+    if (pinned) return pinned;
+    if (!rules.codeChooses) return "";
+    if (call.models?.length) return call.models;
+    return call.model.trim().toLowerCase() === "polar/auto" ? "" : call.model.trim();
+}
+
+/** An app's call: its own models in its own order. */
+async function prepareAppCall(
+    call: CompatCall,
+    rules: AppRules,
+    requested: string | readonly string[]
+): Promise<PreparedCall | CompatError> {
+    const { userId, access, profile } = call.caller;
+    const signals = signalsOf(call.messages, call.tools !== undefined);
+    const resolved = await resolveAppCall({
+        userId,
+        access,
+        profileId: profile!.id,
+        rules,
+        requested,
+        needs: {
+            ...needsOf(call),
+            reasoning: call.reasoning !== undefined && call.reasoning !== "none",
+            // About four characters a token: only a window far too small is left out.
+            tokens: Math.ceil(signals.contextChars / 4)
+        },
+        ask: {
+            conversation: apiConversation(call.headers, call.messages),
+            taskType: taskTypeHeader(call.headers),
+            needs: needsOf(call),
+            surface: "api"
+        }
+    });
+    if (isCompatError(resolved)) return resolved;
     const quotaWait = await quotaRetryAfter(resolved.routed, resolved.standIns);
     if (quotaWait !== null) return quotaError(quotaWait);
     if (resolved.credential.source === "instance" && (await polarLimitReached(userId))) {
@@ -273,15 +378,23 @@ export function withRouteHeaders(response: Response, opened: Pick<OpenedCall, "h
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
 }
 
+/** The steps of a call that refused before it was answered, or all of them. */
+function passedOver(resolved: ResolvedModel) {
+    const routed = resolved.routed;
+    if (!routed) return [];
+    return routed.answered() ? routed.passedOver() : routed.refusals();
+}
+
 /** The routing headers for a call that has started answering. */
 export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<string, string> {
     const routed = resolved.routed;
     const answered = routed?.answered() ?? null;
-    const passed = routed ? (answered ? routed.passedOver() : routed.refusals()) : [];
+    const passed = passedOver(resolved);
     const timings = routed?.attempts() ?? [];
     const via = answered ?? (routed ? null : resolved);
-    return routingHeaders(
-        via ? { provider: via.option.provider, model: via.option.model } : null,
+    const who = via ? { provider: via.option.provider, model: via.option.model } : null;
+    const trail = routingHeaders(
+        who,
         passed.map(({ step, kind }) => ({
             provider: step.option.provider,
             model: step.option.model,
@@ -293,6 +406,7 @@ export function callHeaders(resolved: ResolvedModel, detail: boolean): Record<st
         })),
         detail
     );
+    return { ...trail, ...answeredHeaders(who, passed.length) };
 }
 
 /** How the finish reasons that end a complete answer read; anything else
@@ -309,6 +423,7 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
     let recorded = false;
     return {
         cached: true,
+        headers: answeredHeaders(hit, 0),
         parts: parts(),
         record: () => {
             if (recorded) return;
@@ -334,6 +449,7 @@ function replayed(call: CompatCall, hit: CachedAnswer): OpenedCall {
 /** The answer for a refusal that came before any output. A run left with no
  *  plan to spend has it written on its row, so its failure says so. */
 async function failedCall(call: CompatCall, resolved: ResolvedModel, error: unknown): Promise<CompatError> {
+    noteAppError(call.caller, providerError(error));
     const runId = call.caller.runId;
     if (runId) {
         const { message } = providerError(error);
@@ -352,26 +468,29 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
     // The client profile's prompt goes first; the client cannot remove it.
     const messages = withProfilePrompt(call.caller.profile, call.messages);
     const settings = (await gatewaySettings()).cache;
-    const key = cacheEligible(settings, call.caller.cache ?? null, call.temperature)
-        ? cacheKey({
-              ownerId: call.caller.userId,
-              profileId: call.caller.profile?.id ?? null,
-              profilePrompt: call.caller.profile?.systemPrompt ?? "",
-              model: profileModel(call.caller, call.model),
-              messages: call.messages,
-              tools: call.tools,
-              toolChoice: call.toolChoice,
-              reasoning,
-              maxOutputTokens: call.maxOutputTokens,
-              temperature: call.temperature,
-              topP: call.topP,
-              topK: call.topK,
-              presencePenalty: call.presencePenalty,
-              frequencyPenalty: call.frequencyPenalty,
-              seed: call.seed,
-              stopSequences: call.stopSequences
-          })
-        : null;
+    const key =
+        cacheEligible(settings, call.caller.cache ?? null, call.temperature)
+            ? cacheKey({
+                  ownerId: call.caller.userId,
+                  profileId: call.caller.profile?.id ?? null,
+                  // An app's rules are part of the question: changed access or
+                  // order must not be answered from before the change.
+                  profilePrompt: `${call.caller.profile?.systemPrompt ?? ""}${JSON.stringify(call.caller.profile?.app ?? "")}`,
+                  model: call.models?.join(",") || profileModel(call.caller, call.model),
+                  messages: call.messages,
+                  tools: call.tools,
+                  toolChoice: call.toolChoice,
+                  reasoning,
+                  maxOutputTokens: call.maxOutputTokens,
+                  temperature: call.temperature,
+                  topP: call.topP,
+                  topK: call.topK,
+                  presencePenalty: call.presencePenalty,
+                  frequencyPenalty: call.frequencyPenalty,
+                  seed: call.seed,
+                  stopSequences: call.stopSequences
+              })
+            : null;
     if (key) {
         const hit = responseCache(settings).get(key, call.caller.userId);
         if (hit) return replayed(call, hit);
@@ -381,6 +500,8 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
         { messages, tools: call.tools, toolChoice: call.toolChoice },
         codec
     );
+    const startedAt = Date.now();
+    let firstTokenAt: number | undefined;
     const result = streamText({
         model: resolved.model,
         // A client's history with a call and no result is answered as
@@ -429,7 +550,10 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             return failedCall(call, resolved, next.value.error);
         }
         held.push(next.value);
-        if (speaks(next.value)) break;
+        if (speaks(next.value)) {
+            firstTokenAt = Date.now();
+            break;
+        }
     }
     // What the answer is remembered as, while it fits a cache entry.
     let kept: Part[] | null = key ? [] : null;
@@ -491,6 +615,8 @@ export async function openCall(call: CompatCall, prepared: PreparedCall): Promis
             payer: answered.credential.source,
             usage,
             ...routeRecord(resolved),
+            fallbacks: passedOver(resolved).length,
+            timing: answerTiming(startedAt, firstTokenAt, Date.now()),
             surface: "api",
             gateway: usageClient(call.caller)
         }).catch((error: unknown) => {

@@ -21819,6 +21819,10 @@ model PolarUsage {
     // Answered from the gateway's response cache: no provider was called and
     // the row records no tokens.
     cached       Boolean  @default(false)
+    // The app's own `key:value` tags for the call (gateway/tags.ts).
+    tags         String[] @default([])
+    // Models that refused before this one answered.
+    fallbacks    Int      @default(0)
     createdAt    DateTime @default(now())
 
     @@index([userId, createdAt])
@@ -25131,6 +25135,10 @@ model PolarGatewayProfile {
     monthlyRequests Int?
     // In US dollars, at the prices calls are recorded with.
     monthlyUsd      Float?
+    // The app rules (lib/polar/gateway/app-rules.ts); null is a plain profile.
+    app             Json?
+    // The app's picture as a small `data:` URL; "" for none.
+    logo            String   @default("")
     // The organization whose rules this is, set when somebody holding its
     // `polar.manage` made it on its shelf; null is the person's own.
     orgId           String?       @db.Uuid
@@ -25140,6 +25148,7 @@ model PolarGatewayProfile {
 
     keys   PolarGatewayKey[]
     tokens PolarGatewayToken[]
+    errors PolarAppError[]
 
     @@index([userId, createdAt])
     @@index([orgId])
@@ -25147,6 +25156,17 @@ model PolarGatewayProfile {
 
 // A Polaris API key made from Polar's gateway screen, and the profile it is
 // bound to. Its row goes with the key.
+// Calls of an app that got no answer, per day and kind (gateway/app-errors.ts).
+model PolarAppError {
+    profileId String              @db.Uuid
+    profile   PolarGatewayProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+    day       DateTime            @db.Date
+    kind      String
+    count     Int                 @default(0)
+
+    @@id([profileId, day, kind])
+}
+
 model PolarGatewayKey {
     apiKeyId  String               @id @db.Uuid
     apiKey    ApiKey               @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)

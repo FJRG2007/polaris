@@ -46,6 +46,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "arcade.open": "Open Games",
     "arcade.calls": "Play games in calls",
     "polar.use": "Talk to Polar",
+    "polar.apps": "Manage AI apps",
     "polar.spend": "Spend this deployment's keys on Polar",
     "polar.servers": "Use models on this deployment's servers",
     "terminal.control": "Control your terminals",
@@ -114,6 +115,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "arcade.open": "Open the Games library and play on your own.",
     "arcade.calls": "Start a game inside a call, or join one somebody started.",
     "polar.use": "Open Polar and talk to it.",
+    "polar.apps": "List, create and change your AI apps and their limits.",
     "polar.spend": "Run Polar on the deployment's own provider keys instead of your own.",
     "polar.servers": "Pick the models running on this deployment's servers in Polar.",
     "terminal.control":
@@ -232,7 +234,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Polar", scopes: ["polar.use", "polar.spend", "polar.servers"], app: "polar" },
+    { title: "Polar", scopes: ["polar.use", "polar.apps", "polar.spend", "polar.servers"], app: "polar" },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Home",

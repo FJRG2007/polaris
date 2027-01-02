@@ -6,6 +6,7 @@
  * anything unexpected is logged here and answered with a generic sentence.
  */
 
+import { workingApiUrl } from "@/lib/api-host-status";
 import type { AddressView } from "@/lib/alerts/addresses";
 import { appAutomationBuilder, appAutomationNodeSlots, appSceneSteps } from "@/lib/app-extensions/registry";
 import { z } from "zod";
@@ -1366,7 +1367,7 @@ export async function alertAddressAction(
     automationId: unknown,
     nodeId: unknown,
     addressId: unknown
-): Promise<Result<{ address: AddressView | null }>> {
+): Promise<Result<{ address: AddressView | null; apiHost: string | null }>> {
     const parsed = z
         .tuple([id, z.string().min(1).max(64), z.string().max(64)])
         .safeParse([automationId, nodeId, addressId]);
@@ -1374,7 +1375,8 @@ export async function alertAddressAction(
     try {
         const [automation, node, address] = parsed.data;
         const { addressOf } = await import("@/lib/alerts/addresses");
-        return { ok: true, address: await addressOf(await actor(), automation, address, node) };
+        const view = await addressOf(await actor(), automation, address, node);
+        return { ok: true, address: view, apiHost: await workingApiUrl() };
     } catch (caught) {
         return failure(caught);
     }
@@ -1387,7 +1389,7 @@ export async function alertAddressAction(
 export async function issueAlertAddressAction(
     automationId: unknown,
     nodeId: unknown
-): Promise<Result<{ address: AddressView; secret: string }>> {
+): Promise<Result<{ address: AddressView; secret: string; apiHost: string | null }>> {
     const parsed = alertNode.safeParse([automationId, nodeId]);
     if (!parsed.success) return invalid();
     try {
@@ -1395,7 +1397,7 @@ export async function issueAlertAddressAction(
         await requirePermission("alerts.topics");
         const { issueAddress } = await import("@/lib/alerts/addresses");
         const issued = await issueAddress(who, parsed.data[0], parsed.data[1]);
-        return { ok: true, address: issued.view, secret: issued.secret };
+        return { ok: true, address: issued.view, secret: issued.secret, apiHost: await workingApiUrl() };
     } catch (caught) {
         return failure(caught);
     }

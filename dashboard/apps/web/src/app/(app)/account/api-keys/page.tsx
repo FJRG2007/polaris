@@ -11,6 +11,7 @@ import { listApiKeys } from "@polaris/auth";
 import { requireUser } from "@/lib/session";
 import { ApiKeysView } from "./api-keys-view";
 import { PolarKeyAccess } from "./polar-access";
+import { workingApiUrl } from "@/lib/api-host-status";
 import { polarKeyAccess } from "@/lib/polar/gateway/account-view";
 import { isClientKey } from "@/lib/vault/client-key";
 import { isDeviceSessionKind } from "@/lib/device-sessions/kinds";
@@ -54,7 +55,7 @@ export default async function ApiKeysPage() {
             {polar ? (
                 <PolarKeyAccess
                     initial={polar.view}
-                    models={polar.models}
+                    apiHost={await workingApiUrl()}
                     readOnly={Boolean(user.viewingAs)}
                 />
             ) : null}

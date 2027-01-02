@@ -10,8 +10,11 @@ import { compatCaller } from "@/lib/polar/compat/auth";
 import { compatError, errorResponse, isCompatError, providerError } from "@/lib/polar/compat/errors";
 import { readJsonBody } from "@/lib/polar/compat/run";
 import { imageRequestSchema } from "@/lib/polar/compat/gateway-schemas";
+import { answeredHeaders } from "@/lib/polar/gateway/answer-headers";
+import { noteAppError } from "@/lib/polar/gateway/app-errors";
 import { gatewayAdmission, usageClient } from "@/lib/polar/gateway/call";
-import { resolveImageModel } from "@/lib/polar/gateway/media";
+import { appRoom } from "@/lib/polar/gateway/app-plan";
+import { IMAGE_MODELS, resolveImageModel } from "@/lib/polar/gateway/media";
 import { polarLimitReached, recordPolarUsage } from "@/lib/polar/usage";
 
 
@@ -23,12 +26,21 @@ export function imageDatum(base64: string, mediaType: string, format: "url" | "b
 export async function createImages(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, imageRequestSchema);
+    const body = await readJsonBody(request, imageRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const admitted = await gatewayAdmission(caller, { perUser: true });
     if (admitted) return errorResponse(admitted, "openai");
 
-    const resolved = await resolveImageModel(caller.userId, caller.access, body.model);
+    const rules = await appRoom(caller.profile, (slug) =>
+        IMAGE_MODELS.some((entry) => entry.provider === slug)
+    );
+    if (isCompatError(rules)) return errorResponse(rules, "openai");
+    const resolved = await resolveImageModel(
+        caller.userId,
+        caller.access,
+        body.model,
+        rules
+    );
     if (!resolved) {
         return errorResponse(
             compatError(
@@ -74,11 +86,16 @@ export async function createImages(request: Request): Promise<Response> {
             console.error("polar api: usage not recorded", error instanceof Error ? error.message : error);
         });
         const format = body.response_format ?? "b64_json";
-        return Response.json({
-            created: Math.floor(Date.now() / 1000),
-            data: result.images.map((image) => imageDatum(image.base64, image.mediaType || "image/png", format))
-        });
+        return Response.json(
+            {
+                created: Math.floor(Date.now() / 1000),
+                data: result.images.map((image) => imageDatum(image.base64, image.mediaType || "image/png", format))
+            },
+            { headers: answeredHeaders({ provider: resolved.provider, model: resolved.modelId }, 0) }
+        );
     } catch (error) {
-        return errorResponse(providerError(error), "openai");
+        const failed = providerError(error);
+        noteAppError(caller, failed);
+        return errorResponse(failed, "openai");
     }
 }
