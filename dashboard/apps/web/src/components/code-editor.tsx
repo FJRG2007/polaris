@@ -18,6 +18,7 @@ import * as commands from "@codemirror/commands";
 import * as language from "@codemirror/language";
 import { goToNextChunk, goToPreviousChunk, unifiedMergeView } from "@codemirror/merge";
 import { languages } from "@codemirror/language-data";
+import { minimap } from "@/components/code-minimap";
 import { conflicts } from "@/components/code-conflicts";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
@@ -166,6 +167,8 @@ export interface CodeEditorProps {
     wrap?: boolean;
     /** Vim's keys and modes; its `:w` is the save. */
     vim?: boolean;
+    /** The whole file small at the side, where there is room for it. */
+    map?: boolean;
     /** What the text is compared with, drawn among its lines; null for no comparison. */
     original?: string | null;
     /** The button on each change that puts the original lines back. */
@@ -269,6 +272,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         readOnly = false,
         wrap = false,
         vim = false,
+        map = false,
         original,
         revertLabel,
         goTo,
@@ -288,6 +292,7 @@ export default function CodeEditor(props: CodeEditorProps) {
         readOnly: new Compartment(),
         wrap: new Compartment(),
         vim: new Compartment(),
+        map: new Compartment(),
         compare: new Compartment(),
         blame: new Compartment()
     });
@@ -303,6 +308,7 @@ export default function CodeEditor(props: CodeEditorProps) {
             readOnly: lock,
             wrap: wrapping,
             vim: modal,
+            map: small,
             compare,
             blame: notes
         } = parts.current;
@@ -361,6 +367,7 @@ export default function CodeEditor(props: CodeEditorProps) {
             wrapping.of(latest.current.wrap ? view.EditorView.lineWrapping : []),
             compare.of(compared(latest.current.original, latest.current.revertLabel)),
             conflicts,
+            small.of(latest.current.map ? minimap : []),
             THEME,
             view.EditorView.updateListener.of((update) => {
                 if (update.docChanged) {
@@ -457,6 +464,9 @@ export default function CodeEditor(props: CodeEditorProps) {
             effects: parts.current.wrap.reconfigure(wrap ? view.EditorView.lineWrapping : [])
         });
     }, [wrap]);
+    useEffect(() => {
+        editor.current?.dispatch({ effects: parts.current.map.reconfigure(map ? minimap : []) });
+    }, [map]);
 
     useEffect(() => {
         const made = editor.current;

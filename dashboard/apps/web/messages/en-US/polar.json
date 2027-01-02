@@ -6112,6 +6112,7 @@
         "editor": {
             "format": "Format on save",
             "formatHint": "Format on save, with this repository's own formatter",
+            "map": "File map",
             "vim": "Vim keys",
             "find": "Find",
             "replace": "Replace",

@@ -6112,6 +6112,7 @@
         "editor": {
             "format": "Formatear al guardar",
             "formatHint": "Formatear al guardar, con el formateador de este repositorio",
+            "map": "Mapa del archivo",
             "vim": "Teclas de Vim",
             "find": "Buscar",
             "replace": "Cambiar",

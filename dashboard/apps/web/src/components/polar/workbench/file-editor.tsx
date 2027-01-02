@@ -38,6 +38,7 @@ import {
     Save,
     TimerReset,
     Keyboard,
+    Map as MapIcon,
     Paintbrush,
     WrapText,
     UserRoundSearch,
@@ -154,6 +155,8 @@ export function FileEditor({
     const step = (to: 1 | -1) => setChunk((now) => ({ step: to, turn: (now?.turn ?? 0) + 1 }));
     const [formatting, setFormatting] = useStoredSwitch("polar.formatOnSave");
     const [vim, setVim] = useStoredSwitch("polar.vim");
+    // Drawn until somebody turns it off.
+    const [noMap, setNoMap] = useStoredSwitch("polar.no-minimap");
     const [autoSave, setAutoSave] = useStoredSwitch("polar.autoSave");
     /** The agent's version, beside what was typed, when both changed. */
     const [comparingDisk, setComparingDisk] = useState(false);
@@ -522,6 +525,16 @@ export function FileEditor({
                 >
                     <Keyboard />
                 </button>
+                <button
+                    type="button"
+                    className={`${BUTTON} max-sm:hidden`}
+                    aria-pressed={!noMap}
+                    aria-label={t("bench.editor.map")}
+                    title={t("bench.editor.map")}
+                    onClick={() => setNoMap(!noMap)}
+                >
+                    <MapIcon />
+                </button>
             </PaneActions>
             <div className="flex h-7 shrink-0 items-center gap-1 border-b border-border px-3 text-xs text-muted-foreground">
                 <span className="min-w-0 truncate font-mono" title={path} dir="ltr">
@@ -625,6 +638,7 @@ export function FileEditor({
                     readOnly={!editable}
                     wrap={wrap}
                     vim={vim}
+                    map={!noMap}
                     goTo={goTo}
                     chunk={chunk}
                     phrases={phrases}
