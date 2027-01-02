@@ -1374,6 +1374,16 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         run: probeAllDomains
     },
     {
+        key: "api-address",
+        // Five minutes, and first at boot: the developer API gets its address with the
+        // update that brings this. A quiet pass reads two settings and the dashboard's
+        // address.
+        everyMs: 5 * MINUTE,
+        // Leased: two web containers during an update would both create the record.
+        leaseMs: 5 * MINUTE,
+        run: async () => (await import("@/lib/api-host-default")).ensureApiHost()
+    },
+    {
         key: "public-ip-follow",
         // Two minutes, and first at boot: while the ISP's new address is not in
         // the zone, the dashboard and every deployed app are unreachable, so the
