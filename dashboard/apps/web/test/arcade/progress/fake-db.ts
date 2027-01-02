@@ -120,6 +120,7 @@ export function fakeDb() {
         })),
         arcadeDailyStanding: table([]),
         arcadeChallenge: table([]),
+        setting: table([], ["key"]),
         organization: table([]),
         organizationMember: table([]),
         $transaction: async (work: (tx: any) => unknown) => work(db)

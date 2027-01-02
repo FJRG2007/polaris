@@ -107,8 +107,10 @@ export interface WordState {
     readonly winners: readonly number[] | null;
 }
 
-export const dailyWord = (lang: Lang, day: string): string =>
-    pickOne(WORDS[lang], seeded(`word.${lang}.${day}`));
+/** The day's word. `secret` is the server's own: without it the word could be worked out from the code and
+ *  the date, ahead of the day, by anybody. */
+export const dailyWord = (lang: Lang, day: string, secret = ""): string =>
+    pickOne(WORDS[lang], seeded(secret ? `word.${lang}.${day}.${secret}` : `word.${lang}.${day}`));
 
 /** A match id every play of one daily word shares, so it is recorded once. */
 export function dailyMatchId(lang: Lang, day: string): string {

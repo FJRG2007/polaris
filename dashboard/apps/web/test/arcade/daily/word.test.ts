@@ -18,11 +18,13 @@ import { CURSOR, leaderboard } from "../../../../arcade/src/lib/progress/leaderb
 
 const DAY = "2030-01-15";
 const NOW = Date.parse(`${DAY}T12:00:00Z`);
-const answer = dailyWord("en", DAY);
-const misses = WORDS.en.filter((word) => word !== answer).slice(0, 6);
+let answer = "";
+let misses: string[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
     state.db = fakeDb();
+    answer = await daily.dailyAnswer("en", DAY);
+    misses = WORDS.en.filter((word) => word !== answer).slice(0, 6);
 });
 
 describe("the day's board", () => {
@@ -63,7 +65,7 @@ describe("the day's board", () => {
     it("counts days in a row won, and lets a missed day break them", async () => {
         const win = async (day: string) => {
             await daily.startAttempt("ana", day, "en");
-            await daily.guessAttempt("ana", day, dailyWord("en", day), Date.parse(day));
+            await daily.guessAttempt("ana", day, await daily.dailyAnswer("en", day), Date.parse(day));
         };
         await win("2030-01-14");
         await win("2030-01-15");
@@ -117,5 +119,17 @@ describe("the rankings", () => {
             arcadeProfile: { is: { leaderboardHidden: true } }
         });
         expect(after.OR[0]).toEqual({ points: { lt: 4 } });
+    });
+});
+
+
+describe("the day's word", () => {
+    it("depends on this server's own secret, made once and kept", async () => {
+        const word = await daily.dailyAnswer("en", DAY);
+        expect(state.db.setting.rows).toHaveLength(1);
+        const secret = state.db.setting.rows[0].value;
+        expect(secret).toMatch(/^[0-9a-f]{64}$/);
+        expect(word).toBe(dailyWord("en", DAY, secret));
+        expect(await daily.dailyAnswer("en", DAY)).toBe(word);
     });
 });

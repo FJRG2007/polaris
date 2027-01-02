@@ -61,9 +61,32 @@ export interface ChallengeFacts {
     readonly fromUserId: string;
 }
 
+const SECRET_KEY = "arcade.daily.secret";
+
+/** This server's own secret for the day's word, made once and kept in the settings table, so the word cannot be
+ *  worked out ahead of the day from the public code. Two servers racing to make it both end up with the stored one. */
+async function dailySecret(): Promise<string> {
+    const read = () => prisma.setting.findUnique({ where: { key: SECRET_KEY }, select: { value: true } });
+    const held = await read();
+    if (held) return held.value;
+    try {
+        await prisma.setting.create({ data: { key: SECRET_KEY, value: randomBytes(32).toString("hex") } });
+    } catch {
+        // Made by another server in the meantime: theirs is read below
+    }
+    const made = await read();
+    if (!made) throw new Error("the daily word's secret could not be stored");
+    return made.value;
+}
+
+/** The day's word in a language. */
+export async function dailyAnswer(lang: rules.Lang, day: string): Promise<string> {
+    return rules.dailyWord(lang, day, await dailySecret());
+}
+
 /** The word behind a board, or null for a challenge that does not exist. */
 async function answerOf(key: string, lang: rules.Lang): Promise<string | null> {
-    if (!isChallenge(key)) return rules.dailyWord(lang, key);
+    if (!isChallenge(key)) return dailyAnswer(lang, key);
     const challenge = await prisma.arcadeChallenge.findUnique({ where: { code: key } });
     return challenge ? pickOne(rules.WORDS[lang], seeded(`challenge.${challenge.seed}`)) : null;
 }
