@@ -44,7 +44,8 @@ export const EVENTS = Object.freeze({
   shot: { check: shape({ w: str, from: point, to: point }) },
   hit: { check: shape({ to: str, dmg: num, w: str, vehicle: maybe(bool), bot: maybe(point) }) },
   ram: { check: shape({ to: str, x: num, z: num, px: num, pz: num, heading: num, speed: num }) },
-  down: { check: shape({ by: maybe(str), bot: maybe(int) }) },
+  down: { check: shape({ by: maybe(str), bot: maybe(int), w: maybe(str), a: maybe(list(str, 8)), npc: maybe(str), out: maybe(bool) }) },
+  feed: { host: true, check: shape({ k: maybe(str), v: str, w: maybe(str), a: maybe(list(str, 8)), out: bool }) },
   up: { check: shape({}) },
   held: { check: shape({ w: maybe(str), reload: bool }) },
   react: { check: shape({ k: maybe(num), x: num, z: num, heading: num, police: bool, wrecked: bool }) },
@@ -53,7 +54,7 @@ export const EVENTS = Object.freeze({
   // Passers-by and cars something happened to, as the host has them
   npcs: { host: true, check: shape({ peds: list(numbers(6), 48), cars: list(numbers(5), 24) }) },
   heat: { check: shape({ kind: oneOf('shot', 'hit', 'takedown') }) },
-  bothit: { check: shape({ id: int, dmg: num }) },
+  bothit: { check: shape({ b: int, dmg: num, w: maybe(str) }) },
   state: {
     host: true,
     check: shape({

@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createPedestrianSystem } from "../../../arcade/game/new-york/engine/pedestrian-system.js";
 import { CIVILIAN_HEALTH } from "../../../arcade/engine/shooter/combat/civilians.js";
 import { resolveShot } from "../../../arcade/engine/shooter/combat/hit-resolution.js";
+import { readEvent } from "../../../arcade/engine/shooter/net/protocol.js";
 import { SharedWorld } from "../../../arcade/engine/shooter/net/shared-world.js";
 
 const me = { x: 0, y: 0, z: 0 };
@@ -96,5 +97,14 @@ describe("the weapon another player holds", () => {
         expect(world.held("b")).toMatchObject({ model: "shotgun", reload: 0 });
         world.onEvent("b", false, { t: "held", w: null, reload: false });
         expect(world.held("b")).toMatchObject({ model: null });
+    });
+});
+
+describe("a follower's hit on a bot", () => {
+    it("reaches the host as it is sent", () => {
+        const sent: object[] = [];
+        const world = new SharedWorld({ shooter: {}, controller: { world: { vehicles: {} } }, send: (e: object) => sent.push(e) });
+        world.botHit({ id: 4 }, 20, "pistol");
+        expect(readEvent(sent[0], false)).toEqual(sent[0]);
     });
 });

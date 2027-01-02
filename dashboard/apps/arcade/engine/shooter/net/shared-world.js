@@ -409,17 +409,22 @@ export class SharedWorld {
     return { model: weapon.model, reload: done <= 1 ? done : -1, kick: Math.max(0, 1 - (shooter.time - arms.firedAt) * 8) };
   }
 
-  botHit(member, amount) {
-    this.send({ t: 'bothit', b: member.id, dmg: amount });
+  botHit(member, amount, w) {
+    this.send({ t: 'bothit', b: member.id, dmg: amount, w });
   }
 
   /** This player went down to `source`: another player, a bot, or nothing in particular. */
-  down(source) {
+  /** The host's line for the kill feed. */
+  feed(line) {
+    if (this.host) this.send({ t: 'feed', ...line });
+  }
+
+  down(source, line = {}) {
     const by = source?.pid ?? null;
     const bot = source?.entrant == null ? null : this.view.id(source.entrant);
     score(this.board, this.me, by);
     this.wasDead = true;
-    this.send({ t: 'down', by, bot });
+    this.send({ t: 'down', by, bot, ...line });
   }
 
   takeHit(from, event, host) {
@@ -813,6 +818,7 @@ export class SharedWorld {
         this.dead.add(from);
         score(this.board, from, event.by ?? null);
         if (event.by === this.me) shooter.scored();
+        shooter.showKill?.({ k: event.by ?? event.npc ?? null, v: from, w: event.w, a: event.a ?? [], out: Boolean(event.out) });
         const match = shooter.match;
         const entrant = match?.entrants.find((e) => e.human === from);
         if (this.host && entrant) {
@@ -845,6 +851,9 @@ export class SharedWorld {
         shooter.heat(shooter.civilians.hurt(person, event.dmg, peer) ? 'takedown' : 'hit');
         break;
       }
+      case 'feed':
+        shooter.showKill?.({ ...event, a: event.a ?? [] });
+        break;
       case 'npcs':
         this.mirrorNpcs(event);
         break;
@@ -855,6 +864,7 @@ export class SharedWorld {
         const member = this.host && shooter.crew.find((m) => m.id === event.b && m.alive);
         const entrant = shooter.match?.entrants.find((e) => e.human === from);
         if (!member || (shooter.match && (!entrant || entrant.team === member.team)) || !(event.dmg > 0 && event.dmg <= 500)) break;
+        shooter.mark?.(member, from, event.w ?? null);
         shooter.damageCrew(member, event.dmg, false, entrant?.id ?? null);
         if (!shooter.match && !member.alive) shooter.heat('takedown');
         break;

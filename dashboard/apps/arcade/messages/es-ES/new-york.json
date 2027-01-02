@@ -324,6 +324,19 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
+        "feed": {
+            "you": "Tú",
+            "police": "Policía",
+            "gunman": "Pistolero",
+            "down": "{killer} abatió a {victim}",
+            "out": "{killer} eliminó a {victim}",
+            "fell": "{victim} cayó",
+            "zone": "El círculo pilló a {victim}",
+            "assist": "ayuda: {names}",
+            "melee": "Puños",
+            "vehicle": "Vehículo",
+            "blast": "Estallido"
+        },
         "board": "Bajas / muertes",
         "vehicle": {
             "board": "Subir",

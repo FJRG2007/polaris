@@ -514,7 +514,7 @@ export class MatchDirector {
     if (royale.tick < 1) return;
     royale.tick = 0;
     const outside = (p) => Math.hypot(p.x - center.x, p.z - center.z) > royale.zone.r;
-    if (!this.dropping && outside(shooter.player)) shooter.hurtPlayer(ZONE_DAMAGE);
+    if (!this.dropping && outside(shooter.player)) shooter.hurtPlayer(ZONE_DAMAGE, undefined, 'zone');
     if (shooter.net?.follower) return;
     for (const m of [...shooter.crew]) if (m.alive && outside(m)) shooter.damageCrew(m, ZONE_DAMAGE);
   }

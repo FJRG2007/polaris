@@ -28,6 +28,7 @@ import { WeaponAudio } from '../audio/weapon-audio.js';
 import { HITBOX, ramHit } from '../vehicles/ramming.js';
 import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
 import { createDamageFx } from '../vehicles/damage-fx.js';
+import { createKillFeed, feedText } from '../ui/kill-feed.js';
 import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
@@ -85,6 +86,8 @@ const MAX_CREW_DRAWN = 32;
 const ARENA_RADIUS = 220;
 const ARENA_CLOSE_SECONDS = 240;
 // Share of a weapon's damage a bot deals: to the player, and to another bot (higher, so fights between them end)
+// Seconds a hit still counts as help
+const ASSIST_SECONDS = 10;
 const BOT_DAMAGE = 0.3;
 const BOT_ON_BOT_DAMAGE = 0.45;
 // The prone pose of the dive (pedestrians.js) is how somebody taken down lies
@@ -241,7 +244,7 @@ class Shooter {
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(225deg)"></span>
         <span style="position:absolute;left:-1px;top:-13px;width:2px;height:7px;background:currentColor;transform-origin:1px 13px;transform:rotate(315deg)"></span>
       </div>
-      <div style="position:absolute;left:24px;top:84px;min-width:0;max-width:40vw">
+      <div data-x="status" style="position:absolute;inset-inline-start:24px;top:84px;min-width:0;max-width:40vw">
         <div data-x="stars" style="font-size:22px;letter-spacing:2px"></div>
         <div data-x="standing" style="font-size:16px"></div>
       </div>
@@ -254,6 +257,7 @@ class Shooter {
     this.hudRoot = hud;
     this.hud.stars.style.color = this.theme.hud.stars;
     this.combatHud = new CombatHud(hud, this.theme.hud);
+    this.killFeed = createKillFeed(this.hud.status);
     this.damageFx = createDamageFx(this.scene);
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
@@ -289,6 +293,7 @@ class Shooter {
     this.hud.cross.style.display = this.unarmed ? 'none' : '';
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
+    this.killFeed.update(this.time);
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
     if (this.time > this.hintUntil) this.hud.hint.style.opacity = '0';
     // It is about shooting on foot: a driver has the game's own driving keys
@@ -349,7 +354,7 @@ class Shooter {
         this.net?.wreck(ref);
         this.damageFx.blast(x, y, z);
         const distance = Math.hypot(player.x - x, player.z - z);
-        if (ref === driven || distance < 6) this.hurtPlayer(ref === driven ? 60 : Math.round(60 * (1 - distance / 6)), { x, z });
+        if (ref === driven || distance < 6) this.hurtPlayer(ref === driven ? 60 : Math.round(60 * (1 - distance / 6)), { x, z }, 'blast');
         for (const target of this.civilians?.targets({ x, z }, 5) ?? []) this.civilians.hurt(target.person, 100, { x, z });
         this.blastCrew(x, z, ref === driven);
         continue;
@@ -415,6 +420,7 @@ class Shooter {
       member.state = 'engage';
       member.target = { x: this.player.x, z: this.player.z };
       member.nextShotAt = this.time + 1.5;
+      member.police = true;
       if (down) this.fall(member);
     }
   }
@@ -433,16 +439,72 @@ class Shooter {
     else raiseWanted(this.wanted, kind);
   }
 
+  // The kill feed
+
+  /** This player's name in a line: their id in a session, 'me' alone. */
+  get feedId() {
+    return this.net?.me ?? 'me';
+  }
+
+  feedName(who) {
+    if (who === this.feedId) return t('shooter.feed.you');
+    return who === 'police' || who === 'gunman' ? t(`shooter.feed.${who}`) : this.net?.name(who) ?? '?';
+  }
+
+  showKill(line) {
+    const mine = [line.k, line.v, ...(line.a ?? [])].includes(this.feedId);
+    this.killFeed?.push(feedText(line, (who) => this.feedName(who)), mine, this.time);
+  }
+
+  /** Remembers who hurt a bot, for the line and the assists when it goes down. */
+  mark(member, who, w) {
+    member.hits ??= new Map();
+    member.hits.set(who, this.time);
+    member.last = { who, w };
+  }
+
+  /** Whoever else hurt somebody lately: `hits` is who -> when. */
+  assists(hits, killer) {
+    return [...(hits ?? [])].filter(([who, at]) => who !== killer && this.time - at < ASSIST_SECONDS && who !== 'gunman' && who !== 'police')
+      .map(([who]) => who).slice(0, 8);
+  }
+
+  /** A bot went down: said by whoever simulates it, to everybody. In the open city only a player's doing is news. */
+  reportKill(member) {
+    const killer = member.last?.who ?? null;
+    if (!this.match && (!killer || killer === 'gunman' || killer === 'police')) return;
+    const line = {
+      k: killer, v: member.police ? 'police' : 'gunman', w: member.last?.w ?? 'zone',
+      a: this.assists(member.hits, killer), out: Boolean(this.match && !this.match.arena?.rules.respawn)
+    };
+    this.showKill(line);
+    this.net?.feed(line);
+  }
+
+  /** This player went down to `source`: everybody is told who did it and who helped. */
+  reportDown(source, cause) {
+    const role = source?.rig ? (source.police ? 'police' : 'gunman') : null;
+    const k = source?.pid ?? role;
+    const line = {
+      k, v: this.feedId, w: source?.w ?? (role ? source.weapon : cause ?? null), a: this.assists(this.damagers, k),
+      out: Boolean(this.match && !this.match.arena?.rules.respawn)
+    };
+    this.damagers?.clear();
+    this.showKill(line);
+    this.net?.down(source, { w: line.w, a: line.a, npc: role, out: line.out });
+  }
+
   /** A vehicle blowing up beside gunmen: the nearer, the worse. Teammates are spared. */
   blastCrew(x, z, byPlayer) {
     for (const m of [...this.crew]) {
       const distance = Math.hypot(m.x - x, m.z - z);
       if (!m.alive || distance >= 7 || (this.match && isFriend(m.team, 0))) continue;
       m.rig.hit(Math.atan2(m.x - x, m.z - z));
+      if (byPlayer) this.mark(m, this.feedId, 'blast');
       const amount = Math.round(150 * (1 - distance / 7));
       // A follower's gunmen are the host's to hurt
       if (!this.net?.follower) this.damageCrew(m, amount, byPlayer);
-      else if (byPlayer) this.net.botHit(m, amount);
+      else if (byPlayer) this.net.botHit(m, amount, 'blast');
     }
   }
 
@@ -617,7 +679,8 @@ class Shooter {
       m.z = z;
     }
     m.rig.hit(Math.atan2(hit.vx, hit.vz));
-    if (this.net?.follower) this.net.botHit(m, hit.speed * 9);
+    this.mark(m, this.feedId, 'vehicle');
+    if (this.net?.follower) this.net.botHit(m, hit.speed * 9, 'vehicle');
     else if (damageMember(m, hit.speed * 9)) this.takedown(m);
   }
 
@@ -1094,8 +1157,9 @@ class Shooter {
     foe.rig.hit(Math.atan2(forward.x, forward.z));
     addDamageNumber(this.damageNumbers, { target: foe, point: at, amount, head: false, critical: heavy }, this.time);
     foe.lastSeen = { x: player.x, z: player.z };
+    this.mark(foe, this.feedId, 'melee');
     if (this.net?.follower) {
-      this.net.botHit(foe, amount);
+      this.net.botHit(foe, amount, 'melee');
       if (!this.match) this.heat('hit');
       this.feedback.hit('hit', this.time);
       return;
@@ -1192,11 +1256,12 @@ class Shooter {
           continue;
         }
         member.lastSeen = { x: player.x, z: player.z };
+        this.mark(member, this.feedId, weapon.id);
         member.rig.hit(Math.atan2(_dir.x, _dir.z));
         if (member.state !== 'engage') member.state = 'engage';
         // A follower's bots are the host's: it is told, and says who fell
         if (this.net?.follower) {
-          this.net.botHit(member, amount);
+          this.net.botHit(member, amount, weapon.id);
           if (!this.match) this.heat('hit');
           continue;
         }
@@ -1219,6 +1284,7 @@ class Shooter {
   takedown(member, byPlayer = true, killer = byPlayer ? 0 : null) {
     if (byPlayer && !this.match) raiseWanted(this.wanted, 'takedown');
     this.knockedOut(member.entrant, killer);
+    this.reportKill(member);
     member.downAt = this.time;
     member.rig.fallBack = member.rig.hitSide > 0; // shot in the back, they go down on their face
     member.gun.visible = member.marker.visible = false;
@@ -1553,18 +1619,20 @@ class Shooter {
       foe.stateTime = 0;
       foe.target = { x: m.x, z: m.z };
     }
+    this.mark(foe, m.police ? 'police' : 'gunman', m.weapon);
     if (damageMember(foe, damage * BOT_ON_BOT_DAMAGE)) this.takedown(foe, false, m.entrant);
   }
 
   /** @param {{ x: number, z: number }} [source] where it came from, for the HUD's arc */
-  hurtPlayer(amount, source) {
+  hurtPlayer(amount, source, cause) {
     if (this.deadUntil > this.time) return;
+    if (source?.pid) (this.damagers ??= new Map()).set(source.pid, this.time);
     if (source) this.feedback.damage(source, this.time);
     this.sfx.feedback('hurt');
     const { dead } = applyDamage(this.vitals, amount, this.time);
     this.hurt = Math.min(1, this.hurt + amount / 30);
     if (!dead) return;
-    this.net?.down(source);
+    this.reportDown(source, cause);
     if (this.match?.arena) {
       this.deadUntil = Infinity;
       this.say(t(this.match.arena.rules.respawn ? 'shooter.wasted' : 'shooter.eliminated'), 3);

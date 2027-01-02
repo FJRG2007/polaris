@@ -324,6 +324,19 @@
         "tvRemote": "TV remote"
     },
     "shooter": {
+        "feed": {
+            "you": "You",
+            "police": "Police officer",
+            "gunman": "Gunman",
+            "down": "{killer} took down {victim}",
+            "out": "{killer} eliminated {victim}",
+            "fell": "{victim} went down",
+            "zone": "The circle took {victim}",
+            "assist": "help: {names}",
+            "melee": "Fists",
+            "vehicle": "Vehicle",
+            "blast": "Blast"
+        },
         "board": "Kills / deaths",
         "vehicle": {
             "board": "Ride along",
