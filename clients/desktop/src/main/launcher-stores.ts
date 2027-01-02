@@ -23,6 +23,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { win32 } from "node:path";
 import * as icons from "./launcher-icons";
 import { processQueue } from "./process-queue";
+import { gameNameFromExe, LIBRARY_FOLDER } from "./game-engines";
 import { canonicalGameName, isGenericGameName } from "@polaris/core/generic-game-names";
 
 /** Every path here is a Windows path from a store or the registry, whatever machine runs the code. */
@@ -1030,26 +1031,7 @@ export function battleNetFolders(keys: readonly RegistryKey[]): GameFolder[] {
     return out;
 }
 
-/** Folders that hold many games, so never the name of one. */
-const LIBRARY_FOLDER = /^(program files|program files \(x86\)|games|steamapps|common|steamlibrary|epic games|gog galaxy|xboxgames|content)$/i;
-
-/**
- * A game's name from its executable's path: the nearest folder above it that is
- * neither a build folder (`bin`, `x64`, `Binaries\Win64`), a runtime (`jdk-21`,
- * `Java`) nor a library folder, else the executable's own name - and empty when
- * that is a runtime too (`java.exe`): such a program is not a game, and "bin" or
- * "java" beside somebody's name is false. The words are the ones the server
- * drops (`isGenericGameName`), so the two never disagree.
- */
-export function gameNameFromExe(exe: string): string {
-    const parts = win32.dirname(exe).split(/[\\/]+/).filter(Boolean).slice(1);
-    for (const part of parts.reverse()) {
-        if (LIBRARY_FOLDER.test(part)) break;
-        if (!isGenericGameName(part)) return canonicalGameName(part);
-    }
-    const own = win32.basename(exe, win32.extname(exe));
-    return isGenericGameName(own) ? "" : canonicalGameName(own);
-}
+export { gameNameFromExe };
 
 /** Windows' Game Bar matches: the folder of each `MatchedExeFullPath`, never a system one. */
 export function gameConfigFolders(keys: readonly RegistryKey[], windowsDir: string): GameFolder[] {

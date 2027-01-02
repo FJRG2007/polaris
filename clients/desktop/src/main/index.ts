@@ -39,7 +39,7 @@ import { installContextMenu } from "./context-menu";
 import { mailtoIn, mailtoPath } from "@/shared/mailto";
 import { GameWatcher, gameKindRules, type GameKindRules } from "./game-detect";
 import { MusicWatcher } from "./media-detect";
-import { installedGames, lastListedApps } from "./launcher-apps";
+import { installedApps, installedGames, lastListedApps } from "./launcher-apps";
 import { gameKinds, gameKindsRevision, onGameKindsChange } from "./game-kinds";
 import { showNotice } from "./notices";
 import { forgetHandoffTickets, keepHandoffTickets as persistHandoffTickets, loadHandoffTickets } from "./handoff-ticket-store";
@@ -144,7 +144,7 @@ let loadError: string | null = null;
 const games = new GameWatcher((game) => {
     setVoiceWidgetGame(game && { key: game.key, name: game.name });
     if (main && !main.isDestroyed()) main.webContents.send(CHANNELS.gameActivity, game);
-}, undefined, () => installedGames());
+}, undefined, () => installedGames(), undefined, () => void installedApps());
 /**
  * The song the Spotify app on this computer is playing, told to the main window
  * the same way as the game: the page reports it, so a linked account and this
