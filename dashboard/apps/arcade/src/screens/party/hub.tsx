@@ -13,6 +13,7 @@ import { PartyCover } from "../party-covers";
 import { RemoteMatch } from "./remote-match";
 import { LevelMap, LevelNav } from "./memory/levels";
 import { ProgressPanel } from "../progress/progress-panel";
+import { DailyPanel } from "../daily/daily-panel";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
@@ -110,6 +111,8 @@ export function PartyHub({
     /** The quiz editor or the player names are open: leaving goes through their
      *  own Cancel, which asks before unsaved work is lost. */
     const [inside, setInside] = useState(false);
+    /** Counts the daily boards finished here, so the progress reads again. */
+    const [scored, setScored] = useState(0);
     const game = PARTY_GAMES.find((each) => each.party === kind)!.id;
     const hasTv = useHasTv();
     const house = useHouseRules(kind);
@@ -320,8 +323,8 @@ export function PartyHub({
         if (mode === "local" && kind === "trivia") setNaming(true);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
-        // These keep streaks and bests, so the server holds them alone too
-        else if (mode === "solo" && (kind === "word" || kind === "reaction"))
+        // It keeps streaks and bests, so the server holds it alone too
+        else if (mode === "solo" && kind === "reaction")
             void open(
                 true,
                 undefined,
@@ -446,6 +449,9 @@ export function PartyHub({
                             )}
                         </div>
                     </div>
+                    {kind === "word" && !inside && (
+                        <DailyPanel gameId={game} onFinished={() => setScored((n) => n + 1)} />
+                    )}
                     {!inside && (
                         <header
                             className="kit-rise grid min-w-0 items-center gap-5 overflow-hidden rounded-3xl border border-border bg-card p-4 shadow-xl sm:p-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
@@ -737,7 +743,7 @@ export function PartyHub({
                     </div>
                     {aside && (
                         <aside className="min-w-0">
-                            <ProgressPanel kind={kind} />
+                            <ProgressPanel key={scored} kind={kind} />
                         </aside>
                     )}
                 </div>

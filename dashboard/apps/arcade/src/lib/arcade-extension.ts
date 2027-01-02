@@ -41,6 +41,19 @@ export const arcadeExtension: AppExtension = {
     },
     // Read by the invite card in a chat, so it says when the match has ended.
     async partyMatch(code, locale) {
+        // A word somebody dares others with, sent by the same card
+        const { challengeOf } = await import("./daily/word");
+        const challenge = await challengeOf(code);
+        if (challenge) {
+            const { arcadeCatalogs } = await import("../../messages");
+            return {
+                game: arcadeCatalogs.translator(locale, "arcade")("daily.challengeTitle" as never),
+                ownerId: challenge.fromUserId,
+                guests: false,
+                permissions: ["arcade.open"],
+                path: `/games/five-keys?challenge=${code}`
+            };
+        }
         const [{ liveMatch }, { PARTY_GAMES }, { arcadeCatalogs }] = await Promise.all([
             import("./party/match-store"),
             import("../games/party/definitions"),

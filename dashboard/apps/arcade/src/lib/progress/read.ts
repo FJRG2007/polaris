@@ -125,6 +125,12 @@ export async function unlockedSince(
     });
 }
 
+/** Whether others may see this account on a leaderboard. */
+export async function isShared(userId: string): Promise<boolean> {
+    const profile = await prisma.arcadeProfile.findUnique({ where: { userId } });
+    return !profile?.leaderboardHidden;
+}
+
 export async function setShared(userId: string, shared: boolean): Promise<void> {
     await prisma.arcadeProfile.upsert({
         where: { userId },

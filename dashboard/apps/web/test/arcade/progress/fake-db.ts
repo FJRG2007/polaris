@@ -18,6 +18,8 @@ export function matches(row: Row | null | undefined, where: any): boolean {
         if ("in" in want) return want.in.includes(value);
         if ("lt" in want) return value < want.lt;
         if ("gt" in want) return value > want.gt;
+        if ("not" in want) return (value ?? null) !== want.not;
+        if ("equals" in want) return JSON.stringify(value) === JSON.stringify(want.equals);
         if ("gte" in want) return value >= want.gte;
         if ("startsWith" in want) return String(value).startsWith(want.startsWith);
         // A related row, or else a compound key such as userId_game
@@ -25,7 +27,11 @@ export function matches(row: Row | null | undefined, where: any): boolean {
     });
 }
 
-function table(rows: Row[], unique: readonly string[] = []) {
+function table(
+    rows: Row[],
+    unique: readonly string[] = [],
+    defaults: () => Row = () => ({})
+) {
     const clash = (data: Row) =>
         unique.length && rows.some((row) => unique.every((key) => row[key] === data[key]));
     const apply = (row: Row, data: Row) => {
@@ -42,10 +48,20 @@ function table(rows: Row[], unique: readonly string[] = []) {
             let count = 0;
             for (const each of data) {
                 if (clash(each)) continue;
-                rows.push({ unlockedAt: new Date(), ...each });
+                rows.push({ unlockedAt: new Date(), ...defaults(), ...each });
                 count += 1;
             }
             return { count };
+        },
+        count: async ({ where }: any = {}) => rows.filter((row) => matches(row, where)).length,
+        create: async ({ data }: { data: Row }) => {
+            rows.push({ ...data });
+            return { ...data };
+        },
+        updateMany: async ({ where, data }: any) => {
+            const found = rows.filter((row) => matches(row, where));
+            for (const row of found) apply(row, data);
+            return { count: found.length };
         },
         findMany: async ({ where, orderBy, take }: any = {}) => {
             const found = rows.filter((row) => matches(row, where));
@@ -74,6 +90,10 @@ function table(rows: Row[], unique: readonly string[] = []) {
                 bestScore: null,
                 fastestWinMs: null,
                 xp: 0,
+                points: 0,
+                pointsBefore: 0,
+                winDay: null,
+                bestGuesses: null,
                 ...create
             };
             rows.push(made);
@@ -90,6 +110,16 @@ export function fakeDb() {
         arcadeGameProgress: table([]),
         arcadeAchievement: table([], ["userId", "achievementId"]),
         arcadeProfile: table([]),
+        arcadeWordAttempt: table([], ["userId", "key"], () => ({
+            guesses: [],
+            solved: false,
+            points: 0,
+            durationMs: 0,
+            startedAt: new Date(),
+            finishedAt: null
+        })),
+        arcadeDailyStanding: table([]),
+        arcadeChallenge: table([]),
         organization: table([]),
         organizationMember: table([]),
         $transaction: async (work: (tx: any) => unknown) => work(db)

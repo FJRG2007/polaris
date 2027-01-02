@@ -3,6 +3,8 @@
         "invite": "Invitar",
         "dialogTitle": "Invitar a esta partida",
         "dialogBody": "Cada persona recibe un mensaje con un botón para unirse.",
+        "challengeTitle": "Enviar tu reto",
+        "challengeBody": "Cada persona recibe un mensaje con un botón para jugarlo.",
         "people": "Personas",
         "send": "Enviar",
         "sent": "{count, plural, one {Invitación enviada.} other {# invitaciones enviadas.}}",

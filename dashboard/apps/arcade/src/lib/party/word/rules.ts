@@ -1,14 +1,14 @@
 /**
  * Five keys: find the five-letter word in six tries. Alone, racing on one word
- * with a board each, or taking turns on one shared board. A daily word is the
- * same for everybody on a calendar day; practice is dealt from a fresh seed.
+ * with a board each, or taking turns on one shared board. A match is practice,
+ * dealt from a fresh seed; the word of the day is played apart (lib/daily).
  * The state is the server's: `wordView` is all a seat is ever sent, and it
  * holds neither the word nor another racer's letters before the game ends.
  */
 
 import enList from "./words/en.json";
 import esList from "./words/es.json";
-import { dayOf, pickOne, seeded, shuffled, type Random } from "../puzzle/seeded";
+import { pickOne, seeded, shuffled, type Random } from "../puzzle/seeded";
 import { bounded, choice, toggle, type HouseRules, type RuleOptions } from "../rules/options";
 
 export const LENGTH = 5;
@@ -31,7 +31,6 @@ export const WORD_OPTIONS: RuleOptions = {
     players: bounded(1, 4, 2),
     mode: choice("race", "coop"),
     language: choice("auto", "en", "es"),
-    daily: toggle(true),
     hard: toggle(false),
     listed: toggle(false)
 };
@@ -97,8 +96,6 @@ export type WordEvent = "guess" | "solve";
 export interface WordState {
     readonly lang: Lang;
     readonly answer: string;
-    /** The calendar day this is the daily word of, or null for practice. */
-    readonly day: string | null;
     readonly mode: "race" | "coop";
     readonly players: number;
     readonly hard: boolean;
@@ -124,16 +121,13 @@ export function startWord(
     rules: HouseRules,
     players: number,
     starter: number,
-    options: { seed: string; now: number; locale?: string; rematch?: boolean }
+    options: { seed: string; locale?: string }
 ): WordState {
     const lang = languageOf(rules, options.locale);
     const mode = players > 1 && rules.mode === "coop" ? "coop" : "race";
-    // Another game after the day's word is practice: the day has one
-    const day = rules.daily !== false && !options.rematch ? dayOf(options.now) : null;
     return {
         lang,
-        answer: day ? dailyWord(lang, day) : pickOne(WORDS[lang], seeded(options.seed)),
-        day,
+        answer: pickOne(WORDS[lang], seeded(options.seed)),
         mode,
         players,
         hard: rules.hard === true,
@@ -178,7 +172,6 @@ export interface WordBoard {
 
 export interface WordView {
     readonly lang: Lang;
-    readonly day: string | null;
     readonly mode: "race" | "coop";
     readonly hard: boolean;
     readonly listed: boolean;
@@ -194,7 +187,6 @@ export function wordView(state: WordState, seat: number | null): WordView {
     const over = state.winners !== null;
     return {
         lang: state.lang,
-        day: state.day,
         mode: state.mode,
         hard: state.hard,
         listed: state.listed,
@@ -209,15 +201,16 @@ export function wordView(state: WordState, seat: number | null): WordView {
     };
 }
 
-/** The result as text to paste anywhere: a row a guess, and no letters. */
+/** The result as text to paste anywhere: a row of squares a guess (green in
+ *  place, yellow elsewhere, white absent), and no letters. */
 export function shareText(
     title: string,
-    board: WordBoard,
+    board: Pick<WordBoard, "scores">,
     day: string | null,
     solved: boolean
 ): string {
     const rows = board.scores.map((row) =>
-        row.map((mark) => (mark === 2 ? "\u25a0" : mark === 1 ? "\u25a3" : "\u25a1")).join("")
+        row.map((mark) => (mark === 2 ? "\u{1f7e9}" : mark === 1 ? "\u{1f7e8}" : "\u2b1c")).join("")
     );
     const tries = `${solved ? board.scores.length : "X"}/${TRIES}`;
     return [[title, day, tries].filter(Boolean).join(" "), ...rows].join("\n");

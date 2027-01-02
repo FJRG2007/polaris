@@ -1805,7 +1805,6 @@
             }
         },
         "word": {
-            "daily": "Palabra del día, {day}",
             "practice": "Práctica",
             "find": "Busca la palabra",
             "together": "Un tablero, por turnos",
@@ -2373,5 +2372,40 @@
         "newBest": "¡Nueva marca!",
         "snakeOver": "Se acabó",
         "snakeScore": "Has recogido {score}"
+    },
+    "daily": {
+        "title": "Palabra del día",
+        "challengeTitle": "Reto de palabra",
+        "intro": "Una palabra al día, la misma para todos. Vale un intento.",
+        "challengeIntro": "Palabra nueva para ti y para quien te reta. Un intento.",
+        "play": "Jugar palabra",
+        "language": "Idioma",
+        "en": "Inglés",
+        "es": "Español",
+        "streak": "Racha: {count}",
+        "solved": "Hallada en {count, plural, one {# intento} other {# intentos}}, {time}",
+        "unsolved": "No hallada",
+        "results": "Resultados del reto",
+        "waiting": "Nadie más ha terminado aún.",
+        "missing": "Ese reto ya no existe.",
+        "back": "Volver a palabra de hoy",
+        "failed": "No se pudo cargar la palabra.",
+        "practice": "Palabra nueva a las 00:00 UTC. Practicar abajo no tiene límite ni puntúa."
+    },
+    "rankings": {
+        "title": "Ranking",
+        "game": "Juego",
+        "today": "Hoy",
+        "all": "Histórico",
+        "points": "{count} pts",
+        "streak": "racha {count}",
+        "best": "mejor {score}",
+        "bestGuesses": "mejor {count}",
+        "guesses": "{count, plural, one {# intento} other {# intentos}}",
+        "up": "Sube {count}",
+        "down": "Baja {count}",
+        "place": "Puesto {rank}",
+        "challenge": "Retar",
+        "challengeFailed": "No se pudo crear el reto."
     }
 }

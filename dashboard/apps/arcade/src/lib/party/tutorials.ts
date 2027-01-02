@@ -327,7 +327,7 @@ function field(open: readonly number[], flags: readonly number[] = []) {
 /** A word both languages have, over a first try that shares one letter. */
 function words(guesses: readonly string[]) {
     return (text: TutorialText, now: number): engine.Match => {
-        const rules = { ...defaultRules("word"), players: 1, daily: false };
+        const rules = { ...defaultRules("word"), players: 1 };
         const match = seated("word", text, now, rules);
         return { ...match, word: { ...match.word!, answer: "piano", boards: [guesses] } };
     };
