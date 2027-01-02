@@ -31,6 +31,8 @@ import { noteRouteOutcome } from "@/lib/polar/router/outcomes";
 import { handoffNote, noteSticky } from "@/lib/polar/router/sticky";
 import { isFreeModel, polarOutputTokens, type LanguageModelV4 } from "@/lib/polar/credit";
 import { controlTagsMiddleware } from "@/lib/polar/control-tags";
+import { mayReadImages } from "@/lib/polar/router/capabilities";
+import { toolImagesMiddleware } from "@/lib/polar/router/tool-images";
 import { guardModel, isGuarded, markGuarded } from "@/lib/polar/rules/guard";
 import { toolRescueMiddleware } from "@/lib/polar/quality/rescue-middleware";
 
@@ -107,7 +109,11 @@ export function plannedStep(entry: PlanEntry, credential: ChatCredential): Plann
                 model: raw,
                 // Outermost first: calls written as text are read back once the
                 // control markup is out (`quality/rescue-middleware.ts`).
-                middleware: [toolRescueMiddleware, controlTagsMiddleware]
+                middleware: [
+                    toolRescueMiddleware,
+                    controlTagsMiddleware,
+                    toolImagesMiddleware(mayReadImages(entry.option))
+                ]
             });
             // A step over an already routed model is checked inside it.
             if (isGuarded(raw)) markGuarded(wrapped);

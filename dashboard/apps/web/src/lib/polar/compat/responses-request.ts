@@ -255,7 +255,23 @@ function userParts(content: string | readonly { type: string }[]): string | User
 }
 
 function outputOf(output: string | readonly { type: string }[]): ToolResultPart["output"] {
-    return { type: "text", value: typeof output === "string" ? output : textOf(output) };
+    if (typeof output === "string") return { type: "text", value: output };
+    const pictures = output.some((part) => part.type === "input_image");
+    if (!pictures) return { type: "text", value: textOf(output) };
+    return {
+        type: "content",
+        value: output.flatMap((part): Extract<ToolResultPart["output"], { type: "content" }>["value"] => {
+            const { text, image_url: url } = part as { text?: unknown; image_url?: unknown };
+            if (typeof text === "string") return [{ type: "text", text }];
+            if (part.type !== "input_image" || typeof url !== "string") return [];
+            const inline = /^data:([\w.+/-]+);base64,(.+)$/s.exec(url);
+            return [
+                inline
+                    ? { type: "file", data: { type: "data", data: inline[2]! }, mediaType: inline[1]! }
+                    : { type: "file", data: { type: "url", url: new URL(url) }, mediaType: "image" }
+            ];
+        })
+    };
 }
 
 function argumentsOf(text: string): unknown {

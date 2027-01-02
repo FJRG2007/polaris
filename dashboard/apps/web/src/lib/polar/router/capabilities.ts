@@ -54,7 +54,7 @@ export function fitsNeeds(option: Described, needs: CallNeeds): boolean {
     return true;
 }
 
-const mayReadImages = (option: Described) => readsImages(option) || option.unlisted === true;
+export const mayReadImages = (option: Described) => readsImages(option) || option.unlisted === true;
 
 /** Of the models that may take a call, the ones known to, when there are any. */
 export function surestFor<T extends Described>(options: readonly T[], needs: CallNeeds): T[] {
