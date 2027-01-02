@@ -35,7 +35,7 @@ use tokio::sync::mpsc;
 use websocket::{Message, WebSocket, WebsocketMessage as _};
 
 use super::LocalControlBridge;
-use crate::terminal::model::TerminalModel;
+use super::bridge::SharedModel;
 use crate::terminal::relay_screen::RelayScreen;
 
 const PING_EVERY: Duration = Duration::from_secs(30);
@@ -322,7 +322,7 @@ async fn challenge(
 
 /// A pane drawn for its watchers from the model.
 struct DrawnPane {
-    model: Arc<parking_lot::FairMutex<TerminalModel>>,
+    model: SharedModel,
     screen: RelayScreen,
     /// The PTY produced something since the last look.
     changed: Arc<AtomicBool>,
