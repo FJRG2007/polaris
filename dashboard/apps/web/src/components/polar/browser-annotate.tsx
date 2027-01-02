@@ -7,7 +7,7 @@
  */
 
 import * as ui from "@polaris/ui";
-import { Copy, Trash2, Undo2 } from "lucide-react";
+import { Copy, MousePointer2, Trash2, Undo2 } from "lucide-react";
 import type { PickedElement } from "@/lib/agents/preview-picker";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -18,6 +18,42 @@ export interface Annotated {
     readonly element: PickedElement;
     readonly intent: "change" | "question";
     readonly note: string;
+    /** What it looked like, sent along with it. */
+    readonly picture?: File | null;
+}
+
+/** An element as it was drawn, with a little of what is around it. */
+export async function cutOut(
+    source: HTMLCanvasElement | null,
+    box: PickedElement["box"],
+    number: number
+): Promise<File | null> {
+    const around = 12;
+    const left = Math.max(0, Math.floor(box.x - around));
+    const top = Math.max(0, Math.floor(box.y - around));
+    const width = Math.min(source?.width ?? 0, Math.ceil(box.x + box.width + around)) - left;
+    const height = Math.min(source?.height ?? 0, Math.ceil(box.y + box.height + around)) - top;
+    if (!source || width < 1 || height < 1) return null;
+    const cut = document.createElement("canvas");
+    cut.width = width;
+    cut.height = height;
+    cut.getContext("2d")?.drawImage(source, left, top, width, height, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => cut.toBlob(resolve, "image/png"));
+    return blob && new File([blob], `element-${number}.png`, { type: "image/png" });
+}
+
+/** Where the agent is pointing, moving there as it does. */
+export function AgentCursor({ at }: { at: { readonly x: number; readonly y: number } }) {
+    return (
+        <MousePointer2
+            aria-hidden
+            className="pointer-events-none absolute size-5 fill-primary text-primary-foreground transition-[left,top] duration-300 motion-reduce:transition-none"
+            style={{
+                left: `${(at.x / BROWSER_VIEWPORT.width) * 100}%`,
+                top: `${(at.y / BROWSER_VIEWPORT.height) * 100}%`
+            }}
+        />
+    );
 }
 
 /** The picks' outlines over the page, in the page's own proportions. */

@@ -39,10 +39,10 @@ export function browserMcpScript(): string {
     return `import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline";
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { constants, createReadStream, statSync } from "node:fs";
-import { basename, delimiter, join } from "node:path";
+import { basename, delimiter, join, resolve as resolvePath } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
 const KEY = process.env.POLARIS_BROWSER_KEY || "";
@@ -62,7 +62,7 @@ const BINARIES = ["chromium", "chromium-browser", "google-chrome", "google-chrom
 const TABS_MAX = ${protocol.TABS_MAX};
 const LOG_MAX = ${protocol.LOG_MAX};
 const state = { status: "idle", url: "", title: "", agentDriving: false,
-    revision: ${protocol.BROWSER_REVISION}, tabs: [], dialog: null, chooser: null, select: null, downloads: [] };
+    revision: ${protocol.BROWSER_REVISION}, tabs: [], dialog: null, chooser: null, select: null, cursor: null, downloads: [] };
 let driving = 0;
 let browser = null; // the page in front: { id, socket, call, on, url, title }
 let engine = null; // { child, port, control }
@@ -75,6 +75,8 @@ let dialogTimer = null;
 let dialogPage = null;
 let chooserNode = 0;
 let phone = false;
+let scheme = "";
+let nextDialog = null; // how the agent said the next dialog is answered
 let starting = null;
 let sequence = 0;
 let lastFrame = null;
@@ -209,6 +211,11 @@ function onDialog(link, params) {
     publishState({ dialog: { type, message: String(params.message || "").slice(0, 2000), prompt: String(params.defaultPrompt || "").slice(0, 2000) } });
     keep(logs.console, { level: "dialog", text: (type + ": " + params.message).slice(0, 600), at: Date.now() });
     clearTimeout(dialogTimer);
+    if (nextDialog) {
+        const { accept, text } = nextDialog;
+        nextDialog = null;
+        return void closeDialog(accept, text);
+    }
     dialogTimer = setTimeout(() => closeDialog(type === "alert" || type === "beforeunload"), viewers.size ? 20000 : 500);
 }
 async function wire(link) {
@@ -262,6 +269,7 @@ async function wire(link) {
     await link.call("Network.enable").catch(() => {});
     await link.call("Page.setInterceptFileChooserDialog", { enabled: true }).catch(() => {});
     if (phone) await identify(link);
+    if (scheme) await color(link);
 }
 function attach(id) {
     if (pages.has(id)) return Promise.resolve(pages.get(id));
@@ -270,6 +278,10 @@ function attach(id) {
             const link = await cdp("ws://127.0.0.1:" + engine.port + "/devtools/page/" + id, () => dropPage(id));
             Object.assign(link, { id, url: "", title: "" });
             await wire(link);
+            // Already on its way when this was listening: asked once.
+            const info = ((await engine.control.call("Target.getTargetInfo", { targetId: id }).catch(() => ({}))).targetInfo) || {};
+            link.url ||= String(info.url || "").slice(0, 4096);
+            link.title ||= String(info.title || "").slice(0, 512);
             pages.set(id, link);
             return link;
         })().finally(() => attaching.delete(id)));
@@ -317,16 +329,43 @@ async function identify(link) {
     const version = await engine.control.call("Browser.getVersion").catch(() => null);
     if (!version) return;
     let userAgent = String(version.userAgent).replace("Headless", "");
-    if (phone) userAgent = userAgent.replace(/\([^)]*\)/, "(Linux; Android 10; K)").replace(" Safari/", " Mobile Safari/");
+    if (phone) userAgent = userAgent.replace(/\\([^)]*\\)/, "(Linux; Android 10; K)").replace(" Safari/", " Mobile Safari/");
     await link.call("Emulation.setUserAgentOverride", { userAgent }).catch(() => {});
 }
+function color(link) {
+    return link.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] }).catch(() => {});
+}
+function listDownload(entry) {
+    const all = [...state.downloads, entry];
+    for (const old of all.slice(0, -10)) rm(join(downloadDir, old.id), { force: true }).catch(() => {});
+    publishState({ downloads: all.slice(-10) });
+}
+// The whole page, as tall as it is up to what Chromium paints in one piece.
+async function wholePage(format) {
+    const metrics = await browser.call("Page.getLayoutMetrics");
+    const size = metrics.cssContentSize || metrics.contentSize;
+    const clip = { x: 0, y: 0, width: Math.min(4096, Math.max(VIEWPORT.width, Math.ceil(size.width))), height: Math.min(16384, Math.max(VIEWPORT.height, Math.ceil(size.height))), scale: 1 };
+    const shot = await browser.call("Page.captureScreenshot", { format, ...(format === "jpeg" ? { quality: 60 } : {}), captureBeyondViewport: true, clip });
+    return String(shot.data || "");
+}
+async function keepPage(what) {
+    const pdf = what === "pdf";
+    const data = Buffer.from(pdf ? String((await browser.call("Page.printToPDF", { printBackground: true })).data || "") : await wholePage("png"), "base64");
+    const id = randomUUID();
+    await mkdir(downloadDir, { recursive: true });
+    await writeFile(join(downloadDir, id), data);
+    const name = (state.title || "page").replace(/[^\\p{L}\\p{N} ._-]+/gu, "-").slice(0, 80) + (pdf ? ".pdf" : ".png");
+    listDownload({ id, name, received: data.length, total: data.length, status: "completed" });
+    return { id };
+}
+// Runs in the page: what is selected, in a field or in the text. Never a password.
+const SELECTED = "(() => { const el = document.activeElement;" +
+    " if (el && el.type !== 'password' && typeof el.selectionStart === 'number' && el.selectionEnd > el.selectionStart) return { text: el.value.slice(el.selectionStart, el.selectionEnd).slice(0, 20000) };" +
+    " return { text: String(getSelection() || '').slice(0, 20000) }; })()";
 async function watchDownloads(control) {
     await mkdir(downloadDir, { recursive: true });
     control.on("Browser.downloadWillBegin", (params) => {
-        const entry = { id: String(params.guid), name: basename(String(params.suggestedFilename || "download")).slice(0, 300), received: 0, total: 0, status: "inProgress" };
-        const all = [...state.downloads, entry];
-        for (const old of all.slice(0, -10)) rm(join(downloadDir, old.id), { force: true }).catch(() => {});
-        publishState({ downloads: all.slice(-10) });
+        listDownload({ id: String(params.guid), name: basename(String(params.suggestedFilename || "download")).slice(0, 300), received: 0, total: 0, status: "inProgress" });
     });
     control.on("Browser.downloadProgress", (params) => {
         const entry = state.downloads.find((d) => d.id === params.guid);
@@ -412,7 +451,8 @@ async function stopCast() {
 }
 async function evaluate(expression) {
     const answer = await browser.call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (answer.exceptionDetails) throw new Error("The page refused: " + String(answer.exceptionDetails.text || "script error"));
+    const thrown = answer.exceptionDetails;
+    if (thrown) throw new Error("The page refused: " + String((thrown.exception && thrown.exception.description) || thrown.text || "script error").split("\\n")[0].slice(0, 300));
     return answer.result ? answer.result.value : undefined;
 }
 async function history(delta) {
@@ -430,6 +470,7 @@ function browsable(raw) {
 }
 async function settle() { await new Promise((r) => setTimeout(r, 400)); }
 async function clickAt(x, y) {
+    publishState({ cursor: { x, y } });
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
         await browser.call("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
 }
@@ -446,6 +487,30 @@ function centerOf(selector) {
     return "(() => { const el = document.querySelector(" + JSON.stringify(selector) + "); if (!el) return null;" +
         " el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect();" +
         " return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()";
+}
+
+// Runs in the page: chooses an option by its value, its exact text, or text holding it.
+function pickOption(selector, option) {
+    return "(() => { const el = document.querySelector(" + JSON.stringify(selector) + "); const want = " + JSON.stringify(option) + ";" +
+        " if (!el || el.tagName !== 'SELECT') return { problem: 'No <select> matches.' };" +
+        " const all = [...el.options]; const text = (o) => (o.label || o.text).trim();" +
+        " const found = all.find((o) => o.value === want) || all.find((o) => text(o) === want.trim()) || all.find((o) => text(o).toLowerCase().includes(want.trim().toLowerCase()));" +
+        " if (!found || found.disabled) return { problem: 'No such option. There are: ' + all.slice(0, 50).map(text).join(', ') };" +
+        " if (!el.multiple) el.selectedIndex = found.index; else found.selected = true;" +
+        " el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); el.dispatchEvent(new Event('change', { bubbles: true }));" +
+        " return { chosen: text(found) }; })()";
+}
+async function waitFor({ text, selector, seconds }) {
+    const until = Date.now() + Math.min(25, Math.max(0.1, seconds || 10)) * 1000;
+    if (!text && !selector) { await new Promise((r) => setTimeout(r, until - Date.now())); return true; }
+    const there = "(() => " + (selector ? "Boolean(document.querySelector(" + JSON.stringify(selector) + "))" : "true") + " && " +
+        (text ? "(document.body ? document.body.innerText : '').includes(" + JSON.stringify(text) + ")" : "true") + ")()";
+    while (Date.now() < until) {
+        // A page on its way to another answers nothing for a moment.
+        if (await evaluate(there).catch(() => false)) return true;
+        await new Promise((r) => setTimeout(r, 250));
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- tools
@@ -499,6 +564,51 @@ async function callTool(name, args) {
                 await settle();
                 return { text: "Typed " + [...args.text].length + " characters" + (args.submit ? " and pressed Enter." : ".") };
             }
+            case "browser_hover": {
+                const point = await evaluate(centerOf(args.selector));
+                if (!point) return { text: "No element matches " + args.selector, error: true };
+                publishState({ cursor: point });
+                await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(point.x), y: Math.round(point.y), button: "none" });
+                await settle();
+                return { text: "The pointer is over " + args.selector + "." };
+            }
+            case "browser_select": {
+                const outcome = await evaluate(pickOption(args.selector, args.option));
+                await settle();
+                return outcome.problem ? { text: NOTICE + "\\n\\n" + outcome.problem, error: true } : { text: "Chose " + JSON.stringify(outcome.chosen) + "." };
+            }
+            case "browser_upload": {
+                const file = resolvePath(args.path);
+                try { if (!statSync(file).isFile()) throw new Error(); } catch { return { text: "There is no file at " + file, error: true }; }
+                const node = await browser.call("Runtime.evaluate", { expression: "document.querySelector(" + JSON.stringify(args.selector) + ")" });
+                if (!node.result || !node.result.objectId) return { text: "No element matches " + args.selector, error: true };
+                await browser.call("DOM.setFileInputFiles", { files: [file], objectId: node.result.objectId });
+                await settle();
+                return { text: "Put " + basename(file) + " in " + args.selector + "." };
+            }
+            case "browser_wait":
+                return (await waitFor(args)) ? { text: args.text || args.selector ? "It is there." : "Waited." } : { text: "It did not appear in time.", error: true };
+            case "browser_dialog":
+                nextDialog = { accept: args.accept, text: args.text || "" };
+                return { text: "The next dialog is answered with " + (args.accept ? "OK." : "Cancel.") };
+            case "browser_tabs": {
+                if (!["list", "new", "select", "close"].includes(args.action)) return { text: "action is list, new, select or close.", error: true };
+                if (args.action === "new") {
+                    const url = args.url ? browsable(args.url) : "";
+                    if (url === null) return { text: "Only http and https addresses can be opened.", error: true };
+                    await openPage(url);
+                    await settle();
+                } else if (args.action !== "list") {
+                    if (!pages.has(args.id)) return { text: "No tab has that id.", error: true };
+                    await tab(args.action, args.id);
+                }
+                const open = [...pages.values()].map((p) => (p === browser ? "* " : "- ") + p.id + " " + p.url + " " + JSON.stringify(p.title));
+                return { text: NOTICE + "\\n\\n" + open.join("\\n") };
+            }
+            case "browser_evaluate": {
+                const value = await evaluate(args.expression);
+                return { text: NOTICE + "\\n\\n" + (value === undefined ? "undefined" : JSON.stringify(value)).slice(0, READ_MAX) };
+            }
             case "browser_press":
                 await press(args.key);
                 await settle();
@@ -519,6 +629,7 @@ async function callTool(name, args) {
                 return { text: NOTICE + "\\n\\n" + (lines.join("\\n").slice(-READ_MAX) || "Nothing yet.") };
             }
             case "browser_screenshot": {
+                if (args.full) return { image: await wholePage("jpeg") };
                 const shot = await browser.call("Page.captureScreenshot", { format: "jpeg", quality: 70 });
                 return { image: String(shot.data || "") };
             }
@@ -672,11 +783,16 @@ async function relay(commands) {
             phone = params.device === "phone";
             for (const page of pages.values()) await identify(page);
             await browser.call("Page.reload");
+        } else if (command.method === "Polaris.keep") result = await keepPage(params.what);
+        else if (command.method === "Polaris.copy") result = await evaluate(SELECTED);
+        else if (command.method === "Polaris.scheme") {
+            scheme = ["light", "dark"].includes(params.scheme) ? params.scheme : "";
+            for (const page of pages.values()) await color(page);
         } else await browser.call(command.method, params);
     }
     return result;
 }
-async function takeFiles(files) {
+async function takeFiles(files, at) {
     const dir = await mkdtemp(join(tmpdir(), "polaris-browser-upload-"));
     const paths = [];
     for (const [index, file] of files.entries()) {
@@ -686,6 +802,12 @@ async function takeFiles(files) {
         const path = join(folder, basename(String(file.name)).replace(/^\\.+$/, "file") || "file");
         await writeFile(path, Buffer.from(String(file.data), "base64"));
         paths.push(path);
+    }
+    if (at) {
+        const data = { items: [], files: paths, dragOperationsMask: 1 };
+        for (const type of ["dragEnter", "dragOver", "drop"])
+            await browser.call("Input.dispatchDragEvent", { type, x: Number(at.x) || 0, y: Number(at.y) || 0, data });
+        return;
     }
     await browser.call("DOM.setFileInputFiles", { files: paths, backendNodeId: chooserNode });
     chooserNode = 0;
@@ -738,11 +860,11 @@ createServer((req, res) => {
         });
     }
     if (req.method === "POST" && req.url === "/upload") {
-        return readBody(req, res, ${Math.ceil((protocol.UPLOAD_MAX_BYTES * 4) / 3) + 65536}, async ({ files }) => {
+        return readBody(req, res, ${Math.ceil((protocol.UPLOAD_MAX_BYTES * 4) / 3) + 65536}, async ({ files, at }) => {
             if (!Array.isArray(files) || files.length === 0 || files.length > ${protocol.UPLOAD_MAX_FILES}) return answer(res, 400, { error: "invalid" });
-            if (!browser || !chooserNode) return answer(res, 409, { error: "no-browser" });
+            if (!browser || (!chooserNode && !at)) return answer(res, 409, { error: "no-browser" });
             if (driving > 0) return answer(res, 409, { error: "agent-driving" });
-            try { await takeFiles(files); answer(res, 200, { ok: true }); }
+            try { await takeFiles(files, at); answer(res, 200, { ok: true }); }
             catch { answer(res, 502, { error: "browser" }); }
         });
     }

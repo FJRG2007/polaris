@@ -103,10 +103,10 @@ export async function readBrowserLog(sessionId: string, signal: AbortSignal): Pr
 /** Hands files to the page's file field that is waiting for them. */
 export async function uploadToBrowser(
     sessionId: string,
-    upload: unknown,
+    upload: protocol.BrowserUpload,
     signal: AbortSignal
 ): Promise<void> {
-    const answer = await call(sessionId, "POST", "/upload", JSON.stringify(upload), signal, 1024);
+    const answer = await call(sessionId, "POST", "/upload", JSON.stringify({ ...upload, at: upload.at && protocol.pagePoint(upload.at) }), signal, 1024);
     if (answer.status !== 200) throw new BrowserError(inputFailure(answer.status, answer.text));
 }
 
@@ -153,7 +153,7 @@ export async function sendBrowserInput(
 ): Promise<unknown> {
     const commands = protocol.inputToCdp(input);
     if (!commands) throw new BrowserError("refused");
-    const answer = await call(sessionId, "POST", "/input", JSON.stringify({ commands }), signal, 65536);
+    const answer = await call(sessionId, "POST", "/input", JSON.stringify({ commands }), signal, 1 << 18);
     if (answer.status !== 200) throw new BrowserError(inputFailure(answer.status, answer.text));
     return (safeJson(answer.text) as { result?: unknown } | null)?.result ?? null;
 }

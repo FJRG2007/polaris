@@ -2628,6 +2628,15 @@
             "address": "Address",
             "addressHint": "Type an address and press Enter",
             "screenshot": "Save an image of the page",
+            "keepView": "What is on screen",
+            "keepPage": "The whole page",
+            "keepPdf": "PDF",
+            "scheme": "Page colors",
+            "schemes": {
+                "auto": "As the page decides",
+                "light": "Light",
+                "dark": "Dark"
+            },
             "actualSize": "Show at actual size",
             "history": "Addresses visited",
             "historyEmpty": "Nothing visited yet.",

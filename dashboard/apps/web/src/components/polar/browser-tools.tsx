@@ -24,6 +24,14 @@ export interface PageTools {
     readonly onPhoneAgent: () => void;
 }
 
+/** The colors the page is told the reader prefers; "" leaves it unsaid. */
+type Scheme = "" | "light" | "dark";
+const SCHEMES = [
+    ["", "auto"],
+    ["light", "light"],
+    ["dark", "dark"]
+] as const;
+
 export function BrowserTools({
     canvas,
     sessionId,
@@ -36,7 +44,8 @@ export function BrowserTools({
     onType,
     engine,
     onEngine,
-    page
+    page,
+    keeps
 }: {
     canvas: RefObject<HTMLCanvasElement | null>;
     sessionId: string;
@@ -51,6 +60,12 @@ export function BrowserTools({
     engine: addresses.SearchEngine;
     onEngine: (engine: addresses.SearchEngine) => void;
     page: PageTools | null;
+    /** What a session's browser of the last revision also does. */
+    keeps: {
+        readonly onKeep: (what: "page" | "pdf") => void;
+        readonly scheme: Scheme;
+        readonly onScheme: (scheme: Scheme) => void;
+    } | null;
 }) {
     const t = useTranslations("polar");
     const [typing, setTyping] = useState(false);
@@ -114,15 +129,68 @@ export function BrowserTools({
                         ))}
                     </ui.DropdownMenuContent>
                 </ui.DropdownMenu>
-                <ui.Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("code.browser.screenshot")}
-                    onClick={save}
-                >
-                    <icons.Camera className="size-4 shrink-0" />
-                </ui.Button>
+                {keeps ? (
+                    <ui.DropdownMenu>
+                        <ui.DropdownMenuTrigger asChild>
+                            <ui.Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t("code.browser.screenshot")}
+                            >
+                                <icons.Camera className="size-4 shrink-0" />
+                            </ui.Button>
+                        </ui.DropdownMenuTrigger>
+                        <ui.DropdownMenuContent align="end">
+                            <ui.DropdownMenuItem onSelect={save}>
+                                <icons.Camera />
+                                {t("code.browser.keepView")}
+                            </ui.DropdownMenuItem>
+                            <ui.DropdownMenuItem disabled={!usable} onSelect={() => keeps.onKeep("page")}>
+                                <icons.Image />
+                                {t("code.browser.keepPage")}
+                            </ui.DropdownMenuItem>
+                            <ui.DropdownMenuItem disabled={!usable} onSelect={() => keeps.onKeep("pdf")}>
+                                <icons.FileText />
+                                {t("code.browser.keepPdf")}
+                            </ui.DropdownMenuItem>
+                        </ui.DropdownMenuContent>
+                    </ui.DropdownMenu>
+                ) : (
+                    <ui.Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("code.browser.screenshot")}
+                        onClick={save}
+                    >
+                        <icons.Camera className="size-4 shrink-0" />
+                    </ui.Button>
+                )}
+                {keeps ? (
+                    <ui.DropdownMenu>
+                        <ui.DropdownMenuTrigger asChild>
+                            <ui.Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                disabled={!usable}
+                                aria-label={t("code.browser.scheme")}
+                            >
+                                <icons.SunMoon className="size-4 shrink-0" />
+                            </ui.Button>
+                        </ui.DropdownMenuTrigger>
+                        <ui.DropdownMenuContent align="end">
+                            <ui.DropdownMenuLabel>{t("code.browser.scheme")}</ui.DropdownMenuLabel>
+                            {SCHEMES.map(([value, name]) => (
+                                <ui.DropdownMenuItem key={name} onSelect={() => keeps.onScheme(value)}>
+                                    <icons.Check className={value === keeps.scheme ? "" : "invisible"} />
+                                    {t(`code.browser.schemes.${name}`)}
+                                </ui.DropdownMenuItem>
+                            ))}
+                        </ui.DropdownMenuContent>
+                    </ui.DropdownMenu>
+                ) : null}
                 <ui.Button
                     type="button"
                     size="icon-sm"

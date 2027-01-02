@@ -143,6 +143,7 @@ describe("stream listener", () => {
                 dialog: null,
                 chooser: null,
                 select: null,
+                cursor: null,
                 downloads: []
             }
         });

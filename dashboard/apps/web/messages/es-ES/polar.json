@@ -2628,6 +2628,15 @@
             "address": "Dirección",
             "addressHint": "Escribe una dirección y pulsa Intro",
             "screenshot": "Guardar una imagen de la página",
+            "keepView": "Lo que se ve",
+            "keepPage": "Página entera",
+            "keepPdf": "PDF",
+            "scheme": "Colores",
+            "schemes": {
+                "auto": "Los de la página",
+                "light": "Claro",
+                "dark": "Oscuro"
+            },
             "actualSize": "Ver a tamaño real",
             "history": "Direcciones visitadas",
             "historyEmpty": "Aún no se ha visitado nada.",

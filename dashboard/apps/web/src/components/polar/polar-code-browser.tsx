@@ -21,6 +21,7 @@ import * as annotate from "@/components/polar/browser-annotate";
 import { BrowserSelect } from "@/components/polar/browser-select";
 import * as addresses from "@/lib/polar/browser-address";
 import { useAsked } from "@/lib/polar/workbench/ui-requests";
+import { writeClipboardText } from "@polaris/ui/clipboard";
 import { BrowserLogPanel } from "@/components/polar/browser-log";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { filesForSession, pickForSession } from "@/components/polar/workbench/pane";
@@ -85,6 +86,7 @@ export function BrowserPane({
         setEngine(addresses.engineOf(readStored(addresses.ENGINE_KEY)));
     }, []);
     const [phoneAgent, setPhoneAgent] = useState(false);
+    const [scheme, setScheme] = useState<"" | "light" | "dark">("");
     const [finding, setFinding] = useState(false);
     const [found, setFound] = useState<number | null>(null);
     const [logging, setLogging] = useState(false);
@@ -196,6 +198,23 @@ export function BrowserPane({
     const usable = state?.status === "ready" && !driving;
     // A session booted before these keeps what it had.
     const extended = (state?.revision ?? 1) >= 2;
+    const full = (state?.revision ?? 1) >= 4;
+    const keepPage = async (what: "page" | "pdf") => {
+        const kept = (await send({ kind: "keep", what })) as { id?: unknown } | null | undefined;
+        if (typeof kept?.id !== "string") return;
+        const link = document.createElement("a");
+        link.href = `${endpoint}?download=${encodeURIComponent(kept.id)}`;
+        link.download = "";
+        link.click();
+    };
+    const copySelected = async () => {
+        const found = (await send({ kind: "copy" })) as { text?: unknown } | null | undefined;
+        if (typeof found?.text !== "string" || !found.text) return;
+        await writeClipboardText(found.text).then(
+            () => toast.show({ title: t("bench.copied") }),
+            () => toast.show({ title: t("bench.editor.copyFailed") })
+        );
+    };
     const blank = extended && state?.status === "ready" && state.url === "about:blank";
 
     const pickAt = async (at: { x: number; y: number }) => {
@@ -204,7 +223,13 @@ export function BrowserPane({
         const message = readPickerMessage({ type: PICKER_CHANNEL, action: "picked", element });
         if (message?.action !== "picked") return;
         picked.current += 1;
-        const one = { key: picked.current, element: message.element, intent: "change", note: "" } as const;
+        const one: annotate.Annotated = {
+            key: picked.current,
+            element: message.element,
+            intent: "change",
+            note: "",
+            picture: await annotate.cutOut(canvas.current, message.element.box, picked.current)
+        };
         setPicks((list) => [...list, one].slice(-PICKS_MAX));
     };
     const addPicks = () => {
@@ -215,12 +240,17 @@ export function BrowserPane({
             )
         );
         if (!taken.every(Boolean)) return void toast.show({ title: t("code.browser.openChat") });
+        const pictures = picks.flatMap((pick) => pick.picture ?? []);
+        if (pictures.length > 0) filesForSession(sessionId, pictures);
         setPicks([]);
         setPicking(false);
     };
     const upload = async (multiple: boolean) => {
         const files = await choose({ multiple });
-        if (files.length === 0) return;
+        if (files.length > 0) await give(files);
+    };
+    /** Hands files to the page's file field, or drops them on a point of it. */
+    const give = async (files: readonly File[], at?: { x: number; y: number }) => {
         const size = files.reduce((sum, file) => sum + file.size, 0);
         if (files.length > protocol.UPLOAD_MAX_FILES || size > protocol.UPLOAD_MAX_BYTES)
             return setNotice(t("code.browser.uploadTooLarge"));
@@ -236,7 +266,7 @@ export function BrowserPane({
             const response = await fetch(endpoint, {
                 method: "PUT",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ files: await Promise.all(files.map(read)) })
+                body: JSON.stringify({ files: await Promise.all(files.map(read)), at })
             });
             const body = (await response.json().catch(() => ({}))) as { error?: string };
             setNotice(response.ok ? null : (body.error ?? t("code.browser.failed")));
@@ -393,6 +423,18 @@ export function BrowserPane({
                 <BrowserTools
                     canvas={canvas}
                     sessionId={sessionId}
+                    keeps={
+                        full
+                            ? {
+                                  onKeep: (what) => void keepPage(what),
+                                  scheme,
+                                  onScheme: (next) => {
+                                      setScheme(next);
+                                      void send({ kind: "scheme", scheme: next });
+                                  }
+                              }
+                            : null
+                    }
                     actual={actual}
                     onActual={setActual}
                     visited={visits}
@@ -553,6 +595,17 @@ export function BrowserPane({
                                     ...at
                                 });
                         }}
+                        onDragOver={(event) => {
+                            if (full && usable && event.dataTransfer.types.includes("Files")) event.preventDefault();
+                        }}
+                        onDrop={(event) => {
+                            const files = [...event.dataTransfer.files];
+                            const at = point(event);
+                            if (!full || !usable || !at || files.length === 0) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            void give(files, at);
+                        }}
                         onPaste={(event) => {
                             const text = event.clipboardData.getData("text").slice(0, 2000);
                             if (!usable || !text) return;
@@ -566,6 +619,14 @@ export function BrowserPane({
                             const paste =
                                 (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v";
                             if (paste) return;
+                            // What is selected there is copied here; the page hears the keys too.
+                            if (
+                                full &&
+                                (event.ctrlKey || event.metaKey) &&
+                                !event.shiftKey &&
+                                event.key.toLowerCase() === "c"
+                            )
+                                void copySelected();
                             // The pane's own chords stay with it.
                             const key = event.key.toLowerCase();
                             const mod = event.ctrlKey || event.metaKey;
@@ -600,6 +661,7 @@ export function BrowserPane({
                         }}
                     />
                     <annotate.PickOutlines picks={picks} />
+                    {driving && state.cursor ? <annotate.AgentCursor at={state.cursor} /> : null}
                     {state.select && !picking ? (
                         <BrowserSelect
                             key={`${state.select.box.x}:${state.select.box.y}`}
