@@ -14,6 +14,7 @@ import { safeRedirect } from "./post-login-target";
 import { withReturn } from "@/lib/safe-redirect";
 import { endStaleSession, guardSession } from "@/lib/session-guard";
 import { isPageLoad } from "@/lib/redirect-loop";
+import { SessionRestore } from "./session-restore";
 import { LoginForm, type SignInProvider } from "./login-form";
 import { passwordLockEnabled, sealedChatServed } from "@/lib/chat/e2ee/flag";
 import { connectionSignInOffered } from "@/lib/connections/oauth";
@@ -91,8 +92,14 @@ async function signedInHere(accounts: readonly DeviceAccount[]): Promise<SignedI
  * the reason is looked up by the dead session's token, which the browser still
  * presents (lib/ended-sessions). Never fails the page: without it the screen is
  * only missing an explanation.
+ *
+ * `stillOpen` is the account turned away here without its session ending: what an
+ * older session of it ended for is not why it is at this screen.
  */
-async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedAccount[]> {
+async function signedOutHere(
+    onDevice: readonly DeviceAccount[],
+    stillOpen: string | null
+): Promise<EndedAccount[]> {
     try {
         const sessionCookie = (await auth.$context).authCookies.sessionToken.name;
         const presented = presentedDigests(
@@ -101,7 +108,7 @@ async function signedOutHere(onDevice: readonly DeviceAccount[]): Promise<EndedA
         );
         return await endedAccounts(
             presented,
-            onDevice.map((account) => account.userId)
+            [...onDevice.map((account) => account.userId), ...(stillOpen ? [stillOpen] : [])]
         );
     } catch (error) {
         console.error("polaris: could not read why this browser was signed out:", error);
@@ -163,6 +170,7 @@ export default async function LoginPage({
     let session = await resolveSession().catch(() => null);
     // The session being turned away here, when there is one.
     let refused: string | null = null;
+    let stillOpen: string | null = null;
     if (session && !adding) {
         const back = safeRedirect(typeof params.redirect === "string" ? params.redirect : null);
         // Asked of the guard, not only of the cookie: sending a session it
@@ -177,14 +185,18 @@ export default async function LoginPage({
         // Held at a gate: that screen, which brings them on to `back`.
         if (!/^\/oauth\/login(\?|$)/.test(verdict.redirect))
             redirect(withReturn(verdict.redirect, back));
+        // Its own device key can settle it: nobody types anything. `fresh=2` is
+        // where that comes back when the key did not answer.
+        if (verdict.stale && verdict.provable && params.fresh !== "2")
+            return <SessionRestore back={back} />;
         // An outdated rotating token on a page load. A request that merely
         // arrived late is answered by the next one, which carries what the
         // browser holds now; still outdated then, the session is over.
         if (verdict.stale && isPageLoad(sent)) {
-            if (params.fresh !== "1")
+            if (params.fresh !== "1" && params.fresh !== "2")
                 redirect(`/oauth/login?fresh=1&redirect=${encodeURIComponent(back)}`);
             await endStaleSession(session.id, session.sessionId);
-        }
+        } else if (verdict.stale) stillOpen = session.id;
         refused = session.sessionId;
         session = null;
     }
@@ -209,7 +221,7 @@ export default async function LoginPage({
     const [signedIn, phoneCountry, ended] = await Promise.all([
         signedInHere(onDevice),
         requestPhoneCountry().catch(() => null),
-        session ? ([] as EndedAccount[]) : signedOutHere(onDevice)
+        session ? ([] as EndedAccount[]) : signedOutHere(onDevice, stillOpen)
     ]);
     // The accounts still signed in here, offered when none of them is active.
     const chooser = session

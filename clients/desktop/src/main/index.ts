@@ -105,6 +105,7 @@ import { watchPageHealth } from "./page-health";
 import { diagnosticsReport } from "./diagnostics";
 import { antivirusHelpUrl, antivirusNotice } from "./antivirus-help";
 import { onSpawnDenied } from "./spawn-guard";
+import { keepSignInOnDisk } from "./sign-in-on-disk";
 import { installDeviceHeaders } from "./device-headers";
 import { startNativeHost } from "./native-host/service";
 import { DEFAULT_HOLD_MS, UNTRUSTED_WORDS } from "../../../../dashboard/packages/core/src/instance-fallback";
@@ -1391,6 +1392,9 @@ function start(): void {
             callback(verdict);
         });
         trustKnownAddresses(session.defaultSession);
+        const writeSignIn = keepSignInOnDisk(session.defaultSession.cookies);
+        app.on("before-quit", writeSignIn);
+        powerMonitor.on("suspend", writeSignIn);
         session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
             callback(allowPermission(permission, details.requestingUrl, server()));
         });

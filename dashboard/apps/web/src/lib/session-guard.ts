@@ -105,7 +105,7 @@ import {
  * verdict because the row it lives on is one this function already reads: an
  * administrator viewing an account must not cost every request a second query.
  */
-export type SessionVerdict = { ok: true; view: ViewAsRow } | { ok: false; redirect: string; stale?: boolean };
+export type SessionVerdict = { ok: true; view: ViewAsRow } | { ok: false; redirect: string; stale?: boolean; provable?: boolean };
 
 /** A session that is simply itself. */
 const ALLOWED: SessionVerdict = {
@@ -762,7 +762,12 @@ export async function guardSession({
         //    request from a browser that never got the newest one.
         if (stolen === "stale") {
             console.warn(`polaris: refused a stale rotating token on session ${sessionId.slice(0, 8)}`);
-            return { ok: false, redirect: "/oauth/login", stale: true };
+            // A bound session's own browser can still prove itself with the device
+            // key and be handed the newest generation (`/api/session/risk`): a
+            // copy of the cookies cannot, so the sign-in screen lets it try (BUG-0572).
+            return state.risk?.keyId
+                ? { ok: false, redirect: "/oauth/login", stale: true, provable: true }
+                : { ok: false, redirect: "/oauth/login", stale: true };
         }
         if (stolen) {
             await endStolenSession({
