@@ -2,6 +2,7 @@
  *  eat, else graze. Each decides a few times a second, not all at once. */
 
 import { between, next } from "../rng";
+import { TICK_RATE } from "../types";
 import {
     EAT_RATIO,
     SPLIT_MASS,
@@ -15,6 +16,11 @@ import {
 
 const EVERY = 4;
 const SIGHT = 420;
+/** How far off the computer notices something to eat, short of what it would run from. */
+const HUNT_SIGHT = 260;
+/** The longest it chases one creature, and how long it grazes after giving up. */
+const CHASE_TICKS = 4 * TICK_RATE;
+const REST_TICKS = 5 * TICK_RATE;
 
 function head(player: Swimmer, x: number, y: number): void {
     const length = Math.hypot(x, y) || 1;
@@ -34,16 +40,20 @@ function decide(arena: Arena, player: Swimmer): void {
         if (cell.owner === player.id) return;
         const other = arena.players.get(cell.owner);
         if (!other || (player.team >= 0 && other.team === player.team)) return;
+        const hunting = me.mass >= cell.mass * EAT_RATIO;
+        // One that just came in cannot be eaten, so it is not worth a chase
+        if (hunting && other.safeUntil > arena.tick) return;
         const gap = Math.hypot(cell.x - me.x, cell.y - me.y) - radiusOf(cell.mass);
         if (cell.mass >= me.mass * EAT_RATIO && gap < seen.danger) {
             seen.danger = gap;
             seen.threat = cell;
-        } else if (me.mass >= cell.mass * EAT_RATIO && gap < seen.near) {
+        } else if (hunting && gap < HUNT_SIGHT && gap < seen.near) {
             seen.near = gap;
             seen.prey = cell;
         }
     });
-    const { threat, prey } = seen;
+    const { threat } = seen;
+    const prey = pursue(arena, player, seen.prey);
     if (threat) {
         const x = me.x - threat.x;
         const y = me.y - threat.y;
@@ -85,6 +95,23 @@ function decide(arena: Arena, player: Swimmer): void {
         between(arena.random, 0, arena.size) - me.x,
         between(arena.random, 0, arena.size) - me.y
     );
+}
+
+/** Whether to go after `prey`: not while resting, and not one creature for ever - after a while it gives
+ *  up and grazes, so nobody is hunted across the whole pool by everything bigger. */
+function pursue(arena: Arena, player: Swimmer, prey: Cell | null): Cell | null {
+    const chase = (player.chase ??= { prey: -1, until: 0, restUntil: 0 });
+    if (!prey || arena.tick < chase.restUntil) return null;
+    if (chase.prey !== prey.owner) {
+        chase.prey = prey.owner;
+        // Some give up sooner than others
+        chase.until = arena.tick + Math.round(CHASE_TICKS * between(arena.random, 0.5, 1));
+    } else if (arena.tick >= chase.until) {
+        chase.prey = -1;
+        chase.restUntil = arena.tick + REST_TICKS;
+        return null;
+    }
+    return prey;
 }
 
 export function think(arena: Arena): void {

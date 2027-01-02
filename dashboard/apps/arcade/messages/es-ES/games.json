@@ -54,7 +54,7 @@
             "aliases": "draughts, damas"
         },
         "dots-and-boxes": {
-            "name": "Timbiriche",
+            "name": "Puntos y cajas",
             "summary": "Traza líneas y cierra más cajas.",
             "aliases": "dots, boxes, puntos, cajas, timbiriche, puntos y cajas, cuadritos, cuadraditos, cuadrito, los puntitos, dots and boxes"
         },
@@ -79,9 +79,9 @@
             "aliases": "oca, goose, juego de la oca, game of the goose, dados"
         },
         "prism-rush": {
-            "name": "Prism Rush",
+            "name": "Cartas locas",
             "summary": "Combina colores y números y quédate sin cartas.",
-            "aliases": "uno, ocho loco, crazy eights, cartas, juego de cartas, descarte, última carta"
+            "aliases": "uno, ocho loco, crazy eights, cartas, juego de cartas, descarte, última carta, prism rush"
         },
         "trivia": {
             "name": "Rueda del saber",
@@ -89,44 +89,44 @@
             "aliases": "trivia, trivial, rueda, ruleta, categorias, preguntas, concurso"
         },
         "twin-cards": {
-            "name": "Dúo de cartas",
+            "name": "Parejas",
             "summary": "Levanta cartas y encuentra las parejas.",
-            "aliases": "memoria, parejas, memory, concentration, pairs"
+            "aliases": "memoria, parejas, memory, concentration, pairs, twin cards"
         },
         "mine-scout": {
-            "name": "Rastreaminas",
+            "name": "Buscaminas",
             "summary": "Despeja el campo sin pisar una mina.",
-            "aliases": "buscaminas, minas, minesweeper, mines"
+            "aliases": "buscaminas, minas, minesweeper, mines, mine scout, rastreaminas"
         },
         "tidepool": {
-            "name": "Charca viva",
+            "name": "Come y crece",
             "summary": "Come, crece y divídete en una charca llena de criaturas hambrientas, contra la máquina o en sala.",
-            "aliases": "agar, comer y crecer, crecer, células, eat and grow, tide pool"
+            "aliases": "agar, comer y crecer, crecer, células, eat and grow, tide pool, cells, charca viva"
         },
         "firefly-maze": {
-            "name": "Luciérnagas",
+            "name": "Laberinto",
             "summary": "Recoge el rocío de un laberinto mientras los sapos te cazan. Solo, en equipo o versus.",
-            "aliases": "comecocos, laberinto, persecución, firefly maze"
+            "aliases": "comecocos, laberinto, persecución, firefly maze, pac-man, pacman"
         },
         "five-keys": {
-            "name": "Cinco Llaves",
+            "name": "Palabra del día",
             "summary": "Descubre la palabra oculta de cinco letras en seis intentos.",
-            "aliases": "palabra del dia, adivina la palabra, palabra diaria, cinco letras, daily word"
+            "aliases": "palabra del dia, adivina la palabra, palabra diaria, cinco letras, daily word, wordle, five keys, cinco llaves"
         },
         "spark": {
-            "name": "Chispazo",
+            "name": "Reflejos",
             "summary": "Espera la luz y pulsa antes que nadie.",
-            "aliases": "reflejos, tiempo de reaccion, reaccion, reaction time"
+            "aliases": "reflejos, tiempo de reaccion, reaccion, reaction time, reflexes, spark, chispazo"
         },
         "ribbon-run": {
-            "name": "Cinta Glotona",
+            "name": "Culebra",
             "summary": "Recoge semillas, crece sin morderte, a solas o contra otras cintas.",
-            "aliases": "serpiente, culebrilla, gusano, snake, juego de la serpiente"
+            "aliases": "serpiente, culebrilla, gusano, snake, juego de la serpiente, ribbon run, cinta glotona"
         },
         "doodle-clues": {
-            "name": "Garabatos",
+            "name": "Dibuja y adivina",
             "summary": "Uno dibuja la palabra secreta y el resto intenta adivinarla.",
-            "aliases": "dibujar, adivinar, dibujo, adivina el dibujo, draw, guess, sketch"
+            "aliases": "dibujar, adivinar, dibujo, adivina el dibujo, draw, guess, sketch, pictionary, skribbl, pinturillo, doodle clues, garabatos"
         },
         "bingo": {
             "name": "Bingo",
@@ -149,9 +149,9 @@
             "aliases": "chinchon, cartas, baraja española, rummy, escaleras"
         },
         "felt-eight": {
-            "name": "Ocho Verde",
+            "name": "Billar",
             "summary": "Rompe, reparte las bolas y mete la ocho al final.",
-            "aliases": "pool, billar, 8 ball, bola 8, bola ocho, billar americano"
+            "aliases": "pool, billar, 8 ball, bola 8, bola ocho, billar americano, billiards, 8-ball, 9-ball, felt eight, ocho verde"
         }
     },
     "invite": "Invitar a jugar",
@@ -292,6 +292,10 @@
         "signIn": "Entrar",
         "imageMissing": "No se ha podido cargar la imagen.",
         "closed": "La partida ha terminado o te han quitado de ella.",
+        "away": "{name} sin conexión. Sitio guardado {time}.",
+        "awayDuel": "{name} sin conexión. Pierde en {time}.",
+        "awayGone": "{name} sin conexión.",
+        "awayComputer": "Juega el ordenador.",
         "reconnecting": "Reconectando...",
         "questionOf": "Pregunta {number} de {total}",
         "secondsLeft": "Quedan {count} segundos",
@@ -403,7 +407,7 @@
             "gomoku": "Por turnos, coloca una piedra en un cruce libre. Gana quien primero alinee cinco o más seguidas, en cualquier dirección.",
             "reversi": "Coloca una ficha que encierre una línea del otro color contra las tuyas; las encerradas se voltean. Sin jugada posible, pasas. Gana quien tenga más fichas al final.",
             "checkers": "Las fichas avanzan en diagonal por las casillas oscuras. Si puedes saltar, debes hacerlo y seguir saltando. La ficha que llega al fondo es dama y mueve en ambos sentidos. Quien no puede mover pierde.",
-            "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez. Gana quien tenga más cajas.",
+            "dots": "Por turnos, traza una línea entre dos puntos. Cierra el cuarto lado de una caja para quedártela y jugar otra vez, tantas veces como puedas. Nunca es obligatorio cerrar: evita poner el tercer lado, y al final de una cadena deja las dos últimas cajas para que tu rival abra la siguiente. Gana quien tenga más cajas.",
             "mancala": "Elige uno de tus hoyos y sus piedras se siembran una a una alrededor. Si acabas en tu granero, repites. Si acabas en un hoyo tuyo vacío, capturas las de enfrente. Gana quien guarde más.",
             "chess": "Empiezan las blancas. Cada pieza se mueve a su manera; da jaque al rey de forma que no pueda escapar y ganas. Hay enroque, captura al paso y coronación. Son tablas el ahogado, repetir tres veces la misma posición, cincuenta jugadas sin capturas ni avances de peón, o no tener material para dar mate.",
             "parchis": "Saca un cinco para salir. Al comer una ficha rival la mandas a casa y cuentas 20; al llegar a la meta cuentas 10. Las casillas con estrella son seguras, dos fichas del mismo color cierran el paso y el tercer seis seguido devuelve tu última ficha a casa.",
@@ -552,6 +556,7 @@
             "pickValue": "Qué número mover",
             "movePawn": "Mover la ficha {number}: {count}",
             "choose": "Elige una ficha.",
+            "bonus": "Cuenta {count} con una ficha.",
             "threw": "{name} sacó {dice}.",
             "waiting": "{name} espera {count, plural, one {# turno} other {# turnos}}.",
             "standing": "{name}: {squares}",
@@ -568,9 +573,16 @@
                 "bridge": "¡De puente a puente y tiro otra vez!",
                 "dice": "¡De dado a dado y tiro otra vez!",
                 "leave": "Una ficha sale de casa.",
-                "stuck": "No hay jugada posible."
+                "stuck": "No hay jugada posible.",
+                "barrier": "¡Barrera!"
             },
-            "teamWins": "¡Ganan {first} y {second}!"
+            "teamWins": "¡Ganan {first} y {second}!",
+            "shout": {
+                "penalty": "¡Tercer seis!",
+                "capture": "¡Comida! +20",
+                "home": "¡Meta! +10",
+                "barrier": "¡Barrera!"
+            }
         },
         "tutorial": {
             "title": "Tutorial",
@@ -968,42 +980,50 @@
                 },
                 "three": {
                     "board": "Tablero",
-                    "misere": "Hacer línea pierde"
+                    "misere": "Hacer línea pierde",
+                    "turnTimer": "Cronómetro"
                 },
                 "four": {
                     "board": "Tablero",
-                    "popOut": "Sacar tus fichas de abajo"
+                    "popOut": "Sacar tus fichas de abajo",
+                    "turnTimer": "Cronómetro"
                 },
                 "sea": {
                     "hitAgain": "Si aciertas, repites",
                     "weapons": "Armas especiales",
                     "fleet": "Flota",
-                    "touching": "Pueden tocarse"
+                    "touching": "Pueden tocarse",
+                    "turnTimer": "Cronómetro"
                 },
                 "gomoku": {
                     "size": "Tablero",
-                    "line": "Línea ganadora"
+                    "line": "Línea ganadora",
+                    "turnTimer": "Cronómetro"
                 },
                 "reversi": {
                     "opening": "Apertura",
-                    "fewest": "Gana quien tenga menos"
+                    "fewest": "Gana quien tenga menos",
+                    "turnTimer": "Cronómetro"
                 },
                 "checkers": {
                     "forcedCapture": "Capturar es obligatorio",
                     "flyingKings": "Dama voladora",
                     "backwardCapture": "Comen hacia atrás",
-                    "giveaway": "Pierde: gana quien se queda sin"
+                    "giveaway": "Pierde: gana quien se queda sin",
+                    "turnTimer": "Cronómetro"
                 },
                 "dots": {
                     "extraTurn": "Cerrar una caja repite turno",
                     "maxExtra": "Turnos extra seguidos",
                     "size": "Cajas por lado",
-                    "border": "Empezar con el borde trazado"
+                    "border": "Empezar con el borde trazado",
+                    "turnTimer": "Cronómetro"
                 },
                 "mancala": {
                     "stones": "Piedras por hoyo",
                     "emptyCapture": "Capturar aunque enfrente esté vacío",
-                    "leftovers": "Piedras sobrantes"
+                    "leftovers": "Piedras sobrantes",
+                    "turnTimer": "Cronómetro"
                 },
                 "parchis": {
                     "players": "Jugadores",
@@ -1018,13 +1038,17 @@
                     "doublesOpen": "Los dobles abren tu barrera",
                     "captureAtExit": "Al salir comes a la rival",
                     "allOutSix": "Un seis con todas fuera",
-                    "teams": "Parejas enfrentadas (4, 6 u 8)"
+                    "teams": "Parejas enfrentadas (4, 6 u 8)",
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "goose": {
                     "players": "Jugadores",
                     "dice": "Dados",
                     "death": "La muerte manda a la salida",
-                    "bounce": "Rebotar si te pasas"
+                    "bounce": "Rebotar si te pasas",
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "shed": {
                     "players": "Jugadores",
@@ -1038,7 +1062,9 @@
                     "jumpIn": "Colarse con carta idéntica",
                     "sevenZero": "7 cambia y 0 rota las manos",
                     "drawUntil": "Robar hasta poder jugar",
-                    "forcePlay": "La carta robada se juega"
+                    "forcePlay": "La carta robada se juega",
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "trivia": {
                     "goal": "Meta",
@@ -1110,13 +1136,15 @@
                     "players": "Jugadores",
                     "teams": "Por parejas, dos contra dos",
                     "mode": "Si no puedes jugar",
-                    "target": "Puntos para ganar"
+                    "target": "Puntos para ganar",
+                    "turnTimer": "Cronómetro"
                 },
                 "brisca": {
                     "players": "Jugadores",
                     "deals": "Duración",
                     "exchange": "Cambiar triunfo con 7 o 2",
-                    "songs": "Cantes de rey y caballo"
+                    "songs": "Cantes de rey y caballo",
+                    "turnTimer": "Cronómetro"
                 },
                 "chinchon": {
                     "players": "Jugadores",
@@ -1124,12 +1152,16 @@
                     "close": "Cerrar con un máximo de",
                     "chinchonWins": "Chinchón gana la partida",
                     "jokers": "Comodines",
-                    "eightNine": "Jugar con 8 y 9"
+                    "eightNine": "Jugar con 8 y 9",
+                    "turnTimer": "Cronómetro",
+                    "finish": "La partida acaba"
                 },
                 "pool": {
                     "game": "Juego",
                     "guide": "Línea guía",
-                    "skill": "Nivel del rival"
+                    "skill": "Nivel del rival",
+                    "turnTimer": "Cronómetro",
+                    "teams": "Equipos (2 vs 2)"
                 }
             },
             "values": {
@@ -1138,6 +1170,12 @@
                         "3": "3x3",
                         "4": "4x4, cuatro en raya",
                         "5": "5x5, cuatro en raya"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "four": {
@@ -1146,12 +1184,24 @@
                         "6x5": "6x5",
                         "8x7": "8x7",
                         "9x7": "9x7"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "sea": {
                     "fleet": {
                         "classic": "5 barcos",
                         "paper": "10 barcos pequeños"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "gomoku": {
@@ -1163,12 +1213,24 @@
                         "free": "Cinco o más",
                         "exact": "Cinco exactas",
                         "caro": "Caro: sin cerrar ambos lados"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "reversi": {
                     "opening": {
                         "set": "4 ya puestas",
                         "classic": "Las ponen los jugadores"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "dots": {
@@ -1178,12 +1240,24 @@
                         "5": "5",
                         "6": "6",
                         "8": "8"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "mancala": {
                     "leftovers": {
                         "owner": "Para su dueño",
                         "finisher": "Para quien vació"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "parchis": {
@@ -1213,6 +1287,16 @@
                     "allOutSix": {
                         "seven": "Vale 7",
                         "twelve": "Vale 12"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "goose": {
@@ -1224,12 +1308,32 @@
                     "dice": {
                         "one": "Un dado",
                         "two": "Dos dados"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "shed": {
                     "scoring": {
                         "match": "A 500 puntos",
                         "round": "Una ronda"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "trivia": {
@@ -1376,6 +1480,12 @@
                         "100": "100",
                         "150": "150",
                         "200": "200"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "brisca": {
@@ -1386,6 +1496,12 @@
                     "deals": {
                         "one": "Una mano",
                         "three": "Mejor de 3"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 },
                 "chinchon": {
@@ -1393,6 +1509,16 @@
                         "50": "50",
                         "100": "100",
                         "150": "150"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    },
+                    "finish": {
+                        "first": "Al primer ganador",
+                        "ranking": "Con todos los puestos"
                     }
                 },
                 "pool": {
@@ -1409,9 +1535,25 @@
                         "normal": "Normal",
                         "easy": "Fácil",
                         "hard": "Difícil"
+                    },
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
+                    }
+                },
+                "checkers": {
+                    "turnTimer": {
+                        "off": "No",
+                        "15": "15 s",
+                        "30": "30 s",
+                        "60": "60 s"
                     }
                 }
-            }
+            },
+            "change": "Cambiar reglas",
+            "changed": "{count} cambiadas"
         },
         "popOut": "Sacar",
         "popColumn": "Sacar de la columna {column}",
@@ -1446,7 +1588,12 @@
             "counterclockwise": "Sentido antihorario",
             "cards": "Cartas: {count}",
             "points": "Puntos: {count}",
-            "owed": "Cartas por robar: {count}.",
+            "players": "Jugadores",
+            "uncalled": "¡Sin aviso!",
+            "owedTake": "+{count} - roba {count}",
+            "owedChallenge": "+{count} - roba {count} o desafía",
+            "owedStack": "+{count} - acumula o roba {count}",
+            "owedOther": "+{count} - {name} debe robar {count}",
             "call": "¡Última carta!",
             "catch": "Pillar a {name}",
             "take": "Robar {count}",
@@ -1864,7 +2011,7 @@
             }
         },
         "pool": {
-            "table": "Mesa: arrastra y apunta",
+            "table": "Mesa de billar: arrastra atrás desde la blanca y suelta",
             "power": "Fuerza",
             "shoot": "Tirar",
             "spin": "Efecto",
@@ -1875,14 +2022,86 @@
             "open": "Mesa abierta",
             "break": "Rompe el triángulo",
             "hand": "Bola en mano: mueve la blanca",
-            "keys": "Flechas apuntan, OK carga y tira",
+            "keys": "Flechas apuntan (Shift: fino), OK carga la fuerza y tira",
             "fouls": {
                 "scratch": "Falta: entró la blanca",
                 "miss": "Falta: no tocaste bola",
                 "wrong": "Falta: bola equivocada",
                 "rail": "Falta: nada llegó a banda"
-            }
-        }
+            },
+            "fine": "Tiro fino",
+            "team": "Equipo {team}",
+            "teamWins": "Gana el equipo {team}",
+            "practiceTitle": "Práctica",
+            "practiceBody": "A solas en la mesa, sin rival.",
+            "single": "1 vs 1",
+            "doubles": "2 vs 2"
+        },
+        "turnLeft": "Quedan {count} s",
+        "ranking": {
+            "title": "Puestos",
+            "first": "1.º",
+            "second": "2.º",
+            "third": "3.º"
+        },
+        "resign": {
+            "action": "Rendirse",
+            "title": "¿Rendirte?",
+            "body": "Con dos jugadores gana tu rival. Con más, la máquina ocupa tu sitio."
+        },
+        "yourTurnNow": "¡Te toca!",
+        "music": "Música",
+        "history": {
+            "title": "Historial",
+            "roll": "{name} sacó {dice}.",
+            "leave": "{name}: ficha fuera.",
+            "moved": "{name} movió.",
+            "capture": "{name} comió una ficha.",
+            "captureBonus": "{name} comió: +{count}.",
+            "home": "{name} llegó a la meta.",
+            "homeBonus": "{name} entró en meta: +{count}.",
+            "penalty": "{name}: castigo.",
+            "stuck": "{name} no pudo mover.",
+            "goose": "{name}: oca, repite.",
+            "bridge": "{name} cruzó el puente.",
+            "dice": "{name} cayó en los dados.",
+            "inn": "{name} para en la posada.",
+            "well": "{name} cayó al pozo.",
+            "maze": "{name}: laberinto.",
+            "prison": "{name} fue a la cárcel.",
+            "death": "{name} vuelve a la salida.",
+            "play": "{name} jugó una carta.",
+            "draw": "{name} robó.",
+            "take": "{name} cogió del descarte.",
+            "lay": "{name} puso una ficha.",
+            "pass": "{name} pasó.",
+            "close": "{name} cerró.",
+            "chinchon": "¡{name}: chinchón!",
+            "trick": "Baza ganada.",
+            "sing": "{name} cantó.",
+            "swap": "{name} cambió.",
+            "call": "{name} avisó su última.",
+            "catch": "{name} pilló un despiste.",
+            "out": "{name} salió.",
+            "sonar": "{name} usó el sonar.",
+            "hit": "{name} disparó: tocado.",
+            "miss": "{name} disparó: agua.",
+            "sunk": "{name} hundió un barco.",
+            "shot": "{name} tiró.",
+            "column": "{name}: columna {number}.",
+            "square": "{name}: casilla {number}.",
+            "resigned": "{name} se rindió.",
+            "barrier": "{name} hizo barrera."
+        },
+        "language": {
+            "words": "Idioma del juego",
+            "questions": "Idioma de preguntas",
+            "auto": "El mío",
+            "en": "Inglés",
+            "es": "Español"
+        },
+        "howToPlay": "Cómo jugar",
+        "chooseMode": "Elige cómo jugar"
     },
     "controllers": {
         "title": "Mandos",
@@ -2031,8 +2250,12 @@
         "resume": "Seguir",
         "leave": "Salir",
         "again": "Otra partida",
-        "split": "Dividir",
-        "eject": "Escupir",
+        "split": "Dividirte",
+        "eject": "Soltar masa",
+        "splitKey": "Espacio",
+        "ejectKey": "E",
+        "splitHint": "Tu mitad salta sobre una presa",
+        "ejectHint": "Alimenta a otros o empuja erizos",
         "mass": "Tamaño {mass}",
         "rank": "Puesto {rank}",
         "timeLeft": "Tiempo {time}",
@@ -2079,7 +2302,7 @@
         "tutorial": {
             "swim": "Apunta, arrastra o pulsa una dirección y tu criatura nada hacia allí. Cuanto más grande, más lenta.",
             "eat": "Come las motas para crecer. Puedes tragar criaturas claramente más pequeñas que tú.",
-            "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Escupe para alimentar o empujar erizos.",
+            "split": "Divídete para saltar sobre una presa: media parte sale disparada y vuelve. Suelta masa para alimentar o empujar erizos.",
             "hazards": "Los erizos revientan a las criaturas grandes. Los remolinos desgastan a quien se queda dentro.",
             "gather": "Eres una luciérnaga y nunca te paras: vuelas hasta topar con un seto. Pide el giro antes y se hará donde haya paso. Recoge todas las gotas de rocío.",
             "toads": "Los sapos alternan entre vigilar sus esquinas y cazar: uno persigue, uno se adelanta, uno ataca por el otro lado, uno se acobarda de cerca.",
@@ -2101,7 +2324,7 @@
             "pace": "Ritmo",
             "lives": "Vidas",
             "bonus": "Estrellas",
-            "partners": "Luciérnagas automáticas",
+            "partners": "Laberinto automáticas",
             "walls": "Bordes",
             "rival": "Cinta de la máquina",
             "color": "Primera cinta"

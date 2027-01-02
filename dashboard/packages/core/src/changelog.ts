@@ -189,10 +189,27 @@ function mentions(text: string, alias: string): boolean {
 }
 
 /**
+ * Whether a scope is a plugin's own: its id, or either half of it around the
+ * brand (`acme` and `deck-pro` for `acme-deck-pro`). The brand counts only when
+ * one of the plugin's names starts with it, so a plugin that took a plain word
+ * for its id never claims the part of Polaris written under that word.
+ */
+function isPluginScope(scope: string, plugin: ChangelogPlugin): boolean {
+    const id = plugin.id.toLowerCase();
+    if (scope === id) return true;
+    const cut = id.indexOf("-");
+    if (cut < 1) return false;
+    const brand = id.slice(0, cut);
+    if (!plugin.names.some((name) => name.trim().toLowerCase().startsWith(`${brand} `))) return false;
+    return scope === brand || scope === id.slice(cut + 1);
+}
+
+/**
  * The device plugin an entry belongs to, or null when it is Polaris's own. A
  * `Plugin:` trailer or a `plugins/<id>` scope says so outright; before those
  * existed, a commit under the `plugins` scope whose subject names one plugin
- * of `plugins` is that plugin's. A change to the plugin system itself names
+ * of `plugins` is that plugin's, and so is one written under nothing but the
+ * plugin's own scope. A change to the plugin system itself names
  * none and stays Polaris's, and a security fix is always Polaris's to list.
  */
 export function changelogPluginOf(
@@ -202,6 +219,10 @@ export function changelogPluginOf(
     if (entry.security) return null;
     if (entry.plugin) return entry.plugin;
     const scopes = (entry.scope ?? "").toLowerCase().split(/[\s,]+/).filter(Boolean);
+    const own = plugins.find(
+        (plugin) => scopes.length > 0 && scopes.every((scope) => isPluginScope(scope, plugin))
+    );
+    if (own) return own.id;
     if (!scopes.some((scope) => PLUGIN_SCOPES.has(scope))) return null;
     const named = plugins.filter((plugin) => pluginAliases(plugin).some((alias) => mentions(entry.title, alias)));
     return named.length === 1 ? named[0]!.id : null;

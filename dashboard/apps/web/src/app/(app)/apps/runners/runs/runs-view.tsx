@@ -13,6 +13,7 @@
  * a round trip to hide thirty rows would be slower than reading them.
  */
 
+import { downloadCsv } from "@/lib/runners/csv";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -23,6 +24,7 @@ import { Badge, Button, Card, CardBody, Input, Select, cn } from "@polaris/ui";
 import { CircleSlash, Download, ExternalLink, TriangleAlert } from "lucide-react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { runnerText } from "@/lib/runners/words";
+import { RunnerError } from "../runner-error";
 import type { NamespaceKey, NamespaceTranslator } from "@/lib/i18n/types";
 
 const OUTCOMES: readonly RunnerRunOutcome[] = ["ran", "running", "refused", "failed"];
@@ -34,9 +36,6 @@ function outcomeLabel(t: NamespaceTranslator<"runners">, outcome: RunnerRunOutco
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOWS = ["all", "1", "7", "30"] as const;
 
-/** A spreadsheet runs a cell that starts with one of these as a formula. */
-const csvCell = (value: string) => `"${(/^[=+\-@]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
-
 function exportRuns(runs: readonly RunnerRunView[]) {
     const columns = ["startedAt", "target", "workflow", "jobName", "event", "ref", "actor", "poolName", "hostName", "seconds"] as const;
     const rows = [
@@ -47,12 +46,7 @@ function exportRuns(runs: readonly RunnerRunView[]) {
             run.refusedReason ?? run.error ?? ""
         ])
     ];
-    const url = URL.createObjectURL(new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\r\n")], { type: "text/csv" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "runs.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv("runs.csv", rows);
 }
 
 const OUTCOME_TONE: Record<RunnerRunOutcome, "neutral" | "primary" | "warning" | "danger"> = {
@@ -116,7 +110,7 @@ export function RunsView({
                     <p className="text-sm">{t("runs.none")}</p>
                     <p className="max-w-lg text-xs text-muted-foreground">{t("runs.noneHint")}</p>
                     <Button asChild size="sm" variant="ghost">
-                        <Link href="/apps/runners">{t("runs.openPools")}</Link>
+                        <Link href="/apps/runners/pools">{t("runs.openPools")}</Link>
                     </Button>
                 </CardBody>
             </Card>
@@ -224,7 +218,16 @@ function RunRow({ run }: { run: RunnerRunView }) {
                     <Badge variant={OUTCOME_TONE[outcome]}>{outcomeLabel(t, outcome)}</Badge>
                 </td>
                 <td className="px-3 py-2">
-                    <span className="block break-words font-medium">{run.workflow ?? t("runs.neverStarted")}</span>
+                    <span className="block break-words font-medium">
+                        {run.workflow ??
+                            t(
+                                outcome === "failed"
+                                    ? "runs.neverStarted"
+                                    : outcome === "running"
+                                      ? "runs.runningJob"
+                                      : "runs.unnamedJob"
+                            )}
+                    </span>
                     <span className="block break-words text-muted-foreground">{run.jobName}</span>
                 </td>
                 <td className="break-all px-3 py-2">{run.target}</td>
@@ -261,9 +264,9 @@ function RunRow({ run }: { run: RunnerRunView }) {
                                 )
                             }
                         >
-                            {runnerText(t, reason)}{" "}
+                            {run.refusedReason ? runnerText(t, reason) : <RunnerError error={reason} />}{" "}
                             {run.refusedReason ? (
-                                <Link href="/apps/runners/repos" className="underline">
+                                <Link href={`/apps/runners/repos/${run.target}?tab=settings`} className="underline">
                                     {t("runs.changeAllowed")}
                                 </Link>
                             ) : null}
@@ -311,7 +314,7 @@ function Reason({
             )}
         >
             {icon}
-            <span>{children}</span>
+            <span className="min-w-0">{children}</span>
         </p>
     );
 }

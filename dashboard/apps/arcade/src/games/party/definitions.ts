@@ -53,6 +53,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "four-in-a-row",
+        competitive: true,
         icon: LayoutGrid,
         multiplayer: true,
         solo: true,
@@ -61,6 +62,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "sea-battle",
+        competitive: true,
         icon: Sailboat,
         multiplayer: true,
         solo: true,
@@ -69,6 +71,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "gomoku",
+        competitive: true,
         icon: CircleDot,
         multiplayer: true,
         solo: true,
@@ -77,6 +80,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "reversi",
+        competitive: true,
         icon: Contrast,
         multiplayer: true,
         solo: true,
@@ -85,6 +89,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "chess",
+        competitive: true,
         icon: Castle,
         multiplayer: true,
         solo: true,
@@ -93,6 +98,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "checkers",
+        competitive: true,
         icon: Crown,
         multiplayer: true,
         solo: true,
@@ -109,6 +115,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "mancala",
+        competitive: true,
         icon: Shell,
         multiplayer: true,
         solo: true,
@@ -213,6 +220,7 @@ export const PARTY_GAMES: readonly GameDefinition[] = [
     },
     {
         id: "felt-eight",
+        competitive: true,
         icon: Target,
         multiplayer: true,
         solo: true,

@@ -36,7 +36,10 @@ import type { ChessState } from "./chess/game";
 import { parseChessRules } from "./chess/options";
 import type { Action, PartyKind, Quiz } from "./schema";
 import { MAX_LOCAL_PLAYERS, MAX_QUIZ_PLAYERS } from "./schema";
-import { defaultRules } from "./house-rules";
+import { defaultRules, gameOptions, parseRules } from "./house-rules";
+import { stampTurn } from "./turns";
+import { record, type HistoryEntry } from "./history";
+import { canResign, resignSeat } from "./resign";
 import { armsFor, colorOf } from "./race/parchis";
 import { assignColors, colorCount, type ColorWish } from "./colors";
 
@@ -156,6 +159,15 @@ export interface Match {
     banks: [number, number];
     /** Whether the game ended because somebody's time ran out. */
     timedOut: boolean;
+    /** The turn timer: when the running turn's time is up, and which turn it is. */
+    turnDue: number | null;
+    turnKey: string | null;
+    /** Turns each seat has let run out in a row. */
+    timeouts: readonly number[];
+    /** The language of the built-in questions, where they can be swapped. */
+    contentLanguage: "en" | "es" | null;
+    /** What has happened in the round, a line a step. */
+    history: readonly HistoryEntry[];
 }
 
 /** Who is asking: the one running the game, one of its players, or both. */
@@ -182,8 +194,20 @@ export const isTableKind = (kind: PartyKind): kind is "bingo" | "dominoes" =>
 /** The players a table needs before its host may start it short of full, or 0
  *  for a game that only starts full. */
 export function fewestToStart(kind: PartyKind): number {
-    if (kind === "bingo") return 1;
-    return kind === "shed" || kind === "chinchon" || kind === "dominoes" || kind === "draw" ? 2 : 0;
+    if (kind === "bingo" || isPuzzleKind(kind)) return 1;
+    return race.isRaceKind(kind) || isCardKind(kind) || isTableKind(kind) || kind === "draw" ? 2 : 0;
+}
+
+/** The rules for a table started with `count` players short of its seats: the
+ *  game is played for those there, or null where its rules have no such count. */
+function seatedFor(kind: PartyKind, rules: HouseRules, count: number): HouseRules | null {
+    const option = gameOptions(kind).players;
+    // A bingo hall keeps its seats open: players still walk in
+    if (!option || kind === "bingo") return rules;
+    if (option.type === "number")
+        return count >= option.min && count <= option.max ? { ...rules, players: count } : rules;
+    if (option.type !== "choice") return rules;
+    return option.values.includes(String(count)) ? { ...rules, players: String(count) } : null;
 }
 
 export function shapeOf(kind: PartyKind, rules?: HouseRules): grid.GridShape {
@@ -202,6 +226,7 @@ export function maxPlayers(
     if (match.kind === "dominoes") return Number((match.rules ?? defaultRules(match.kind)).players);
     if (isPuzzleKind(match.kind))
         return Number((match.rules ?? defaultRules(match.kind)).players);
+    if (match.kind === "pool") return match.rules?.teams ? 4 : 2;
     if (!isAsking(match.kind)) return 2;
     return match.turns ? MAX_LOCAL_PLAYERS : MAX_QUIZ_PLAYERS;
 }
@@ -268,7 +293,12 @@ export function createMatch(
         strike: null,
         clockMs: 0,
         banks: [0, 0],
-        timedOut: false
+        timedOut: false,
+        turnDue: null,
+        turnKey: null,
+        timeouts: [],
+        history: [],
+        contentLanguage: null
     };
 }
 
@@ -296,6 +326,20 @@ export function joinMatch(
     player: { id: string; name: string; computer?: boolean; color?: ColorWish },
     now = Date.now()
 ): Match | null {
+    const taken = player.name.toLocaleLowerCase();
+    if (match.players.some((other) => other.name.toLocaleLowerCase() === taken)) return null;
+    // A person who arrives takes over a computer's seat, in the lobby or during
+    // the game, rather than being told every seat is taken
+    const closed =
+        match.players.length >= maxPlayers(match) ||
+        (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby");
+    const bot = match.players.map((other) => other.computer).lastIndexOf(true);
+    if (closed && bot >= 0 && !player.computer && !isAsking(match.kind) && match.phase !== "over") {
+        const next = copy(match);
+        const seat = next.players[bot]!;
+        next.players[bot] = { ...seat, id: player.id, name: player.name, computer: false };
+        return next;
+    }
     if (match.players.length >= maxPlayers(match) || match.phase === "over") return null;
     // A drawing game is joined at any time, from the turn under way
     if (!isAsking(match.kind) && match.kind !== "draw" && match.phase !== "lobby") return null;
@@ -315,6 +359,7 @@ export function joinMatch(
     const full = !isAsking(next.kind) && next.players.length === maxPlayers(next);
     // A drawing game waits for its host, who may still be adding words
     if (full && next.kind !== "draw") beginRound(next, now);
+    stampTurn(next, now);
     return next;
 }
 
@@ -395,6 +440,10 @@ function beginRound(
     match.strike = null;
     match.banks = [match.clockMs, match.clockMs];
     match.timedOut = false;
+    match.timeouts = [];
+    match.history = [];
+    match.turnKey = null;
+    match.turnDue = null;
     match.race = race.isRaceKind(match.kind)
         ? {
               ...race.RACES[match.kind].start(maxPlayers(match), match.starter, match.rules),
@@ -864,8 +913,64 @@ function unseat(match: Match, playerId: string, now: number): Match | null {
     return next;
 }
 
+/** A duel's forfeit for a player who did not come back: between two the other
+ *  wins, and at a fuller table a computer plays the seat out. Null where no game
+ *  is on. */
+export function forfeitSeat(match: Match, playerId: string, now: number): Match | null {
+    const seat = match.players.findIndex((player) => player.id === playerId);
+    if (seat < 0 || match.players[seat]!.computer) return null;
+    if (match.phase !== "playing" && match.phase !== "placing") return null;
+    const next = copy(match);
+    resignSeat(next, seat);
+    if (next.chess && next.phase === "over")
+        next.chess = { ...next.chess, offer: null, reason: "resign" };
+    stampTurn(next, now);
+    return next;
+}
+
+/** A drawing game does not wait for a drawer who dropped: the next turn starts.
+ *  Null where `playerId` is not drawing. */
+export function skipDrawer(match: Match, playerId: string, now: number): Match | null {
+    if (match.phase !== "playing" || match.draw?.drawer !== playerId) return null;
+    const next = copy(match);
+    const { draw: state, players, rules, words } = next;
+    drawn(next, draw.nextTurn(state!, players, rules, words, now, Math.random));
+    return next;
+}
+
+/** The actions that are a player playing their turn. */
+const PLAYS: ReadonlySet<Action["type"]> = new Set([
+    "roll",
+    "move",
+    "card",
+    "domino",
+    "shoot",
+    "pool"
+]);
+
 /** The match after `actor` does `action`, or null where they may not. */
 export function act(
+    match: Match,
+    actor: Actor,
+    action: Action,
+    now: number,
+    random: () => number = Math.random
+): Match | null {
+    const next = acted(match, actor, action, now, random);
+    if (!next) return null;
+    // Somebody who plays is there: their missed turns stop counting
+    const seat = match.players.findIndex((player) => player.id === actor.playerId);
+    if (PLAYS.has(action.type) && next.timeouts[seat]) {
+        const timeouts = [...next.timeouts];
+        timeouts[seat] = 0;
+        next.timeouts = timeouts;
+    }
+    stampTurn(next, now);
+    next.history = record(match, next, action);
+    return next;
+}
+
+function acted(
     match: Match,
     actor: Actor,
     action: Action,
@@ -889,6 +994,13 @@ export function act(
             if (fewest) {
                 if (match.players.length < fewest) return null;
                 const dealt = copy(match);
+                // A game short of its seats is played for those here: no chair has to
+                // be filled with a computer
+                if (dealt.players.length < maxPlayers(dealt)) {
+                    const rules = seatedFor(dealt.kind, dealt.rules, dealt.players.length);
+                    if (!rules) return null;
+                    dealt.rules = rules;
+                }
                 beginRound(dealt, now);
                 return dealt;
             }
@@ -960,6 +1072,20 @@ export function act(
             next.players[index]!.color = color;
             return next;
         }
+        case "resign": {
+            if (!canResign(match) || index < 0 || match.players[index]!.computer) return null;
+            const next = copy(match);
+            resignSeat(next, index);
+            return next;
+        }
+        case "language": {
+            // A quiz's questions are swapped by the server, which holds them
+            if (!actor.host || match.kind !== "word") return null;
+            if (match.phase !== "lobby" && match.phase !== "over") return null;
+            const next = copy(match);
+            next.rules = { ...match.rules, language: action.language };
+            return next;
+        }
         case "answer":
             return actor.playerId ? answer(match, actor.playerId, action.choice, now) : null;
         case "card":
@@ -976,13 +1102,18 @@ export function act(
             return chess.chessAction(next, seat, action.do, now, TURNS) ? next : null;
         }
         case "rules": {
-            if (!actor.host || match.kind !== "chess") return null;
+            // A quiz's questions were picked when it was opened
+            if (!actor.host || isAsking(match.kind)) return null;
             if (match.phase !== "lobby" && match.phase !== "over") return null;
-            const rules = parseChessRules(action.rules);
+            const rules =
+                match.kind === "chess"
+                    ? parseChessRules(action.rules)
+                    : parseRules(match.kind, action.rules);
             if (!rules) return null;
             const next = copy(match);
             next.rules = rules;
-            return next;
+            // Nobody already seated is left without a chair
+            return next.players.length > maxPlayers(next) ? null : next;
         }
         case "flip":
             if (match.phase !== "playing" || !match.memory) return null;
@@ -1036,14 +1167,27 @@ export function act(
                 dominoes: dominoes.actDominoes(match.dominoes, index, action, match.rules)
             });
         case "pool": {
-            if (match.phase !== "playing" || !match.pool || seat === null) return null;
-            if (match.turn !== seat) return null;
-            const played = pool.playShot(match.pool, seat, action, match.rules);
+            // Any of four may sit here; the side is the seat's parity
+            const shooter: number = match.turn;
+            if (match.phase !== "playing" || !match.pool || shooter !== index) return null;
+            const side = (shooter % 2) as pool.Seat;
+            const played = pool.playShot(match.pool, side, action, match.rules);
             if (!played) return null;
             const next = copy(match);
             next.pool = played.state;
-            if (played.winner !== null) finish(next, played.winner, []);
-            else next.turn = played.turn;
+            if (played.winner !== null) {
+                const winners = next.players
+                    .map((_, at) => at)
+                    .filter((at) => at % 2 === played.winner);
+                next.pool = { ...played.state, winners };
+                finish(next, played.winner, []);
+                for (const at of winners.slice(1)) next.players[at]!.score += 1;
+            } else
+                next.turn = pool.nextShooter(
+                    shooter,
+                    played.turn === side,
+                    next.players.length
+                ) as grid.Seat;
             return next;
         }
         case "place":
@@ -1106,6 +1250,11 @@ export interface PublicPlayer {
     readonly score: number;
     readonly computer: boolean;
     readonly color?: ColorWish;
+    /** The account a signed-in player plays with, for their picture. */
+    readonly account?: string;
+    /** Set while their screen is gone: the time left on their seat, and whether
+     *  a computer is playing it meanwhile. */
+    readonly away?: { readonly leftMs: number; readonly standIn: boolean };
 }
 
 export interface QuestionView {
@@ -1196,6 +1345,13 @@ export interface MatchView {
     /** Null where the game has no clock. */
     readonly clock: Clock | null;
     readonly timedOut: boolean;
+    /** The places taken so far, first first, where all of them are played for. */
+    readonly ranking: readonly number[] | null;
+    readonly history: readonly HistoryEntry[];
+    /** The words' or questions' language, or null where there is none to pick. */
+    readonly language: "auto" | "en" | "es" | null;
+    /** What is left of the running turn's timer, or null where none runs. */
+    readonly turnLeftMs: number | null;
     /** Null but on the trivia wheel, once it starts. */
     readonly trivia: trivia.TriviaView | null;
 }
@@ -1275,6 +1431,8 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
             : null;
     // A puzzle seats up to four, so its seat is not one of a board game's two
     const chair = index < 0 ? null : index;
+    // So does a pool table, whose screen reads the seat like a board game's
+    const held = match.kind === "pool" ? (chair as grid.Seat | null) : seat;
     // A question's points are not known until it closes
     const open = match.phase === "question";
     const placed = me && (match.phase === "reveal" || match.phase === "over");
@@ -1297,7 +1455,7 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         you: {
             host: actor.host,
             playerId: me?.id ?? null,
-            seat,
+            seat: held,
             choice: me?.choice ?? null,
             gain: open ? 0 : (me?.gain ?? 0),
             place: placed ? ranked(match.players).indexOf(me) + 1 : null
@@ -1330,6 +1488,13 @@ export function viewFor(match: Match, actor: Actor, now: number): MatchView {
         strike: match.strike,
         clock: clockView(match, now),
         timedOut: match.timedOut,
+        history: match.history,
+        language:
+            match.kind === "word"
+                ? (match.rules.language as "auto" | "en" | "es")
+                : match.contentLanguage,
+        ranking: match.race?.finished ?? match.shed?.finished ?? match.chinchon?.finished ?? match.chinchon?.placed ?? null,
+        turnLeftMs: match.turnDue === null ? null : Math.max(0, match.turnDue - now),
         trivia:
             match.trivia && match.phase !== "lobby"
                 ? trivia.triviaView(match, actor, now, STANDINGS)

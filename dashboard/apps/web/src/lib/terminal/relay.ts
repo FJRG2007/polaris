@@ -21,6 +21,7 @@ import { grantedCapability, linkGrantStands } from "@/lib/access/grants";
 import * as live from "@/lib/live/pg-listener";
 import { authenticateKeyToken } from "@/lib/api-key-auth";
 import { splitBase64 } from "@/lib/computers/computer-commands";
+import { liveNode, PRESENCE_STALE_MS } from "@/lib/terminal/presence";
 
 export const TERMINAL_CHANNEL = "polaris_terminal";
 
@@ -33,6 +34,27 @@ export const TERMINAL_GRANT = "terminal.instance" satisfies core.GrantSubject;
 /** A web viewer's ticket: a `DeployTicket` row of this mode, one terminal, once. */
 export const VIEWER_TICKET_MODE = "relay";
 const VIEWER_TICKET_MS = 60_000;
+
+/** The terminals a sidecar holds are still there. A row another node holds
+ *  freshly is left to it: this one may be a socket not yet found dead. */
+export async function refreshTerminalPresence(
+    node: string,
+    instanceIds: readonly string[]
+): Promise<void> {
+    if (instanceIds.length === 0) return;
+    const now = new Date();
+    await prisma.terminalInstance.updateMany({
+        where: {
+            id: { in: [...instanceIds] },
+            OR: [
+                { relayNode: null },
+                { relayNode: node },
+                { lastSeenAt: { lt: new Date(now.getTime() - PRESENCE_STALE_MS) } }
+            ]
+        },
+        data: { relayNode: node, lastSeenAt: now }
+    });
+}
 
 /** The largest frame carried between nodes, matching the sidecar's own cap. */
 export const TERMINAL_FRAME_BYTES = 256 * 1024;
@@ -216,7 +238,7 @@ export async function routeTerminalRequest(input: {
 }): Promise<{ allowed: boolean; node: string | null }> {
     const row = await prisma.terminalInstance.findUnique({
         where: { id: input.instanceId },
-        select: { userId: true, apiKeyId: true, relayNode: true }
+        select: { userId: true, apiKeyId: true, relayNode: true, lastSeenAt: true }
     });
     if (!row) return { allowed: false, node: null };
     if (input.linkId) {
@@ -236,7 +258,7 @@ export async function routeTerminalRequest(input: {
         : await userStands(input.userId);
     if (!callerStands) return { allowed: false, node: null };
     if (!(await keyStands(row.apiKeyId))) return { allowed: true, node: null };
-    return { allowed: true, node: row.relayNode };
+    return { allowed: true, node: liveNode(row) };
 }
 
 /** Of the instances a sidecar holds, the ones whose key no longer stands. */
@@ -271,29 +293,32 @@ export async function endedTerminals(instanceIds: readonly string[]): Promise<st
     return instanceIds.filter((id) => !standing.has(id));
 }
 
-/** Of the watches a sidecar holds, the positions of those no longer allowed. */
-export async function withdrawnWatches(
+/** Of the watches a sidecar holds, the positions of those no longer allowed,
+ *  and of those whose terminal is no longer where they were asked of. */
+export async function reviewWatches(
     watches: readonly {
         userId: string;
         keyId: string | null;
         linkId?: string | null;
         instanceId: string;
+        holder?: string;
     }[]
-): Promise<number[]> {
-    const answers = new Map<string, Promise<boolean>>();
-    const out: number[] = [];
+): Promise<{ withdrawn: number[]; moved: number[] }> {
+    const answers = new Map<string, ReturnType<typeof routeTerminalRequest>>();
+    const withdrawn: number[] = [];
+    const moved: number[] = [];
     for (const [index, watch] of watches.entries()) {
         const key = `${watch.userId}|${watch.keyId ?? ""}|${watch.linkId ?? ""}|${watch.instanceId}`;
         let answer = answers.get(key);
         if (!answer) {
-            answer = routeTerminalRequest({ ...watch, need: "view" }).then(
-                (route) => route.allowed
-            );
+            answer = routeTerminalRequest({ ...watch, need: "view" });
             answers.set(key, answer);
         }
-        if (!(await answer)) out.push(index);
+        const route = await answer;
+        if (!route.allowed) withdrawn.push(index);
+        else if (watch.holder && route.node !== watch.holder) moved.push(index);
     }
-    return out;
+    return { withdrawn, moved };
 }
 
 /* ---------------------------------------------------------------- cross-node */
@@ -314,8 +339,8 @@ export type RemoteTerminalCall =
           readonly body: { instanceId: string; pane: string; frame: unknown };
       };
 
-/** A pane id as the sidecar accepts it. */
-export const paneSchema = z.string().regex(/^[\x21-\x7e]{1,200}$/);
+/** A pane id as the sidecar accepts it, spaces included (`Pane 12`). */
+export const paneSchema = z.string().regex(/^[\x20-\x7e]{1,200}$/);
 
 const pieceSchema = z.object({
     n: z.string().min(1).max(255),

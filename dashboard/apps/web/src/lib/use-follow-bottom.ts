@@ -12,7 +12,8 @@
  * scrollbar is the setting.
  */
 
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { belowView, handScroll, leftTheEnd, scrollPlace, type ScrollPlace } from "@/lib/scroll-end";
 
 /**
  * How close to the end still counts as reading the live end. A line of slack, so
@@ -44,12 +45,25 @@ export function useFollowBottom<T extends HTMLElement>(content: unknown, enabled
     // scrollbar lands - means somebody has the thumb. Nothing moves under them
     // until they let go; where they let go decides whether following resumes.
     const held = useRef(false);
+    // Where the region was last put or seen, and whether a hand is on it.
+    const place = useRef<ScrollPlace | null>(null);
+    const [hand] = useState(handScroll);
+
+    const toEnd = useCallback((element: T) => {
+        element.scrollTop = element.scrollHeight;
+        place.current = scrollPlace(element);
+    }, []);
 
     const onScroll = useCallback(() => {
         const element = ref.current;
         if (!element) return;
-        following.current = element.scrollHeight - element.scrollTop - element.clientHeight <= AT_BOTTOM;
-    }, []);
+        const was = place.current;
+        const now = scrollPlace(element);
+        place.current = now;
+        following.current = following.current
+            ? !leftTheEnd(was, now, AT_BOTTOM, held.current || hand.recent())
+            : belowView(now) <= AT_BOTTOM;
+    }, [hand]);
 
     useEffect(() => {
         const element = ref.current;
@@ -62,29 +76,35 @@ export function useFollowBottom<T extends HTMLElement>(content: unknown, enabled
         const up = () => {
             if (!held.current) return;
             held.current = false;
-            if (following.current) element.scrollTop = element.scrollHeight;
+            if (following.current) toEnd(element);
         };
+        element.addEventListener("wheel", hand.note, { passive: true });
+        element.addEventListener("touchmove", hand.note, { passive: true });
+        element.addEventListener("keydown", hand.key);
         element.addEventListener("pointerdown", down);
         window.addEventListener("pointerup", up);
         window.addEventListener("pointercancel", up);
         return () => {
+            element.removeEventListener("wheel", hand.note);
+            element.removeEventListener("touchmove", hand.note);
+            element.removeEventListener("keydown", hand.key);
             element.removeEventListener("pointerdown", down);
             window.removeEventListener("pointerup", up);
             window.removeEventListener("pointercancel", up);
         };
-    }, []);
+    }, [hand, toEnd]);
 
     const stick = useCallback(() => {
         following.current = true;
         const element = ref.current;
-        if (element) element.scrollTop = element.scrollHeight;
-    }, []);
+        if (element) toEnd(element);
+    }, [toEnd]);
 
     useEffect(() => {
         const element = ref.current;
         if (!element || !enabled || !following.current || held.current) return;
-        element.scrollTop = element.scrollHeight;
-    }, [content, enabled]);
+        toEnd(element);
+    }, [content, enabled, toEnd]);
 
     // One object for the life of the region: callers put it in effect
     // dependencies, and a new one on every render would make those effects run on

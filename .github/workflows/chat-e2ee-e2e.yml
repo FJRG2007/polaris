@@ -350,18 +350,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb gnome-keyring dbus-x11 libsecret-1-0 > /dev/null
           dbus-run-session -- sh -c 'printf "%s" fixture-keyring | gnome-keyring-daemon --unlock --components=secrets > /dev/null && xvfb-run -a npx vitest run --config apps/web/test/e2e/chat-e2ee/vitest.config.ts desktop'
 
-      # The pass, by tree, for the next run of the same content.
-      - name: Record the pass
-        run: echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/run-id"
-      # A record that did not upload only costs the next run of this tree a rerun.
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: ci-pass-chat-e2ee-${{ inputs.tree || needs.record.outputs.tree }}
-          path: ${{ runner.temp }}/run-id
-          retention-days: 30
-          overwrite: true
-
       # The screens the walk of docs/e2ee-readiness.md looks at (row 6), passed or not.
       - name: Keep the rendered screens
         if: ${{ !cancelled() }}
@@ -518,6 +506,23 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back none
           working-directory: .
           script: sh "$RUNNER_TEMP/native-app.sh"
+
+      # The pass, by tree, for the next run of the same content. Here, after the last
+      # scenario: recorded by the browsers' job, a run whose Android app failed was
+      # skipped and reported as passed the next time. This job also runs after the
+      # browsers fail, so it asks for their pass.
+      - name: Record the pass
+        if: ${{ needs.browsers.result == 'success' }}
+        run: echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/run-id"
+      # A record that did not upload only costs the next run of this tree a rerun.
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() && needs.browsers.result == 'success' }}
+        continue-on-error: true
+        with:
+          name: ci-pass-chat-e2ee-${{ inputs.tree || needs.record.outputs.tree }}
+          path: ${{ runner.temp }}/run-id
+          retention-days: 30
+          overwrite: true
 
       - name: Keep the screens, traces and server log
         if: ${{ !cancelled() }}

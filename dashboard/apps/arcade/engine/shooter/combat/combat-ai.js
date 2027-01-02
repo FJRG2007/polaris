@@ -6,11 +6,52 @@
 //   investigate  heard a shot it did not see: walks to where it came from
 //   engage       sees the player: faces them, closes to firing range and shoots
 //   search       lost sight of the player: goes to the last place it saw them, then gives up
-//   cover        hurt while engaged: backs off to break the line of fire, then returns to the fight
+//   cover        hurt while engaged: gets behind something and crouches, then returns to the fight
+//   flee         wants no part of it: runs from where the trouble is, then goes back to patrolling
+// How soon somebody hides, and whether they fight at all, is their temperament.
 // The wanted level climbs with what the player does (shots fired near people, hits, takedowns) and cools down only
 // while no one is engaging; each star allows more crew at once.
 
-const STATES = ['patrol', 'investigate', 'engage', 'search', 'cover'];
+const STATES = ['patrol', 'investigate', 'engage', 'search', 'cover', 'flee'];
+
+// coverHealth  share of health under which they take cover
+// peek         seconds in the open before they duck behind something unhurt
+// flees        they run instead of fighting
+// share        how many of a crew are like that
+const TEMPERAMENTS = Object.freeze({
+  steady: { coverHealth: 0.4, peek: Infinity, flees: false, share: 0.4 },
+  bold: { coverHealth: 0.2, peek: Infinity, flees: false, share: 0.2 },
+  careful: { coverHealth: 0.75, peek: 3, flees: false, share: 0.25 },
+  timid: { coverHealth: 1, peek: Infinity, flees: true, share: 0.15 }
+});
+
+/** A temperament for somebody new, in the shares above. */
+function pickTemperament(random = Math.random) {
+  let roll = random();
+  for (const [name, { share }] of Object.entries(TEMPERAMENTS)) {
+    roll -= share;
+    if (roll < 0) return name;
+  }
+  return 'steady';
+}
+
+// Rings searched for something to get behind, in metres
+const COVER_RINGS = [3, 6, 10];
+
+/** The nearest open spot `foe` cannot see, or null where there is nothing to get behind. */
+function findCover(member, foe, blocked, sees) {
+  const away = Math.atan2(member.x - foe.x, member.z - foe.z);
+  for (const radius of COVER_RINGS) {
+    // Away from the foe first, then round to either side
+    for (let i = 0; i < 12; i++) {
+      const angle = away + (Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI) / 6;
+      const x = member.x + Math.sin(angle) * radius;
+      const z = member.z + Math.cos(angle) * radius;
+      if (!blocked(x, z) && !sees({ x, z }, foe)) return { x, z };
+    }
+  }
+  return null;
+}
 
 const AI = {
   hearing: 70,         // metres a gunshot carries
@@ -18,12 +59,13 @@ const AI = {
   searchTime: 9,       // seconds of searching before going back to patrol
   investigateTime: 12, // seconds before giving up on a sound
   coverHealth: 0.4,    // share of health under which an engaged member takes cover
-  coverTime: 3.5       // seconds spent in cover before re-engaging
+  coverTime: 3.5,      // seconds spent in cover before re-engaging
+  fleeTime: 8          // seconds of running before going back to patrol
 };
 
-function createCrewMember(id, x, z, { health = 100 } = {}) {
+function createCrewMember(id, x, z, { health = 100, temperament = 'steady' } = {}) {
   return {
-    id, x, z, heading: 0, health, maxHealth: health, alive: true, state: 'patrol', stateTime: 0,
+    id, x, z, temperament, heading: 0, health, maxHealth: health, alive: true, state: 'patrol', stateTime: 0,
     home: { x, z }, target: null, lastSeen: null, nextShotAt: 0, tookCover: false
   };
 }
@@ -43,6 +85,11 @@ function think(member, senses, dt) {
   member.stateTime += dt;
   const { seesPlayer, player, heardShotAt } = senses;
   if (seesPlayer && player) member.lastSeen = { x: player.x, z: player.z };
+  const nature = TEMPERAMENTS[member.temperament] ?? TEMPERAMENTS.steady;
+  if (nature.flees && member.state !== 'flee' && (seesPlayer || heardShotAt)) {
+    enter(member, 'flee', seesPlayer ? member.lastSeen : { x: heardShotAt.x, z: heardShotAt.z });
+    return member;
+  }
 
   switch (member.state) {
     case 'patrol':
@@ -52,8 +99,10 @@ function think(member, senses, dt) {
       else if (member.state === 'investigate' && member.stateTime > AI.investigateTime) enter(member, 'patrol');
       break;
     case 'engage':
-      if (!member.tookCover && member.health / member.maxHealth < AI.coverHealth) {
+      if (!member.tookCover && member.health / member.maxHealth < nature.coverHealth) {
         member.tookCover = true;
+        enter(member, 'cover', member.lastSeen);
+      } else if (member.stateTime > nature.peek) {
         enter(member, 'cover', member.lastSeen);
       } else if (!seesPlayer) {
         enter(member, 'search', member.lastSeen);
@@ -68,6 +117,12 @@ function think(member, senses, dt) {
       break;
     case 'cover':
       if (member.stateTime > AI.coverTime) enter(member, seesPlayer ? 'engage' : 'search', member.lastSeen);
+      break;
+    case 'flee':
+      if (seesPlayer) {
+        member.target = member.lastSeen;
+        member.stateTime = 0;
+      } else if (member.stateTime > AI.fleeTime) enter(member, 'patrol');
       break;
     default:
       enter(member, 'patrol');
@@ -132,5 +187,5 @@ function crewBudget(level) {
 }
 
 export {
-  AI, HEAT, STATES, coolWanted, createCrewMember, createWanted, crewBudget, damageMember, pickTarget, raiseWanted, stars, think
+  AI, HEAT, STATES, TEMPERAMENTS, coolWanted, createCrewMember, createWanted, crewBudget, damageMember, findCover, pickTarget, pickTemperament, raiseWanted, stars, think
 };

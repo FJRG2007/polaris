@@ -75,7 +75,7 @@ export async function unlockGrantLinkAction(
  */
 export async function openTerminalLinkAction(
     token: unknown
-): Promise<{ ticket: string; access: "view" } | { error: string }> {
+): Promise<{ ticket: string; access: "view" } | { error: string; final?: boolean }> {
     const [account, gone] = await Promise.all([getTranslations("account"), getTranslations("publicPages")]);
     const reached = typeof token === "string" ? await linkReach(token) : null;
     // Loaded here, not at the top: the password gate above shares this module
@@ -85,16 +85,16 @@ export async function openTerminalLinkAction(
         import("@/lib/terminal/relay")
     ]);
     if (!reached || reached.standing !== "live" || reached.subjectType !== TERMINAL_GRANT)
-        return { error: gone("guestLink.gone") };
+        return { error: gone("guestLink.gone"), final: true };
     const limitKey = `terminal-link-open:${reached.grant.id}:${hashForLog(await clientIp()) ?? "unknown"}`;
     if (!(await rateLimit(limitKey, TERMINAL_OPEN_LIMIT, TERMINAL_OPEN_WINDOW_MS)).ok)
-        return { error: account("terminals.errors.tooMany") };
+        return { error: account("terminals.errors.tooMany"), final: true };
     const terminal = await linkedTerminal(reached.subjectId);
-    if (!terminal) return { error: gone("guestLink.gone") };
+    if (!terminal) return { error: gone("guestLink.gone"), final: true };
     if (!terminal.view.online) return { error: account("terminals.errors.offline") };
     // Each open is a use, as a camera's live view is: a counted link runs out
     // after that many, and the owner sees every one in the access log.
-    if (!(await spendGrant(reached.grant))) return { error: gone("guestLink.gone") };
+    if (!(await spendGrant(reached.grant))) return { error: gone("guestLink.gone"), final: true };
     await recordGrantUse({
         grantId: reached.grant.id,
         subjectType: TERMINAL_GRANT,

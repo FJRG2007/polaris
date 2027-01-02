@@ -53,6 +53,8 @@ export function followMatch(
     function listen() {
         const opened = new EventSource(`/api/arcade/party/${code}/stream?token=${token}`);
         source = opened;
+        // Answered from the event, which a background tab does not slow down
+        opened.addEventListener?.("ping", () => void call(`party/${code}?token=${token}`));
         opened.onmessage = (message) => {
             const event = JSON.parse(message.data) as PartyEvent;
             if (event.type === "closed") return end();

@@ -9,6 +9,8 @@ export const VIEW_HEIGHT = table.HEIGHT + 2 * RAIL;
 
 const COLORS = ["#facc15", "#2563eb", "#dc2626", "#7c3aed", "#f97316", "#16a34a", "#9f1239"];
 const FULL = Math.PI * 2;
+/** How far the aim line is drawn past a cushion, in table units. */
+const REBOUND = 320;
 
 export interface Scene {
     readonly balls: readonly table.Ball[];
@@ -26,6 +28,8 @@ export interface Guide {
     /** Where the cue ball's middle is when it first touches something. */
     readonly ghost: table.Point;
     readonly ball: table.Ball | null;
+    /** Where the line goes after the first cushion, with no ball on the way. */
+    readonly bounce: table.Point | null;
 }
 
 /** Follows the aim from the cue ball to the first ball or cushion. */
@@ -52,7 +56,21 @@ export function guideOf(balls: readonly table.Ball[], angle: number): Guide | nu
         const at = along - Math.sqrt(touch - across);
         if (at < reach) [reach, struck] = [at, ball];
     }
-    return { ghost: { x: cue.x + dir.x * reach, y: cue.y + dir.y * reach }, ball: struck };
+    const ghost = { x: cue.x + dir.x * reach, y: cue.y + dir.y * reach };
+    let bounce: table.Point | null = null;
+    if (!struck) {
+        const off = {
+            x: Math.abs(edge(cue.x, dir.x, table.WIDTH) - reach) < 1e-6 ? -dir.x : dir.x,
+            y: Math.abs(edge(cue.y, dir.y, table.HEIGHT) - reach) < 1e-6 ? -dir.y : dir.y
+        };
+        const far = Math.min(
+            REBOUND,
+            edge(ghost.x, off.x, table.WIDTH),
+            edge(ghost.y, off.y, table.HEIGHT)
+        );
+        bounce = { x: ghost.x + off.x * far, y: ghost.y + off.y * far };
+    }
+    return { ghost, ball: struck, bounce };
 }
 
 function disc(context: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string) {
@@ -156,6 +174,10 @@ function drawAim(context: CanvasRenderingContext2D, scene: Scene, cue: table.Bal
             context.beginPath();
             context.arc(guide.ghost.x, guide.ghost.y, table.RADIUS, 0, FULL);
             context.stroke();
+        }
+        if (long && guide.bounce) {
+            context.strokeStyle = "rgba(255,255,255,0.4)";
+            line(context, guide.ghost, guide.bounce);
         }
         if (long && guide.ball) {
             const { ball, ghost } = guide;

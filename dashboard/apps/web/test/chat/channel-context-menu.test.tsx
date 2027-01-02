@@ -16,6 +16,7 @@ let access: "member" | "admin" = "admin";
 let visibility: "private" | "public" = "private";
 const called: string[] = [];
 
+vi.mock("@/app/(app)/chat/direct-bulk-actions", () => ({}));
 vi.mock("next/navigation", () => ({
     useParams: () => ({}),
     usePathname: () => "/chat",

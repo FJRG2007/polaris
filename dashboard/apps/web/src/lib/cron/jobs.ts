@@ -77,6 +77,7 @@ import { accountsToSync, syncAccount } from "@/lib/mailbox/sync";
 import { sweepDueScheduledMessages } from "@/lib/chat/scheduled";
 import { sweepDueReminders } from "@/lib/chat/reminders";
 import { sweepExpiredMessages } from "@/lib/chat/vanish";
+import { sweepStaleMatchRooms } from "@/lib/chat/match-room";
 import { sweepConnectionHealth } from "@/lib/connections/health";
 import { pollSpotify } from "@/lib/presence-activity/spotify-poll";
 import { pollLastfm } from "@/lib/presence-activity/lastfm-poll";
@@ -1145,6 +1146,13 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: 5 * MINUTE,
         run: async () => ({ removed: await sweepExpiredMessages() })
+    },
+    {
+        key: "chat-match-rooms",
+        // Conversations of matches a restart forgot; the limit is a day, so hourly is plenty.
+        everyMs: HOUR,
+        leaseMs: 2 * HOUR,
+        run: async () => ({ removed: await sweepStaleMatchRooms() })
     },
     {
         key: "task-trackers",

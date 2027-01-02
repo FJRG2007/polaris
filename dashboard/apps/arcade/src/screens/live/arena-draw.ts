@@ -1,10 +1,12 @@
 /**
- * The tide pool on a canvas. It holds what the frames add and remove, glides
- * everything from the last frame to the newest, and moves the reader's own
- * creature a little ahead of the server so it answers at once. What is drawn
- * eases toward where things are rather than jumping there, so a frame that comes
- * late or early never shows as a stop or a jolt, and the camera rides the
- * reader's creature, which stays in the middle of the screen where the mouse
+ * The tide pool on a canvas. Frames come over the network unevenly - two at once,
+ * then none for a while - so they are not drawn the moment they land: each is
+ * placed by the tick the server stamped on it, and the drawing runs a little
+ * behind the newest one, by as much as the connection has lately been uneven.
+ * Everything is then drawn between the two frames around that moment, so motion
+ * keeps one speed whenever frames arrive. The reader's own creature is drawn ahead
+ * of that by the way it is being steered, so it answers the mouse at once; the
+ * camera rides it, and it stays in the middle of the screen where the mouse
  * steers from.
  */
 
@@ -13,17 +15,12 @@ import { TICK_MS } from "../../lib/live/types";
 import { speedOf } from "../../lib/live/arena/sim";
 import { ENTITY, type ArenaFrame, type Named } from "../../lib/live/arena/view";
 
+/** Where something was at a tick of the server. */
+type Sample = readonly [tick: number, x: number, y: number, r: number];
+
 interface Entity {
-    x: number;
-    y: number;
-    r: number;
-    fromX: number;
-    fromY: number;
-    fromR: number;
-    /** Where it was drawn last. */
-    shownX: number;
-    shownY: number;
-    shownR: number;
+    /** Newest last; only what the drawing can still reach is kept. */
+    readonly samples: Sample[];
     readonly kind: number;
     readonly ref: number;
 }
@@ -31,14 +28,16 @@ interface Entity {
 export interface ArenaScene {
     readonly entities: Map<number, Entity>;
     readonly names: Map<number, Named>;
-    readonly moved: Set<number>;
+    readonly cams: Sample[];
     size: number;
     me: number;
-    cam: readonly [number, number, number];
-    fromCam: readonly [number, number, number];
-    at: number;
-    /** The camera and the lead as drawn last, and when. */
-    shown: [number, number, number] | null;
+    /** The newest tick heard. */
+    tick: number;
+    /** A tick's time on this clock at the earliest a frame has arrived for it. */
+    offset: number | null;
+    /** How much later than that frames have lately arrived. */
+    late: number;
+    /** The lead as drawn last, and when. */
     lead: [number, number];
     drawnAt: number;
 }
@@ -46,68 +45,102 @@ export interface ArenaScene {
 export const newScene = (): ArenaScene => ({
     entities: new Map(),
     names: new Map(),
-    moved: new Set(),
+    cams: [],
     size: 1,
     me: 0,
-    cam: [0, 0, 500],
-    fromCam: [0, 0, 500],
-    at: 0,
-    shown: null,
+    tick: 0,
+    offset: null,
+    late: 0,
     lead: [0, 0],
     drawnAt: 0
 });
+
+/** Later than this, frames are not uneven but stopped for a while. */
+const RESYNC_MS = 600;
+
+/** How many samples a thing keeps: a few ticks of drawing delay at most. */
+const KEPT = 12;
+
+/** Adds where something is at `tick`. A thing that stood still since its last
+ *  sample stood there until the tick before, so it is not drawn drifting. */
+function push(samples: Sample[], tick: number, x: number, y: number, r: number): void {
+    const last = samples.at(-1);
+    if (last && last[0] >= tick) samples.pop();
+    const before = samples.at(-1);
+    if (before && before[0] < tick - 1) samples.push([tick - 1, before[1], before[2], before[3]]);
+    samples.push([tick, x, y, r]);
+    if (samples.length > KEPT) samples.splice(0, samples.length - KEPT);
+}
 
 export function takeFrame(scene: ArenaScene, frame: ArenaFrame, now: number): void {
     if (frame.full) {
         scene.entities.clear();
         scene.names.clear();
-        scene.moved.clear();
-        scene.cam = frame.cam;
-        scene.shown = null;
+        scene.cams.length = 0;
+        scene.offset = null;
+        scene.late = 0;
+        scene.tick = frame.tick;
     }
-    // What moved last time and not now has arrived
-    for (const id of scene.moved) {
-        const each = scene.entities.get(id);
-        if (each) [each.fromX, each.fromY, each.fromR] = [each.x, each.y, each.r];
+    // The earliest a tick has come is how far this clock is from the server's;
+    // it creeps later too, so a slower route is followed rather than fought
+    const base = now - frame.tick * TICK_MS;
+    // Far later than any uneven connection is a stream that stopped (a paused game, a hidden tab, a stall):
+    // the clock starts again from here instead of drawing behind it for the next half minute
+    if (scene.offset !== null && base - scene.offset > RESYNC_MS) {
+        scene.offset = base;
+        scene.late = 0;
     }
-    scene.moved.clear();
+    if (scene.offset === null || base < scene.offset) scene.offset = base;
+    else scene.offset += (base - scene.offset) * 0.002;
+    const late = base - scene.offset;
+    scene.late = late > scene.late ? late : scene.late * 0.99 + late * 0.01;
+    scene.tick = Math.max(scene.tick, frame.tick);
     for (const id of frame.gone) scene.entities.delete(id);
     for (const [id, x, y, r, kind, ref] of frame.add as unknown as number[][]) {
         const held = scene.entities.get(id!);
-        if (held) {
-            [held.fromX, held.fromY, held.fromR] = [held.x, held.y, held.r];
-            [held.x, held.y, held.r] = [x!, y!, r!];
-            scene.moved.add(id!);
-        } else if (kind !== undefined)
-            scene.entities.set(id!, {
-                x: x!,
-                y: y!,
-                r: r!,
-                fromX: x!,
-                fromY: y!,
-                fromR: r!,
-                shownX: x!,
-                shownY: y!,
-                shownR: r!,
-                kind,
-                ref: ref!
-            });
+        if (held) push(held.samples, frame.tick, x!, y!, r!);
+        else if (kind !== undefined)
+            scene.entities.set(id!, { samples: [[frame.tick, x!, y!, r!]], kind, ref: ref! });
     }
     for (const named of frame.who) scene.names.set(named[0], named);
+    push(scene.cams, frame.tick, frame.cam[0], frame.cam[1], frame.cam[2]);
     scene.size = frame.size;
     scene.me = frame.me;
-    scene.fromCam = scene.cam;
-    scene.cam = frame.cam;
-    scene.at = now;
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** How long the drawing takes to catch up with a change, and the lead with a turn. */
-const EASE_MS = 45;
-const LEAD_EASE_MS = 140;
-/** How far past the newest frame motion carries on while the next one is late. */
-const CARRY = 1.6;
+/** How long the lead takes to follow a turn. */
+const LEAD_EASE_MS = 90;
+/** How far past the newest frame motion carries on when even the delay was short. */
+const CARRY_TICKS = 1.5;
+/** The longest the drawing waits behind the newest frame. */
+const MOST_DELAY_MS = 250;
+
+/** Where something is at `tick`, between the samples around it. */
+function placeAt(samples: Sample[], tick: number, newest: number): [number, number, number] {
+    const first = samples[0]!;
+    if (samples.length === 1 || tick <= first[0]) return [first[1], first[2], first[3]];
+    let index = samples.length - 1;
+    while (index > 1 && samples[index - 1]![0] > tick) index--;
+    const a = samples[index - 1]!;
+    const b = samples[index]!;
+    if (tick <= b[0]) {
+        const t = (tick - a[0]) / (b[0] - a[0]);
+        return [mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t)];
+    }
+    // Past the last sample: still if it stopped, carried on if the frame is late
+    if (b[0] < newest || b[0] - a[0] !== 1) return [b[1], b[2], b[3]];
+    const t = Math.min(CARRY_TICKS, tick - b[0]);
+    return [b[1] + (b[1] - a[1]) * t, b[2] + (b[2] - a[2]) * t, b[3]];
+}
+
+/** Drops what the drawing has moved past, keeping the sample it starts from. */
+function trim(samples: Sample[], tick: number): void {
+    let drop = 0;
+    while (drop < samples.length - 2 && samples[drop + 1]![0] <= tick) drop++;
+    if (drop) samples.splice(0, drop);
+}
 
 export function drawArena(
     context: CanvasRenderingContext2D,
@@ -118,27 +151,27 @@ export function drawArena(
     steer: { x: number; y: number },
     still: boolean
 ): void {
-    // A late frame carries the motion on a little instead of stopping it
-    const t = Math.min(CARRY, (now - scene.at) / TICK_MS);
+    const delay = Math.min(MOST_DELAY_MS, TICK_MS + scene.late + 8);
+    const tick = (now - (scene.offset ?? now) - delay) / TICK_MS;
     const step = scene.drawnAt ? Math.min(100, Math.max(0, now - scene.drawnAt)) : 0;
     scene.drawnAt = now;
-    const ease = still ? 1 : 1 - Math.exp(-step / EASE_MS);
     const turn = still ? 1 : 1 - Math.exp(-step / LEAD_EASE_MS);
     const me = [...scene.entities.values()].find(
         (each) => each.kind === ENTITY.cell && each.ref === scene.me
     );
-    const reach = me ? (speedOf((me.r / 4) ** 2) * TICK_MS) / 1000 : 0;
-    scene.lead[0] += (steer.x * reach - scene.lead[0]) * turn;
-    scene.lead[1] += (steer.y * reach - scene.lead[1]) * turn;
-    const aimed: [number, number, number] = [
-        mix(scene.fromCam[0], scene.cam[0], t) + (me ? scene.lead[0] : 0),
-        mix(scene.fromCam[1], scene.cam[1], t) + (me ? scene.lead[1] : 0),
-        mix(scene.fromCam[2], scene.cam[2], Math.min(1, t))
-    ];
-    const shown = scene.shown ?? aimed;
-    for (let axis = 0; axis < 3; axis++) shown[axis] += (aimed[axis]! - shown[axis]!) * ease;
-    scene.shown = shown;
-    const [camX, camY, half] = shown;
+    // Ahead by what the drawing waits, plus the tick an input takes to be heard
+    const size = me ? placeAt(me.samples, tick, scene.tick)[2] : 0;
+    const reach = me ? (speedOf((size / 4) ** 2) * (delay + TICK_MS)) / 1000 : 0;
+    const length = Math.hypot(steer.x, steer.y);
+    const ahead = length ? (Math.min(1, length) * reach) / length : 0;
+    scene.lead[0] += (steer.x * ahead - scene.lead[0]) * turn;
+    scene.lead[1] += (steer.y * ahead - scene.lead[1]) * turn;
+    const lead = me ? scene.lead : ([0, 0] as const);
+    const cam = scene.cams.length ? placeAt(scene.cams, tick, scene.tick) : [0, 0, 500];
+    trim(scene.cams, tick);
+    const camX = cam[0]! + lead[0];
+    const camY = cam[1]! + lead[1];
+    const half = cam[2]!;
     // The longer side of the screen shows what the server sends
     const scale = Math.max(width, height) / (half * 2);
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -180,22 +213,21 @@ export function drawArena(
             else pellets.set(hue, [each]);
             continue;
         }
-        let x = mix(each.fromX, each.x, t);
-        let y = mix(each.fromY, each.y, t);
-        const r = mix(each.fromR, each.r, Math.min(1, t));
+        let [x, y, r] = placeAt(each.samples, tick, scene.tick);
+        trim(each.samples, tick);
         if (each.kind === ENTITY.cell && each.ref === scene.me) {
-            x += scene.lead[0];
-            y += scene.lead[1];
+            x += lead[0];
+            y += lead[1];
         }
-        each.shownX += (x - each.shownX) * ease;
-        each.shownY += (y - each.shownY) * ease;
-        each.shownR += (r - each.shownR) * ease;
-        rest.push([each, each.shownX, each.shownY, each.shownR]);
+        rest.push([each, x, y, r]);
     }
     for (const [hue, list] of pellets) {
         context.fillStyle = `hsl(${hue} 90% 70%)`;
         context.beginPath();
-        for (const each of list) circle(each.x, each.y, each.r);
+        for (const each of list) {
+            const [, x, y, r] = each.samples.at(-1)!;
+            circle(x, y, r);
+        }
         context.fill();
     }
     // Small under big; a whirlpool under everything

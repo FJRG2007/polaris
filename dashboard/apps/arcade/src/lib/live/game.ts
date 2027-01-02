@@ -26,6 +26,9 @@ export interface LiveGame {
     /** A new seat, or null where there is no place left. */
     join(name: string, hunter?: boolean): Seat | null;
     leave(seat: Seat): void;
+    /** The computer plays the seat while its player is away (`on`), or gives it
+     *  back to them under `name`. */
+    standIn(seat: Seat, on: boolean, name: string): void;
     input(seat: Seat, input: LiveInput): void;
     step(): void;
     /** A view of its own for one screen; null watches without playing. */
@@ -48,6 +51,10 @@ function tidepool(rules: HouseRules, seed: number): LiveGame {
             return { side: "swimmer", index: arena.addPlayer(world, name).id };
         },
         leave: (seat) => arena.removePlayer(world, seat.index),
+        standIn(seat, on) {
+            const player = world.players.get(seat.index);
+            if (player) player.bot = on;
+        },
         input: (seat, input) => arena.setInput(world, seat.index, input),
         step: () => arena.step(world),
         viewer(seat) {
@@ -86,6 +93,13 @@ function fireflies(rules: HouseRules, seed: number): LiveGame {
             return { side: "runner", index: bot };
         },
         leave: (seat) => mazeSim.release(world, seat.side === "toad" ? "toad" : "runner", seat.index),
+        standIn(seat, on, name) {
+            // A toad with no name is the computer's
+            const toad = seat.side === "toad" ? world.toads[seat.index] : null;
+            if (toad) toad.name = on ? null : name;
+            const runner = seat.side === "runner" ? world.runners[seat.index] : null;
+            if (runner) runner.bot = on;
+        },
         input(seat, input) {
             if (input.dir !== undefined)
                 mazeSim.steer(world, seat.side === "toad" ? "toad" : "runner", seat.index, input.dir);
@@ -129,6 +143,10 @@ function snakes(rules: HouseRules, seed: number): LiveGame {
             return index === null ? null : { side: "ribbon", index };
         },
         leave: (seat) => snakeSim.releaseSnake(world, seat.index),
+        standIn(seat, on) {
+            const snake = world.snakes[seat.index];
+            if (snake && !snake.gone) snake.bot = on;
+        },
         input(seat, input) {
             if (input.dir !== undefined) snakeSim.steerSnake(world, seat.index, input.dir);
         },

@@ -573,8 +573,8 @@
             "description": "Una respuesta de Polar acabó, se paró o te necesita mientras estabas fuera."
         },
         "polarKeyBudget": {
-            "label": "Una clave de IA llega a su límite",
-            "description": "Una clave de proveedor alcanzó el 80 % o la totalidad de un tope diario o mensual que le pusiste."
+            "label": "Una clave de IA o una app está cerca de su límite",
+            "description": "Una clave de proveedor o una app ha llegado al 80% de un tope."
         },
         "storageUnreachable": {
             "label": "El almacenamiento no responde",
@@ -747,6 +747,22 @@
         "deployRegistry": {
             "label": "Un registro pide tu atención",
             "description": "Un registro de imágenes rechazó un acceso guardado o su token está a punto de caducar."
+        },
+        "runnersFailed": {
+            "label": "Un workflow ha fallado",
+            "description": "Un workflow falló en la rama principal de un repositorio que sirven tus runners."
+        },
+        "runnersRecovered": {
+            "label": "Workflow recuperado",
+            "description": "Un workflow que fallaba en la rama principal vuelve a pasar."
+        },
+        "runnersYourRunFailed": {
+            "label": "Tu ejecución falló",
+            "description": "Una ejecución de workflow que lanzaste no terminó bien."
+        },
+        "runnersApproval": {
+            "label": "Una ejecución espera",
+            "description": "Una ejecución de workflow está retenida hasta que alguien la apruebe."
         },
         "deploySecrets": {
             "label": "Un gestor de secretos te necesita",

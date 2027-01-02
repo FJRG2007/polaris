@@ -16,7 +16,7 @@ import { compatCaller } from "@/lib/polar/compat/auth";
 import { SSE_HEADERS } from "@/lib/polar/compat/anthropic-stream";
 import { compatError, errorResponse, isCompatError, openaiErrorBody, type CompatError } from "@/lib/polar/compat/errors";
 import { finishReasonOf, openaiUsage } from "@/lib/polar/compat/openai-stream";
-import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, type CompatCall, type Part, type WireWriter } from "@/lib/polar/compat/run";
+import { allFrames, answerFrames, openCall, prepareCall, readJsonBody, withRouteHeaders, type CompatCall, type Part, type WireWriter } from "@/lib/polar/compat/run";
 import { streamBody } from "@/lib/polar/compat/stream-body";
 import { textTokens } from "@/lib/polar/compat/tokens";
 import { completionRequestSchema } from "@/lib/polar/compat/gateway-schemas";
@@ -121,7 +121,7 @@ export function aggregateCompletionText(frames: readonly CompletionFrame[], usag
 export async function createCompletion(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, completionRequestSchema);
+    const body = await readJsonBody(request, completionRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const prompt = typeof body.prompt === "string" ? body.prompt : body.prompt[0]!;
     if (!prompt && !body.suffix) {
@@ -166,12 +166,12 @@ export async function createCompletion(request: Request): Promise<Response> {
         error: (error) => writer.error(error)
     };
     const frames = answerFrames(opened, wire);
-    const cacheHeader = { "x-polar-cache": opened.cached ? "hit" : "miss" };
-    if (streaming) return new Response(streamBody(frames, completionFrame), { headers: { ...SSE_HEADERS, ...cacheHeader } });
+    if (streaming)
+        return withRouteHeaders(new Response(streamBody(frames, completionFrame), { headers: SSE_HEADERS }), opened);
     const completion = aggregateCompletionText(await allFrames(frames), usage);
     if ("error" in completion) {
         const error = completion.error as CompatError;
         return errorResponse({ type: error.type, message: error.message }, "openai");
     }
-    return Response.json(completion, { headers: cacheHeader });
+    return withRouteHeaders(Response.json(completion), opened);
 }

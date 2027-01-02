@@ -14,6 +14,8 @@ import { GATEWAY_PREFIX, NO_THINKING_PREFIX, TIER_MODEL_IDS } from "@/lib/polar/
 import { errorResponse, isCompatError } from "@/lib/polar/compat/errors";
 import { polarCatalogue, type PolarProviderOption } from "@/lib/polar/models";
 import { polarRouting } from "@/lib/polar/router/store";
+import type { AppRules } from "@/lib/polar/gateway/app-rules";
+import { appCatalogue } from "@/lib/polar/gateway/app-resolve";
 import { routeAliasList, type RouteAliasEntry } from "@/lib/polar/routing";
 
 /** An alias's display name on the wire: English, as every other id here. */
@@ -78,6 +80,31 @@ export function modelList(options: readonly PolarProviderOption[], aliases: read
     };
 }
 
+/** An app's listing: `auto`, its own names, then only the models it may use. */
+export function appModelList(options: readonly PolarProviderOption[], rules: AppRules) {
+    const data = [
+        entry("auto", "Polar chooses", "polaris", null),
+        ...rules.aliases.map((alias) => entry(alias.name, alias.name, "polaris", null)),
+        ...appCatalogue(rules, options).flatMap((provider) =>
+            provider.models.map((model) =>
+                entry(
+                    `${provider.provider}/${model.model}`,
+                    `${model.name} (${provider.name})`,
+                    provider.provider,
+                    model.releaseDate
+                )
+            )
+        )
+    ];
+    return {
+        object: "list",
+        data,
+        first_id: data[0]?.id ?? null,
+        last_id: data.at(-1)?.id ?? null,
+        has_more: false
+    };
+}
+
 export async function listModels(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "anthropic");
@@ -85,6 +112,8 @@ export async function listModels(request: Request): Promise<Response> {
         polarCatalogue(caller.userId, caller.access),
         polarRouting(caller.userId)
     ]);
+    const app = caller.profile?.app;
+    if (app) return Response.json(appModelList(options, app));
     // Fusion is listed once the person holds more than one model to put on a panel.
     const models = options.reduce((sum, provider) => sum + provider.models.length, 0);
     return Response.json(await withFusionModels(modelList(options, routeAliasList(routing)), caller.userId, models > 1));

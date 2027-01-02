@@ -342,6 +342,8 @@ interface RosterAnswer {
     readonly departed: Set<string>;
     readonly joinable: Set<string>;
     readonly retired: Set<string>;
+    /** Devices of the group's own people that hold no leaf yet; none from a server before this. */
+    readonly unjoined: Set<string>;
     /** Somebody who left with no leaf still holds the current epoch's key: the epoch has to move. */
     readonly rekey: boolean;
 }
@@ -599,14 +601,16 @@ export class MlsDevice {
      * of one browser take turns on the device and the next one reopens the
      * store the first wrote, so it finds the group; two devices at once race
      * on the epoch and `rejoin` retries the loser from the newer GroupInfo.
-     * Answers whether this call joined.
+     * Answers whether this call joined, by the Welcome or by its own commit:
+     * the screen then opens again what it read before the group was here. A
+     * Welcome join answered as "nothing joined" left those rows waiting for good.
      */
     async joinOnOpen(channelId: string): Promise<boolean> {
         if (this.groupOf(channelId)) return false;
         const answer = await this.send({ op: "group", channelId });
         if (!(answer.group as { groupInfo?: string | null } | null)?.groupInfo) return false;
         await this.pull(channelId);
-        if (this.groupOf(channelId)) return false;
+        if (this.groupOf(channelId)) return true;
         const own = `${this.options.userId}/`;
         const accountIn = (groupId: Uint8Array) => this.member.members(groupId).filter((m) => decoder.decode(m.identity).startsWith(own)).length > 1;
         return (await this.externalJoin(channelId, accountIn)) !== null;
@@ -617,16 +621,32 @@ export class MlsDevice {
      * with no device registered are left out; the answer lists who was added.
      */
     async addAccounts(channelId: string, userIds: string[]): Promise<string[]> {
+        return this.addClaimed(channelId, userIds);
+    }
+
+    /**
+     * `addAccounts`, or - with `devices` - only those devices: the ones an
+     * account already in the group has that hold no leaf yet (`userIds` are
+     * then their accounts).
+     */
+    private async addClaimed(channelId: string, userIds: string[], devices?: string[]): Promise<string[]> {
         const groupId = this.requireGroup(channelId);
         let wanted = userIds;
+        let only = devices;
         for (let attempt = 0; attempt < COMMIT_ATTEMPTS; attempt++) {
-            // After losing the epoch, the accounts the winning commit already added are not added twice.
+            // After losing the epoch, what the winning commit already added is not added twice.
             if (attempt) {
-                const present = new Set(this.rosterAccounts(groupId));
-                wanted = wanted.filter((id) => !present.has(id));
-                if (!wanted.length) return [];
+                if (only) {
+                    const leaves = new Set(this.leafAddresses(groupId));
+                    only = only.filter((address) => !leaves.has(address));
+                    if (!only.length) return [];
+                } else {
+                    const present = new Set(this.rosterAccounts(groupId));
+                    wanted = wanted.filter((id) => !present.has(id));
+                    if (!wanted.length) return [];
+                }
             }
-            const claimed = await this.send({ op: "claim-key-packages", channelId, userIds: wanted, ciphersuite: this.ciphersuite as 0x004f });
+            const claimed = await this.send({ op: "claim-key-packages", channelId, userIds: wanted, ...(only ? { devices: only } : {}), ciphersuite: this.ciphersuite as 0x004f });
             const packages = claimed.keyPackages as { address: string; keyPackage: string }[];
             if (!packages.length) return [];
             const epoch = this.member.epoch(groupId);
@@ -694,14 +714,16 @@ export class MlsDevice {
         const departed = new Set<string>();
         const joinable = new Set<string>();
         const retired = new Set<string>();
+        const unjoined = new Set<string>();
         let rekey = false;
         for (const { page, answer } of answers) {
             if (answer.rekey === true) rekey = true;
             for (const id of accountIds(answer.departed)) departed.add(id);
             for (const id of accountIds(answer.joinable)) joinable.add(id);
             for (const address of deviceAddresses(answer.retired)) if (page.has(address.slice(0, address.indexOf("/")))) retired.add(address);
+            for (const address of deviceAddresses(answer.unjoined)) if (page.has(address.slice(0, address.indexOf("/")))) unjoined.add(address);
         }
-        return { departed, joinable, retired, rekey };
+        return { departed, joinable, retired, unjoined, rekey };
     }
 
     /**
@@ -735,11 +757,30 @@ export class MlsDevice {
         const adding = newcomers.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, headroom));
         // Whether nobody is left for a later send to add: what lets that send skip the catch-up.
         const everyone = adding.length === newcomers.length;
-        if (!adding.length) return everyone;
-        return this.addAccounts(channelId, adding).then(
-            () => everyone,
-            (caught: unknown) => {
-                console.warn("polaris: people new to a sealed conversation could not be added to its group:", caught);
+        const added = !adding.length || (await this.addBestEffort(channelId, adding));
+        // The other devices of people already in the group: added here, so what is sealed next opens on them.
+        const leaves = new Set(this.leafAddresses(this.requireGroup(channelId)));
+        const missing = [...found.unjoined].filter((address) => address !== this.address && !leaves.has(address) && !departed.has(address.slice(0, address.indexOf("/"))));
+        const room = this.member.addHeadroom?.(this.requireGroup(channelId)) ?? Number.POSITIVE_INFINITY;
+        const siblings = missing.slice(0, Math.min(this.options.batch?.add ?? ADD_BATCH, room));
+        const caughtUp = !siblings.length || (await this.addBestEffort(channelId, [...new Set(siblings.map((address) => address.slice(0, address.indexOf("/"))))], siblings));
+        return everyone && added && caughtUp && siblings.length === missing.length;
+    }
+
+    /**
+     * `addClaimed` for a send, which goes out whether or not the addition did;
+     * answers whether it did. One commit adds them all, so one key package this
+     * device refuses (expired, malformed) would keep every other one out: they
+     * are then added one at a time. Never after a refusal of the server's.
+     */
+    private async addBestEffort(channelId: string, userIds: string[], devices?: string[]): Promise<boolean> {
+        return this.addClaimed(channelId, userIds, devices).then(
+            () => true,
+            async (caught: unknown) => {
+                console.warn("polaris: devices new to a sealed conversation could not be added to its group:", caught);
+                if (caught instanceof MlsRequestError || (devices ?? userIds).length < 2) return false;
+                if (devices) for (const address of devices) await this.addBestEffort(channelId, [address.slice(0, address.indexOf("/"))], [address]);
+                else for (const userId of userIds) await this.addBestEffort(channelId, [userId]);
                 return false;
             }
         );
@@ -1045,10 +1086,12 @@ export class MlsDevice {
         if (!caughtUp || toText(caughtUp) !== toText(before) || this.member.epoch(caughtUp) !== epochBefore) return;
         const found = await ahead;
         if (!found) return;
-        const { departed, joinable, retired, rekey } = found;
+        const { departed, joinable, retired, unjoined, rekey } = found;
         departed.delete(this.options.userId);
         retired.delete(this.address);
-        if (departed.size || retired.size || rekey) return;
+        // A roster asked on its own can name this device among the unjoined (no leaf of its own is sent).
+        unjoined.delete(this.address);
+        if (departed.size || retired.size || unjoined.size || rekey) return;
         const present = new Set(this.rosterAccounts(caughtUp));
         if ([...joinable].some((id) => !present.has(id))) return;
         this.settled.add(channelId);
@@ -1714,7 +1757,10 @@ export class MlsDevice {
         const trusted = epoch >= SWEEP_EPOCH_FLOOR || exported || this.signerHoldsLeaf(channelId, opened.signer);
         if (!trusted) {
             // Read again through the log when the epoch is ahead of this copy: the committer's own copy is checked there.
-            const fromLog = await this.keyFromLog(channelId, epoch, unlocked);
+            // At the epoch itself the envelope stands: it is what these rows were sealed under, whatever the exporter says.
+            const groupId = this.groupOf(channelId);
+            const ahead = groupId !== null && epoch > this.member.epoch(groupId);
+            const fromLog = ahead ? await this.keyFromLog(channelId, epoch, unlocked) : null;
             if (fromLog) return fromLog;
             this.readOnlyKeys.set(slot, key);
             return key;
@@ -1732,14 +1778,16 @@ export class MlsDevice {
      * epoch than this device is at means commits wait in the log - another
      * device joining after this one did (BUG-0232) - and nothing else reads the
      * log here before the row is opened. A device without the account key had
-     * no other way to the key, and waited for good. Null for an epoch this
-     * device is already at or past, or a group it is not in: the log holds no
-     * key for those that it has not read already. `unlocked`: the caller does
+     * no other way to the key, and waited for good. The epoch this device is
+     * at needs no log: its key is the group's exporter, which also covers a
+     * Welcome read before the message carrying the key was stored. Null for a
+     * past epoch or a group it is not in. `unlocked`: the caller does
      * not hold the cross-tab lock, so the catch-up goes through it.
      */
     private async keyFromLog(channelId: string, epoch: bigint, unlocked: boolean): Promise<Uint8Array | null> {
         const groupId = this.groupOf(channelId);
-        if (!groupId || epoch <= this.member.epoch(groupId)) return null;
+        if (!groupId || epoch < this.member.epoch(groupId)) return null;
+        if (epoch === this.member.epoch(groupId)) return this.exportedKey(channelId, epoch);
         const slot = `${channelId}/${epoch}`;
         try {
             if (unlocked && this.lockedCatchUp) {

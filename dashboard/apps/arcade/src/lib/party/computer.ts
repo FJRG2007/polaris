@@ -143,7 +143,7 @@ export function computerAction(match: engine.Match, seat: number, level: ai.Leve
     if (match.kind === "pool") {
         const skill = match.rules.skill as Skill;
         return match.pool
-            ? { type: "pool", ...poolShot(match.pool, seat, skill, match.rules) }
+            ? { type: "pool", ...poolShot(match.pool, (seat % 2) as 0 | 1, skill, match.rules) }
             : null;
     }
     if (isBoardKind(match.kind))

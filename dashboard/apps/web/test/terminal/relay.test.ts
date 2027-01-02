@@ -24,8 +24,10 @@ import {
     createCallAssembler,
     encodeRemoteCall,
     mintViewerTicket,
+    paneSchema,
     routeTerminalRequest
 } from "../../src/lib/terminal/relay";
+import { liveNode, PRESENCE_STALE_MS } from "../../src/lib/terminal/presence";
 import { TERMINAL_CLOSE, TERMINAL_LIMITS, createTerminalRelay } from "../../terminal-relay.mjs";
 
 const INSTANCE = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -355,6 +357,31 @@ describe("terminal relay pane output", () => {
         expect(relay.watchers(INSTANCE, "p1")).toBe(0);
     });
 
+    it("streams a pane named the way Polaris Terminal names them, with a space (BUG-0571)", async () => {
+        const { relay, instance } = await online();
+        const viewer = await connect(relay, "controller");
+        viewer.handlers.message(watch("Pane 12"));
+        await flush();
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 12" }]);
+        instance.handlers.message(JSON.stringify({ type: "output", pane: "Pane 12", data: "aGk=" }));
+        await flush();
+        expect(viewer.socket.sent).toContainEqual({ type: "output", instance: INSTANCE, pane: "Pane 12", data: "aGk=" });
+        expect(paneSchema.safeParse("Pane 12").success).toBe(true);
+    });
+
+    it("says it does not take a pane id instead of cutting the socket off", async () => {
+        const { relay, instance } = await online();
+        const viewer = await connect(relay, "controller");
+        viewer.handlers.message(watch("bad\u0007pane"));
+        await flush();
+        expect(instance.socket.sent).toEqual([]);
+        expect(viewer.socket.sent).toContainEqual({ type: "watch_end", instance: INSTANCE, pane: "bad\u0007pane", code: "invalid" });
+        // Still open: the next watch goes through.
+        viewer.handlers.message(watch("Pane 1"));
+        await flush();
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 1" }]);
+    });
+
     it("drops output nobody watches and output past the pane's byte rate, then marks the gap", async () => {
         const { relay, instance, advance } = await online();
         instance.handlers.message(JSON.stringify({ type: "output", pane: "p1", data: "x" }));
@@ -535,7 +562,7 @@ describe("terminal relay pane output", () => {
             watches: Record<string, unknown>[];
         };
         expect(standing.watches).toEqual([
-            { userId: USER, keyId: null, linkId: LINK, instanceId: INSTANCE }
+            { userId: USER, keyId: null, linkId: LINK, instanceId: INSTANCE, holder: "a" }
         ]);
         expect(viewer.socket.sent.at(-1)).toEqual({
             type: "watch_end",
@@ -564,8 +591,107 @@ describe("terminal relay pane output", () => {
     });
 });
 
+describe("terminal relay presence and recovery", () => {
+    it("never lets a late offline clear a terminal that is back", async () => {
+        const { relay, calls } = await online();
+        const viewer = await connect(relay, "controller");
+        const next = await connect(relay, "instance");
+        next.handlers.message(JSON.stringify({ type: "hello" }));
+        await flush();
+        await flush();
+        expect(calls.filter((c) => c.op === "presence").map((c) => c.online)).toEqual([true, true]);
+        expect(viewer.socket.closed).toBeNull();
+    });
+
+    it("drops a terminal it could not record, so it dials again", async () => {
+        const { relay, app } = setup();
+        const instance = await connect(relay, "instance");
+        app.mockImplementationOnce(async () => {
+            throw new Error("not up yet");
+        });
+        instance.handlers.message(JSON.stringify({ type: "hello" }));
+        await flush();
+        await flush();
+        expect(instance.socket.closed?.code).toBe(1011);
+        expect(relay.holds(INSTANCE)).toBe(false);
+    });
+
+    it("clears a row that names this node for a terminal it does not hold", async () => {
+        const { relay, calls } = setup();
+        const controller = await connect(relay, "controller");
+        controller.handlers.message(watch());
+        await flush();
+        await flush();
+        expect(controller.socket.sent.at(-1)).toMatchObject({ type: "watch_end", code: "offline" });
+        expect(calls).toContainEqual({ op: "presence", instanceId: INSTANCE, node: "a", online: false });
+    });
+
+    it("closes a terminal that stopped sending anything", async () => {
+        const { relay, instance, advance } = await online();
+        advance(TERMINAL_LIMITS.silenceMs + 1);
+        relay.sweep();
+        expect(instance.socket.closed?.code).toBe(1001);
+    });
+
+    it("ends a watch whose terminal left the node it was asked of", async () => {
+        const ctx = setup({ allowed: true, node: "b" });
+        const viewer = await connect(ctx.relay, "controller");
+        viewer.handlers.message(watch());
+        await flush();
+        ctx.app.mockImplementation(async (body: Record<string, unknown>) =>
+            body.op === "standing" ? { ended: [], withdrawn: [], moved: [0] } : { ok: true }
+        );
+        await ctx.relay.checkStanding();
+        expect(viewer.socket.sent.at(-1)).toMatchObject({ type: "watch_end", code: "offline" });
+    });
+
+    it("attaches a watch held for another node once the terminal dials this one", async () => {
+        const ctx = setup({ allowed: true, node: "b" });
+        const viewer = await connect(ctx.relay, "controller");
+        viewer.handlers.message(watch());
+        await flush();
+        const instance = await connect(ctx.relay, "instance");
+        instance.handlers.message(JSON.stringify({ type: "hello" }));
+        await flush();
+        await flush();
+        expect(instance.socket.sent).toContainEqual({ type: "attach", pane: "p1" });
+    });
+
+    it("logs connects, disconnects and refusals without any key or ticket", async () => {
+        const lines: string[] = [];
+        const app = vi.fn(async (body: Record<string, unknown>) =>
+            body.op === "auth"
+                ? body.token === "s3cret"
+                    ? { userId: USER, keyId: KEY, instanceId: INSTANCE }
+                    : null
+                : { ok: true }
+        );
+        const relay = createTerminalRelay({ app, node: "a", log: (line: string) => lines.push(line) });
+        const instance = await connect(relay, "instance", "s3cret");
+        instance.handlers.message(JSON.stringify({ type: "hello" }));
+        await flush();
+        await flush();
+        instance.handlers.close();
+        await connect(relay, "viewer", "t1cket");
+        const log = lines.join("\n");
+        expect(log).toContain(`instance ${INSTANCE} connected`);
+        expect(log).toContain(`instance ${INSTANCE} disconnected`);
+        expect(log).toContain("viewer socket refused: unauthorized");
+        expect(log).not.toMatch(/s3cret|t1cket/);
+    });
+});
+
+describe("a row no sidecar refreshes", () => {
+    it("reads as offline rather than as a node to forward to", () => {
+        const now = Date.now();
+        expect(liveNode({ relayNode: "a", lastSeenAt: new Date(now - 1000) }, now)).toBe("a");
+        expect(liveNode({ relayNode: "a", lastSeenAt: new Date(now - PRESENCE_STALE_MS - 1) }, now)).toBeNull();
+        expect(liveNode({ relayNode: "a", lastSeenAt: null }, now)).toBeNull();
+    });
+});
+
 describe("routeTerminalRequest", () => {
-    const row = { userId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f", apiKeyId: KEY, relayNode: "a" };
+    const row = { userId: "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5f", apiKeyId: KEY, relayNode: "a", lastSeenAt: new Date() };
     const standing = { revokedAt: null, enabled: true, expiresAt: null, user: { bannedAt: null } };
     const ask = (need: "view" | "control", keyId: string | null = KEY) =>
         routeTerminalRequest({ userId: USER, keyId, instanceId: INSTANCE, need });

@@ -19,7 +19,7 @@ import type { ActivityCardView, JoinRefusal } from "@/lib/chat/activity-card";
 import { formatElapsed } from "@polaris/core";
 import { readActivityCard } from "./activity-card-actions";
 import { requestActivityJoin } from "./activity-join";
-import { useCallHold } from "./call-hold";
+import { useHeldCall } from "./call-hold";
 import { MessageTime } from "@/components/message-time";
 
 const REFRESH_MS = 30_000;
@@ -33,7 +33,8 @@ export function ActivityCard({
 }) {
     const t = useTranslations("chat");
     const router = useRouter();
-    const { session } = useCallHold();
+    // A game's own chat is drawn outside any call, where there is no call to hold
+    const session = useHeldCall()?.session ?? null;
     const [view, setView] = useState<ActivityCardView | null | undefined>(undefined);
 
     useEffect(() => {

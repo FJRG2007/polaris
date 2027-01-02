@@ -846,6 +846,16 @@
             "delete": "Delete the account {account}"
         }
     },
+    "runners": {
+        "failed": "A workflow failed in {repo}",
+        "recovered": "A workflow recovered in {repo}",
+        "yourRunFailed": "Your run failed in {repo}",
+        "approval": "A run in {repo} waits for approval",
+        "github": "GitHub's machines are not serving {repo}",
+        "githubBody": "Repositories set to switch now use your runners. If GitHub Actions stops completely, nothing runs until it is back.",
+        "stranded": "A run in {repo} is stuck: your runners are offline",
+        "strandedBody": "Polaris could not move it to GitHub without risking a step running twice. Open it to cancel or run it again."
+    },
     "secretSources": {
         "title": "{name} no longer gets its values",
         "body": "The secret manager refused, or the values are gone. Services keep the last ones; open the variable group to fix it."

@@ -55,6 +55,13 @@ export const TERMINAL_LIMITS = Object.freeze({
     requestMs: 60_000,
     /** How long a terminal has to say hello after its socket opens. */
     helloMs: 10_000,
+    /** A terminal pings every 30 seconds; this long without a frame and its
+     *  socket is dead, whatever TCP still believes. */
+    silenceMs: 100_000,
+    /** A terminal's own burst and refill: it streams up to 16 panes, each
+     *  flushed twenty times a second, far above what a controller sends. */
+    instanceBurst: 800,
+    instanceRatePerSecond: 400,
     /** Frames a socket may send in a burst, refilled at `ratePerSecond`. */
     burst: 200,
     ratePerSecond: 50,
@@ -80,14 +87,15 @@ export const TERMINAL_CLOSE = Object.freeze({
     protocol: 4003,
     flood: 4004,
     slow: 4005,
-    /** The key is good but may never hold this socket; redialling cannot help. */
+    /** The key is good but may never hold this socket; redialing cannot help. */
     refused: 4006
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A pane id as the terminal names it: opaque, short, printable. */
-const PANE = /^[\x21-\x7e]{1,200}$/;
+/** A pane id as the terminal names it: opaque, short, printable. Spaces
+ *  included: Polaris Terminal's own ids read `Pane 12`. */
+const PANE = /^[\x20-\x7e]{1,200}$/;
 
 /**
  * Requests that only read how a terminal is laid out, which a view share and
@@ -130,6 +138,8 @@ export function createTerminalRelay(deps) {
     /** Requests a controller here is waiting on, by relay id. */
     const requests = new Map();
     const connections = new Set();
+    /** The last presence write of each instance, so they land in order. */
+    const presence = new Map();
     /**
      * Who watches each pane, by `instance|pane`: sockets here, and the nodes
      * whose sockets watch it when the terminal is held here. `holder` is the
@@ -138,6 +148,34 @@ export function createTerminalRelay(deps) {
     const watches = new Map();
 
     const watchKey = (instanceId, pane) => `${instanceId}|${pane}`;
+
+    /** Ids, codes and roles only: never a key, a ticket or a frame's body. */
+    const note = (line) => log(`polaris ws: terminal ${line}`);
+
+    /**
+     * Write an instance's presence after the writes before it. Leaving is
+     * dropped when a newer socket holds the instance by then: a late "offline"
+     * would clear the row of a terminal that is connected.
+     */
+    function setPresence(instanceId, body) {
+        const write = async () => {
+            if (!body.online && instances.has(instanceId)) return;
+            await deps.app({ op: "presence", instanceId, node: deps.node, ...body });
+        };
+        const before = presence.get(instanceId);
+        const run = before ? before.then(write) : write();
+        const settled = run.catch(() => undefined);
+        presence.set(instanceId, settled);
+        void settled.then(() => {
+            if (presence.get(instanceId) === settled) presence.delete(instanceId);
+        });
+        return run;
+    }
+
+    /** The row says this node holds an instance it does not: clear it. */
+    function forget(instanceId) {
+        void setPresence(instanceId, { online: false }).catch(() => null);
+    }
 
     /** Tell the web app a remote control session started or ended, for the audit log. */
     function auditControl(conn, instanceId, on) {
@@ -257,6 +295,9 @@ export function createTerminalRelay(deps) {
     function close(conn, code, reason) {
         if (conn.closed) return;
         conn.closed = true;
+        conn.ended = `${code} ${reason}`;
+        // A terminal's own end is noted with its instance in `cleanup`.
+        if (conn.identity && conn.role !== "instance") note(`${conn.role} socket closed: ${conn.ended}`);
         try {
             conn.socket.close(code, reason);
         } catch {
@@ -272,17 +313,13 @@ export function createTerminalRelay(deps) {
         for (const instanceId of [...(conn.controlling?.keys() ?? [])]) endControl(conn, instanceId);
         if (conn.role === "instance" && conn.identity && instances.get(conn.identity.instanceId) === conn) {
             instances.delete(conn.identity.instanceId);
+            note(
+                `instance ${conn.identity.instanceId} disconnected (${conn.ended ?? "closed by peer"})`
+            );
             for (const entry of [...watches.values()])
                 if (entry.instanceId === conn.identity.instanceId && !entry.holder)
                     endWatch(entry, "offline");
-            void deps
-                .app({
-                    op: "presence",
-                    instanceId: conn.identity.instanceId,
-                    node: deps.node,
-                    online: false
-                })
-                .catch(() => null);
+            forget(conn.identity.instanceId);
         }
         for (const [id, request] of requests) if (request.conn === conn) requests.delete(id);
         for (const [id, wait] of awaiting) {
@@ -324,10 +361,12 @@ export function createTerminalRelay(deps) {
 
     function allow(conn) {
         const at = now();
-        conn.tokens = Math.min(
-            TERMINAL_LIMITS.burst,
-            conn.tokens + ((at - conn.refilledAt) / 1000) * TERMINAL_LIMITS.ratePerSecond
-        );
+        const instance = conn.role === "instance";
+        const burst = instance ? TERMINAL_LIMITS.instanceBurst : TERMINAL_LIMITS.burst;
+        const rate = instance
+            ? TERMINAL_LIMITS.instanceRatePerSecond
+            : TERMINAL_LIMITS.ratePerSecond;
+        conn.tokens = Math.min(burst, conn.tokens + ((at - conn.refilledAt) / 1000) * rate);
         conn.refilledAt = at;
         if (conn.tokens < 1) return false;
         conn.tokens -= 1;
@@ -342,21 +381,28 @@ export function createTerminalRelay(deps) {
             const older = instances.get(id);
             instances.set(id, conn);
             if (older && older !== conn) close(older, TERMINAL_CLOSE.replaced, "replaced");
-            // Whoever was watching through the socket it replaced keeps watching.
+            // Whoever was watching it keeps watching: through the socket it
+            // replaced, or through another node it has since left.
             for (const entry of watches.values()) {
-                if (entry.instanceId !== id || entry.holder) continue;
+                if (entry.instanceId !== id) continue;
+                entry.holder = null;
                 entry.attached = false;
                 attach(entry);
             }
-            await deps.app({
-                op: "presence",
-                instanceId: id,
-                node: deps.node,
-                online: true,
-                name: label(frame.name),
-                os: label(frame.os),
-                version: label(frame.version)
-            });
+            try {
+                await setPresence(id, {
+                    online: true,
+                    name: label(frame.name),
+                    os: label(frame.os),
+                    version: label(frame.version)
+                });
+            } catch (caught) {
+                note(`instance ${id} could not be recorded - ${caught?.message ?? caught}`);
+                // Held but unrecorded is unreachable for good; the terminal redials.
+                close(conn, 1011, "not recorded");
+                return;
+            }
+            note(`instance ${id} connected on ${deps.node}`);
             send(conn, { type: "ready", instance: id });
             return;
         }
@@ -441,14 +487,20 @@ export function createTerminalRelay(deps) {
             if (conn.watching?.has(key)) unwatch(conn, key);
             return;
         }
-        const end = (code) => send(conn, { type: "watch_end", instance: instanceId, pane, code });
+        const end = (code) => {
+            note(`${conn.role} watch of ${instanceId} refused: ${code}`);
+            send(conn, { type: "watch_end", instance: instanceId, pane, code });
+        };
         if (conn.watching?.has(key)) return;
         if ((conn.watching?.size ?? 0) >= TERMINAL_LIMITS.watches) return end("busy");
         const route = await routeFor(conn, instanceId, "view");
         if (conn.closed) return;
         if (!route?.allowed) return end("not_found");
         if (!route.node) return end("offline");
-        if (route.node === deps.node && !instances.has(instanceId)) return end("offline");
+        if (route.node === deps.node && !instances.has(instanceId)) {
+            forget(instanceId);
+            return end("offline");
+        }
         const entry = watchEntry(instanceId, pane);
         if (entry.local.size >= TERMINAL_LIMITS.watchers) {
             settle(entry);
@@ -479,9 +531,16 @@ export function createTerminalRelay(deps) {
             (frame.type === "watch" || frame.type === "unwatch") &&
             typeof frame.instance === "string" &&
             UUID.test(frame.instance) &&
-            typeof frame.pane === "string" &&
-            PANE.test(frame.pane)
+            typeof frame.pane === "string"
         ) {
+            if (!PANE.test(frame.pane)) {
+                // Said rather than cut off: a screen that only sees its socket
+                // close dials again, and is cut off again, for ever.
+                note(`${conn.role} ${frame.type} of ${frame.instance} refused: invalid pane`);
+                if (frame.type === "watch")
+                    send(conn, { type: "watch_end", instance: frame.instance, pane: frame.pane.slice(0, 200), code: "invalid" });
+                return;
+            }
             await onWatchFrame(conn, frame);
             return;
         }
@@ -499,6 +558,7 @@ export function createTerminalRelay(deps) {
                 ? frame.envelope.request_id.slice(0, 200)
                 : null;
         const fail = (code) => {
+            note(`${conn.role} request for ${instanceId} refused: ${code}`);
             const out = { type: "error", instance: instanceId, code };
             if (requestId) out.request_id = requestId;
             send(conn, out);
@@ -532,6 +592,7 @@ export function createTerminalRelay(deps) {
         if (route.node === deps.node) {
             if (!deliver(instanceId, id, deps.node, frame.envelope ?? null)) {
                 requests.delete(id);
+                forget(instanceId);
                 fail("offline");
             }
             return;
@@ -562,6 +623,7 @@ export function createTerminalRelay(deps) {
             identity: null,
             greeted: false,
             openedAt: at,
+            heardAt: at,
             tokens: TERMINAL_LIMITS.burst,
             refilledAt: at,
             closed: false
@@ -617,6 +679,8 @@ export function createTerminalRelay(deps) {
                     (role === "controller" ||
                         (role === "instance" && typeof identity.instanceId === "string") ||
                         (role === "viewer" && typeof identity.bound === "string"));
+                if (!valid || identity?.refused === true)
+                    note(`${role} socket refused: ${identity?.refused ? "not allowed" : "unauthorized"}`);
                 if (identity?.refused === true) {
                     close(conn, TERMINAL_CLOSE.refused, "not allowed");
                     return;
@@ -634,6 +698,7 @@ export function createTerminalRelay(deps) {
         return {
             message: (raw) => {
                 if (conn.closed) return;
+                conn.heardAt = now();
                 if (ready) handle(raw);
                 else if (pending.length < 16 && raw.length <= TERMINAL_LIMITS.frameBytes)
                     pending.push(raw);
@@ -653,6 +718,8 @@ export function createTerminalRelay(deps) {
                 at - conn.openedAt > TERMINAL_LIMITS.helloMs
             )
                 close(conn, TERMINAL_CLOSE.protocol, "no hello");
+            if (conn.role === "instance" && at - conn.heardAt > TERMINAL_LIMITS.silenceMs)
+                close(conn, 1001, "silent");
             for (const [instanceId, last] of conn.controlling ?? [])
                 if (at - last > TERMINAL_LIMITS.controlIdleMs) endControl(conn, instanceId);
         }
@@ -775,18 +842,21 @@ export function createTerminalRelay(deps) {
                     userId: conn.identity.userId,
                     keyId: conn.identity.keyId ?? null,
                     linkId: conn.identity.linkId ?? null,
-                    instanceId: entry.instanceId
+                    instanceId: entry.instanceId,
+                    holder: entry.holder ?? deps.node
                 });
         if (held.length === 0 && watching.length === 0) return;
         const answer = await deps
             .app({
                 op: "standing",
+                node: deps.node,
                 instanceIds: held,
-                watches: watching.map(({ userId, keyId, linkId, instanceId }) => ({
+                watches: watching.map(({ userId, keyId, linkId, instanceId, holder }) => ({
                     userId,
                     keyId,
                     linkId,
-                    instanceId
+                    instanceId,
+                    holder
                 }))
             })
             .catch(() => null);
@@ -805,6 +875,13 @@ export function createTerminalRelay(deps) {
             ];
             unwatch(watch.conn, watch.key);
             send(watch.conn, { type: "watch_end", instance: instanceId, pane, code: "not_found" });
+        }
+        // The terminal left the node a watch was asked of, or that node is gone:
+        // the viewer asks again and is routed to where it is now.
+        for (const index of Array.isArray(answer?.moved) ? answer.moved : []) {
+            const watch = Number.isInteger(index) ? watching[index] : null;
+            const entry = watch ? watches.get(watch.key) : null;
+            if (entry) endWatch(entry, "offline");
         }
     }
 

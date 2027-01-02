@@ -207,3 +207,61 @@ describe("pool in a match", () => {
         });
     });
 });
+
+describe("two against two", () => {
+    const doubles = () => {
+        let match = engine.createMatch("pool", { rules: { ...eight, teams: true } });
+        for (const [id, name] of ["Ana", "Ben", "Cam", "Dee"].entries())
+            match = engine.joinMatch(match, { id: String(id), name })!;
+        return match;
+    };
+    const play = (match: engine.Match, seat: number) =>
+        engine.act(
+            match,
+            { host: false, playerId: String(seat) },
+            // Too soft to reach anything: a foul that hands the table over
+            { type: "pool", angle: 0, power: 1, side: 0, follow: 0 },
+            Date.now()
+        );
+
+    it("starts once four are seated", () => {
+        expect(engine.maxPlayers(doubles())).toBe(4);
+        expect(doubles().phase).toBe("playing");
+    });
+
+    it("alternates the sides, and the teammates within each side", () => {
+        let match = doubles();
+        const order = [match.turn as number];
+        for (let visit = 0; visit < 4; visit += 1) {
+            match = play(match, match.turn)!;
+            order.push(match.turn);
+        }
+        expect(order).toEqual([0, 1, 2, 3, 0]);
+    });
+
+    it("refuses a teammate out of turn and tells the third and fourth their seat", () => {
+        const match = doubles();
+        expect(play(match, 2)).toBeNull();
+        const view = engine.viewFor(match, { host: false, playerId: "3" }, Date.now());
+        expect(view.you.seat).toBe(3);
+    });
+});
+
+describe("practice alone", () => {
+    const practice = { ...eight, practice: true };
+
+    it("keeps the table after a miss and never finds a winner", () => {
+        const state = frame([CUE, { n: 8, ...HANGER }]);
+        const missed = playShot(state, 0, { ...aim(state, CORNER), power: 1 }, practice)!;
+        expect(missed.turn).toBe(0);
+        expect(missed.state.foul).toBeNull();
+        expect(missed.winner).toBeNull();
+    });
+
+    it("racks again once the table is cleared", () => {
+        const state = frame([CUE, { n: 8, ...HANGER }]);
+        const played = playShot(state, 0, aim(state, CORNER), practice)!;
+        expect(played.winner).toBeNull();
+        expect(played.state.balls).toHaveLength(16);
+    });
+});

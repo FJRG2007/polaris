@@ -7,6 +7,9 @@
  */
 
 import { z } from "zod";
+import * as bulk from "@/lib/router/equipment/clients/bulk";
+import * as jobs from "@/lib/router/equipment/clients/bulk-jobs";
+import * as shapes from "@/lib/router/equipment/clients/bulk-shapes";
 import { requireAdmin } from "@/lib/session";
 import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
@@ -194,6 +197,76 @@ export async function assignPolicyAction(input: unknown): Promise<Result> {
         const outcome = await policies.assignPolicy(parsed, undefined, (await clientIp()) ?? null);
         await audited("router.equipment.client.policy", parsed.routerId, parsed.mac);
         return { outcome };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+type BulkAnswer =
+    | Failure
+    | { error?: undefined; result: bulk.BulkResult; job?: undefined }
+    | { error?: undefined; job: string };
+
+/** One change to every selected device, as one request. */
+export async function bulkClientsAction(input: unknown): Promise<BulkAnswer> {
+    const user = await requireAdmin();
+    try {
+        const parsed = shapes.bulkSchema.parse(input);
+        const selfIp = (await clientIp()) ?? null;
+        // Recorded as asked: a long change finishes after the request it came in.
+        await recordAudit({
+            actorId: user.id,
+            action: "router.equipment.client.bulk",
+            targetType: "network-equipment",
+            targetId: parsed.routerId,
+            metadata: {
+                change: JSON.stringify(parsed.action),
+                devices: parsed.macs.length,
+                macs: parsed.macs.slice(0, 50).join(",")
+            }
+        });
+        const work = () => bulk.runBulk(input, undefined, selfIp);
+        if (parsed.macs.length > jobs.INLINE_MAX) return { job: jobs.startJob(user.id, work) };
+        return { result: await work() };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+/** How a long change is going: no result while it runs. */
+export async function bulkJobAction(
+    id: unknown
+): Promise<Failure | { error?: undefined; result: bulk.BulkResult | null }> {
+    const user = await requireAdmin();
+    try {
+        const job = jobs.jobState(user.id, z.string().uuid().parse(id));
+        if (!job) throw new service.EquipmentRefusal("missing");
+        if (job.state === "failed") throw job.error;
+        return { result: job.state === "done" ? job.result : null };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function selectableClientsAction(
+    routerId: unknown,
+    query: unknown
+): Promise<Failure | { error?: undefined; items: { mac: string; name: string }[] }> {
+    await requireAdmin();
+    try {
+        const id = z.string().uuid().parse(routerId);
+        return { items: await clients.selectableClients(id, query) };
+    } catch (error) {
+        return failed(error);
+    }
+}
+
+export async function exportClientsAction(
+    input: unknown
+): Promise<Failure | { error?: undefined; csv: string }> {
+    await requireAdmin();
+    try {
+        return { csv: await bulk.exportClients(input) };
     } catch (error) {
         return failed(error);
     }

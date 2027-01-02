@@ -128,7 +128,7 @@
         "downloads": "Downloads"
     },
     "errors": {
-        "checkProfile": "Pick a client profile from the list.",
+        "checkProfile": "Pick an app from the list.",
         "unsupportedChoice": "Unsupported choice.",
         "unsupportedSize": "Not a size Polaris offers",
         "notAPresence": "That is not a status",
@@ -533,8 +533,8 @@
             "auth": "Authentication",
             "authBody": "Send the key in the Authorization header as a bearer token. The examples use a placeholder; put your own key in its place.",
             "address": "Base URL",
-            "addressOwn": "The API's own address. {dashboard} serves the same paths for existing integrations.",
-            "addressShared": "The API answers on the dashboard's address. An admin can give it one of its own in Domains.",
+            "addressOwn": "The API's own address; each app adds its name, as in /polar/v1. Older addresses on {dashboard} keep working.",
+            "addressShared": "Each app adds its name, as in /polar/v1. An admin can give the API its own hostname in Domains.",
             "changes": "Changes data",
             "parameters": "Parameters",
             "body": "Request body",
@@ -737,11 +737,11 @@
                 },
                 "postChatCompletions": {
                     "summary": "OpenAI Chat Completions, answered by Polar",
-                    "description": "For OpenAI-compatible clients: base URL is the origin plus /api/v1. Needs polar.use."
+                    "description": "For OpenAI-compatible clients: base URL is the origin plus /api/polar/v1. Needs polar.use."
                 },
                 "postResponses": {
                     "summary": "OpenAI Responses API, answered by Polar",
-                    "description": "What Codex speaks: base URL is the origin plus /api/v1. Needs polar.use. Responses are not stored."
+                    "description": "What Codex speaks: base URL is the origin plus /api/polar/v1. Needs polar.use. Responses are not stored."
                 },
                 "getModels": {
                     "summary": "The models this key can address"
@@ -1100,6 +1100,24 @@
                 "postDeployCiToken": {
                     "summary": "Exchange a pipeline's identity for a key",
                     "description": "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed."
+                },
+                "getApps": {
+                    "summary": "List AI apps",
+                    "description": "This account's apps with their rules and limits. Needs polar.apps; a key that belongs to an app is refused."
+                },
+                "postApps": {
+                    "summary": "Create an AI app",
+                    "description": "rules sets which connections and models the app may use, in what order, its model names and limits. Connection ids come from /api/v1/apps/connections. Needs polar.apps."
+                },
+                "putAppsById": {
+                    "summary": "Change an AI app",
+                    "description": "A field left out keeps what is stored. Needs polar.apps.",
+                    "params": {
+                        "id": "An app id"
+                    }
+                },
+                "getAppsConnections": {
+                    "summary": "List what an AI app may use"
                 }
             }
         },
@@ -1184,14 +1202,14 @@
                 "revokeHint": "Every address with this token stops working at once."
             },
             "profiles": {
-                "title": "Client profiles",
-                "intro": "Rules a key or URL token is held to, whatever the client sends.",
-                "new": "New profile",
-                "editTitle": "Edit profile",
-                "editHint": "Changes apply to every key and URL token that follows this profile.",
-                "empty": "No profiles. A key without one is held only to your own routing.",
-                "label": "Profile",
-                "none": "No profile",
+                "title": "Apps",
+                "intro": "Your own programs, and what each one may use through its key or URL token.",
+                "new": "New app",
+                "editTitle": "Edit app",
+                "editHint": "Changes apply to every key and URL token of this app.",
+                "empty": "No apps. A key without one is held only to your own routing.",
+                "label": "App",
+                "none": "No app",
                 "noRules": "No rules yet",
                 "hasPrompt": "Enforced prompt",
                 "pinned": "Always {model}",
@@ -1234,12 +1252,125 @@
                 "amount": "Enter an amount like 20 or 12.50, or leave it empty for no limit."
             },
             "title": "Polar as an API",
-            "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
+            "hint": "URL tokens and apps for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
             "keyProfile": {
-                "title": "Polar client profile",
-                "hint": "The rules this key is held to when a program calls Polar with it. Profiles are made at the bottom of the keys page."
+                "title": "Polar app",
+                "hint": "What this key may use when a program calls Polar with it. Apps are made at the bottom of the keys page."
             },
-            "madeFor": "For {org}"
+            "madeFor": "For {org}",
+            "app": {
+                "purpose": "What it is for",
+                "access": "Providers it may use",
+                "accessAll": "All my providers",
+                "accessChosen": "Only the ones I choose",
+                "allModels": "All its models",
+                "findModel": "Find a model",
+                "gone": "No longer available",
+                "moveUp": "Move up",
+                "moveDown": "Move down",
+                "remove": "Remove",
+                "addConnection": "Add a connection",
+                "addModel": "Add a model",
+                "callsADay": "Calls a day",
+                "maxPercent": "At most % of calls",
+                "share": "Share %",
+                "strategy": "How to choose",
+                "strategies": {
+                    "order": "In my order",
+                    "cheap": "Cheapest",
+                    "fast": "Fastest",
+                    "balanced": "Balanced",
+                    "share": "Spread by share"
+                },
+                "codeChooses": "The code may choose the model",
+                "aliases": "Your own model names",
+                "aliasesHint": "Code sends the name; the app tries its models in order.",
+                "aliasName": "Name, such as fast",
+                "addAlias": "Add name",
+                "limits": {
+                    "dayTokens": "Tokens a day",
+                    "dayRequests": "Requests a day",
+                    "dayUsd": "US dollars a day",
+                    "minuteRequests": "Requests a minute",
+                    "minuteTokens": "Tokens a minute",
+                    "maxOutputTokens": "Longest answer, tokens"
+                },
+                "atLimit": "When a connection reaches its limit",
+                "atLimitNext": "Use the next one",
+                "atLimitStop": "Stop",
+                "planChatgpt": "Subscription: answers chat only, not embeddings, images or audio.",
+                "planClaude": "Subscription: answers chat only, through your own computer while it is connected."
+            },
+            "appPage": {
+                "newAppHint": "Give it a name. Its keys, providers and limits are set on its page.",
+                "keys": "Keys",
+                "newKey": "New key",
+                "newKeyHint": "The key works only for this app and is shown once.",
+                "noKeys": "No keys yet. Create one to call this app.",
+                "rotate": "Rotate",
+                "rotateTitle": "Rotate {name}?",
+                "rotateHint": "A new key is shown once and the old one stops at once.",
+                "revokeHint": "Every program using it stops working at once.",
+                "connect": "Connect",
+                "copy": "Copy",
+                "snippets": {
+                    "env": "Environment variables",
+                    "curl": "curl",
+                    "node": "JavaScript",
+                    "openai": "Python"
+                },
+                "tryIt": "Try it",
+                "tryModel": "Model to ask for",
+                "tryPrompt": "Write a message",
+                "send": "Send",
+                "sending": "Sending...",
+                "answeredBy": "{model} from {provider} answered",
+                "whyFirst": "First choice by: {strategy}",
+                "whyFallback": "{count, plural, one {# model refused first} other {# models refused first}}: {trail}",
+                "spent": "{tokens} tokens, {ms} ms",
+                "spentTokens": "{tokens} tokens",
+                "ms": "{ms} ms",
+                "usage": "Usage",
+                "window": "Last 30 days",
+                "noUsage": "No calls yet.",
+                "figures": {
+                    "requests": "Requests",
+                    "tokens": "Tokens",
+                    "money": "Cost",
+                    "errors": "Errors",
+                    "answerTime": "Answer time",
+                    "firstToken": "First word"
+                },
+                "none": "None yet",
+                "share": "Share per connection",
+                "shareOf": "{percent}% - {count, plural, one {# call} other {# calls}}, {amount}",
+                "tags": "By tag",
+                "tagSpend": "{count, plural, one {# call} other {# calls}}, {amount}",
+                "recent": "Last calls",
+                "errorKinds": {
+                    "rate_limit_error": "Over a limit",
+                    "permission_error": "Not allowed",
+                    "invalid_request_error": "Badly formed request",
+                    "not_found_error": "Not found",
+                    "api_error": "Provider failed",
+                    "overloaded_error": "Provider busy",
+                    "authentication_error": "Key refused",
+                    "request_too_large": "Request too large",
+                    "model_not_allowed": "Model not allowed",
+                    "model_not_found": "Unknown model",
+                    "app_no_connections": "No connection available",
+                    "no_capable_model": "No model can take it",
+                    "connection_limit": "Connection limit reached",
+                    "insufficient_quota": "Quota used up",
+                    "other": "Other"
+                },
+                "settings": "Settings",
+                "saved": "Saved",
+                "logo": "Logo",
+                "logoPick": "Choose image",
+                "logoBad": "That image could not be used.",
+                "deleteApp": "Delete app"
+            }
         }
     },
     "connections": {
@@ -2934,7 +3065,6 @@
         "page": {
             "title": "Your terminals",
             "intro": "Every Polaris Terminal you signed in, and the ones shared with you. Open one to watch it or type into it from here.",
-            "noAccess": "Your role does not include reaching terminals. An administrator can add it to your role.",
             "linkTitle": "Shared terminal"
         },
         "list": {
@@ -2962,8 +3092,7 @@
             "sharedOfflineHintNoName": "It shows up here once its owner opens Polaris Terminal on that computer."
         },
         "open": {
-            "button": "Open",
-            "offline": "Open (not connected)"
+            "button": "Open"
         },
         "share": "Share access",
         "rename": {
@@ -2998,13 +3127,16 @@
             "offline": "The terminal went offline. It comes back here once it reconnects.",
             "busy": "Too many people are watching this right now. Try again in a moment.",
             "notFound": "You can no longer reach this terminal.",
-            "closed": "The connection closed. Close this and open the terminal again.",
+            "closed": "The connection closed.",
             "failed": "Could not reach the terminal. Try again.",
             "timeout": "That terminal did not answer in time. Check it is open on that computer, then try again.",
             "notReady": "Polaris Terminal on that computer is still starting or has no window open. Open it, then try again.",
             "refused": "That terminal said no: {reason}",
             "linkIntro": "Shared with you through a link. You can watch it, not type.",
-            "retry": "Try again"
+            "retry": "Try again",
+            "waiting": "Reconnecting on its own.",
+            "typeHere": "Type here",
+            "back": "All terminals"
         },
         "errors": {
             "gone": "That terminal is no longer here.",

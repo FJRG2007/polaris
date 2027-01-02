@@ -9,6 +9,7 @@
  * can be corrected and sent again under the same key.
  */
 
+import { canonicalApiPath } from "@/lib/api-addresses";
 import { prisma } from "@polaris/db";
 import { createHash } from "node:crypto";
 import { DeployApiRefusal } from "./refusal";
@@ -31,7 +32,8 @@ export async function once(
         throw new DeployApiRefusal(400, `Idempotency-Key: at most ${MAX_KEY} characters.`);
     const url = new URL(request.url);
     const name = createHash("sha256").update(sent).digest("hex");
-    const target = `${request.method} ${url.pathname}${url.search}`;
+    // One address for a route, so a retry through its other spelling is the same call.
+    const target = `${request.method} ${canonicalApiPath(url.pathname)}${url.search}`;
 
     await prisma.apiKeyRequest.deleteMany({
         where: {

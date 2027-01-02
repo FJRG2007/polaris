@@ -1,0 +1,161 @@
+name: Mirror
+
+# Keep a full copy of this repository on GitLab (docs/mirrors.md): branches and
+# tags, releases with their files, issues and pull requests, and the published
+# images. GitHub stays the source of truth; nothing is ever read back.
+#
+# Off until the repository has both the variable GITLAB_MIRROR_PROJECT
+# ("namespace/project") and the secret GITLAB_MIRROR_TOKEN: without the variable
+# every job is skipped, without the secret each one ends after its first check.
+#
+# Once a day and after every publish, rather than on every push. A push trigger
+# would have to be unfiltered to carry every change, and here a change starts only
+# the workflows that check it (workflow-triggers.test.mjs); a run with nothing new
+# compares two lists and ends.
+#
+# Not more often: every run adds a check per job to main's newest commit, and an
+# installed server reads only the newest 100 checks of a commit to learn whether
+# it can update (update-service.ts, checksFor).
+#
+# A mirror that failed never turns a commit red. A scheduled run reports on
+# main's newest commit, and a server that builds its own image holds its update
+# back while any check of that commit has failed. So every step goes on after an
+# error, with a time limit of its own, and the last one opens an issue instead -
+# and closes it when a later run succeeds. mirror-gitlab.test.mjs holds this file
+# to that.
+
+on:
+  schedule:
+    - cron: "28 4 * * *"
+  workflow_run:
+    workflows: ["Publish dashboard image"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      allow_mass_delete:
+        description: "Delete from the mirror even if a large share of the branches and tags are gone here"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  DO_NOT_TRACK: "1"
+  GH_TELEMETRY: "false"
+
+jobs:
+  mirror-code:
+    if: vars.GITLAB_MIRROR_PROJECT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    concurrency:
+      group: mirror-code
+      cancel-in-progress: false
+    env:
+      MIRROR_PROJECT: ${{ vars.GITLAB_MIRROR_PROJECT }}
+      MIRROR_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check the mirror
+        id: project
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node .github/scripts/mirror-project.mjs
+      - name: Branches and tags
+        id: refs
+        if: steps.project.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          MIRROR_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          MIRROR_URL: https://gitlab.com/${{ vars.GITLAB_MIRROR_PROJECT }}.git
+          MIRROR_ALLOW_MASS_DELETE: ${{ inputs.allow_mass_delete || false }}
+        run: node .github/scripts/mirror-refs.mjs
+      # After the tags they belong to.
+      - name: Releases
+        id: releases
+        if: steps.project.outputs.ready == 'true' && steps.refs.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 120
+        run: node .github/scripts/mirror-releases.mjs
+      - name: Issues and pull requests
+        id: tracker
+        if: steps.project.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: node .github/scripts/mirror-tracker.mjs
+      - name: Report
+        if: ${{ !cancelled() && steps.project.outputs.off != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TITLE: The GitLab mirror is not up to date
+          FAILED: ${{ contains(steps.*.outcome, 'failure') }}
+          OUTCOMES: "project: ${{ steps.project.outcome }}, branches and tags: ${{ steps.refs.outcome }}, releases: ${{ steps.releases.outcome }}, issues and pull requests: ${{ steps.tracker.outcome }}"
+        run: bash .github/scripts/mirror-report.sh
+
+  mirror-images:
+    if: ${{ vars.GITLAB_MIRROR_PROJECT != '' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    permissions:
+      contents: read
+      issues: write
+      packages: read
+    concurrency:
+      group: mirror-images
+      cancel-in-progress: false
+    env:
+      MIRROR_PROJECT: ${{ vars.GITLAB_MIRROR_PROJECT }}
+      GH_TOKEN: ${{ github.token }}
+      REGISTRY_AUTH_FILE: /tmp/mirror-registry-auth.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check the mirror
+        id: project
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          MIRROR_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+        run: node .github/scripts/mirror-project.mjs
+      - name: Images and app bundles
+        id: images
+        if: steps.project.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 170
+        env:
+          MIRROR_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+          MIRROR_REGISTRY: registry.gitlab.com/${{ vars.GITLAB_MIRROR_PROJECT }}
+          MIRROR_USER: ${{ steps.project.outputs.username }}
+        run: |
+          printf '%s' "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$MIRROR_TOKEN" | skopeo login registry.gitlab.com --username "$MIRROR_USER" --password-stdin
+          node .github/scripts/mirror-images.mjs
+      - name: Report
+        if: ${{ !cancelled() && steps.project.outputs.off != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TITLE: The GitLab mirror's images are not up to date
+          FAILED: ${{ contains(steps.*.outcome, 'failure') }}
+          OUTCOMES: "project: ${{ steps.project.outcome }}, images: ${{ steps.images.outcome }}"
+        run: bash .github/scripts/mirror-report.sh

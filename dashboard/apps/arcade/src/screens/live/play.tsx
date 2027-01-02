@@ -7,6 +7,7 @@
  */
 
 import { useArcadeT } from "../i18n";
+import { clockText } from "../kit/player-header";
 import { playSound } from "../kit/audio";
 import { useControls } from "./controls";
 import { Button, Skeleton } from "@polaris/ui";
@@ -23,7 +24,7 @@ import type { MazeFrame } from "../../lib/live/maze/view";
 import { drawArena, newScene, takeFrame } from "./arena-draw";
 import type { Row, ArenaFrame } from "../../lib/live/arena/view";
 import { drawMaze, newMazeScene, takeMazeFrame } from "./maze-draw";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Menu } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Droplets, Menu, Split } from "lucide-react";
 
 const PANEL = "pointer-events-none rounded-md bg-background/80 px-3 py-2 text-sm text-foreground";
 const ARROWS = [ArrowUp, ArrowLeft, ArrowDown, ArrowRight] as const;
@@ -149,6 +150,8 @@ export function LivePlay({
     const canvas = useRef<HTMLCanvasElement>(null);
     const [hud, setHud] = useState<Hud>(EMPTY);
     const [link, setLink] = useState<Link>("live");
+    /** Who dropped, one line each; a string, so only a change redraws. */
+    const [away, setAway] = useState("");
     const [ready, setReady] = useState(false);
     const [menu, setMenu] = useState(false);
     const steer = useControls({
@@ -180,6 +183,11 @@ export function LivePlay({
             else if (isMaze(frame)) takeMazeFrame(maze, frame, now);
             else takeFrame(arena, frame, now);
             setReady(true);
+            setAway(
+                (frame.away ?? [])
+                    .map(({ name, leftMs }) => `${Math.ceil(leftMs / 1000)} ${name}`)
+                    .join("\n")
+            );
             setHud((held) => {
                 const next = read(held, frame);
                 return same(held, next) ? held : next;
@@ -308,6 +316,17 @@ export function LivePlay({
                     className="pointer-events-none absolute inset-x-4 top-1/3 flex flex-col items-center gap-2 text-center"
                 >
                     {link !== "live" && <p className={PANEL}>{t(`live.link.${link}`)}</p>}
+                    {away &&
+                        away.split("\n").map((line) => {
+                            const at = line.indexOf(" ");
+                            const name = line.slice(at + 1);
+                            const time = clockText(Number(line.slice(0, at)) * 1000);
+                            return (
+                                <p key={line} className={PANEL}>
+                                    {t("party.away", { name, time })}
+                                </p>
+                            );
+                        })}
                     {hud.winner !== null && (
                         <p className={PANEL}>{t("live.winner", { name: teamName(hud.winner) })}</p>
                     )}
@@ -352,12 +371,30 @@ export function LivePlay({
             </div>
             {!watching && kind === "tidepool" && (
                 <div className="flex shrink-0 flex-wrap justify-end gap-2 pt-2">
-                    <Button variant="outline" className="min-h-12 flex-1 sm:flex-none" onClick={press("eject")}>
-                        {t("live.eject")}
-                    </Button>
-                    <Button className="min-h-12 flex-1 sm:flex-none" onClick={press("split")}>
-                        {t("live.split")}
-                    </Button>
+                    {(["eject", "split"] as const).map((input) => {
+                        const Icon = input === "split" ? Split : Droplets;
+                        return (
+                            <Button
+                                key={input}
+                                variant={input === "split" ? "default" : "outline"}
+                                className="h-auto min-h-12 min-w-0 flex-1 justify-start gap-3 py-2 text-start sm:max-w-72 sm:flex-none"
+                                onClick={press(input)}
+                            >
+                                <Icon className="size-5 shrink-0" aria-hidden />
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="flex items-center gap-2 font-semibold">
+                                        {t(`live.${input}`)}
+                                        <kbd className="rounded border border-current/30 px-1.5 text-[0.6875rem] font-normal opacity-80">
+                                            {t(`live.${input}Key`)}
+                                        </kbd>
+                                    </span>
+                                    <span className="truncate text-xs font-normal opacity-80">
+                                        {t(`live.${input}Hint`)}
+                                    </span>
+                                </span>
+                            </Button>
+                        );
+                    })}
                 </div>
             )}
             {pad && (

@@ -7,6 +7,7 @@
  */
 
 import { cn } from "@polaris/ui";
+import { JobLine } from "./job-line";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { RunnerPoolView } from "@/lib/runners/runner-service";
 
@@ -66,16 +67,7 @@ export function Slots({ pool }: { pool: RunnerPoolView }) {
                 ))}
             </div>
             {busy.map((job) => (
-                <p key={job.id} className="text-xs">
-                    <a
-                        className="break-all underline"
-                        href={`https://github.com/${job.target}/actions?query=is%3Ain_progress`}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                    >
-                        {t("status.runningFor", { repo: job.target })}
-                    </a>
-                </p>
+                <JobLine key={job.id} repo={job.target} job={job} />
             ))}
             <p className="text-xs text-muted-foreground">
                 {t(`status.${pool.isolation === "vm" ? "vmLimits" : pool.isolation === "container" ? "limits" : "noLimits"}`)}

@@ -6,12 +6,12 @@ import { useArcadeT } from "../i18n";
 import { Button } from "@polaris/ui";
 import { useSyncExternalStore } from "react";
 import { playSound, unlockAudio } from "./audio";
-import { Volume1, Volume2, VolumeX } from "lucide-react";
+import { Music, Volume1, Volume2, VolumeX } from "lucide-react";
 import { DEFAULT_AUDIO, nextVolume, readAudio, subscribeAudio, writeAudio } from "./audio-settings";
 
 export function SoundControls() {
     const t = useArcadeT();
-    const { muted, volume } = useSyncExternalStore(subscribeAudio, readAudio, () => DEFAULT_AUDIO);
+    const { muted, volume, quiet = false } = useSyncExternalStore(subscribeAudio, readAudio, () => DEFAULT_AUDIO);
     const mute = muted ? t("party.unmute") : t("party.mute");
     const percent = Math.round(volume * 100);
     const loud = t("party.volume", { percent });
@@ -35,6 +35,23 @@ export function SoundControls() {
                     <Volume2 className="h-4 w-4" aria-hidden />
                 )}
             </Button>
+            {!muted && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    data-quiet
+                    aria-pressed={!quiet}
+                    aria-label={t("party.music")}
+                    title={t("party.music")}
+                    className={quiet ? "opacity-40" : undefined}
+                    onClick={() => {
+                        unlockAudio();
+                        writeAudio({ quiet: !quiet });
+                    }}
+                >
+                    <Music className="h-4 w-4" aria-hidden />
+                </Button>
+            )}
             {!muted && (
                 <Button
                     variant="ghost"

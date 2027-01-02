@@ -13,10 +13,12 @@ import { recordAudit } from "@/lib/audit-service";
 import { getTranslations } from "@/lib/i18n/request";
 import { CI_MODES, ciWorkflowFileSchema } from "@polaris/core";
 import {
+    forgetLease,
     leased,
     listCiRepos,
     listWorkflows,
     openAdoption,
+    openPickUpdate,
     readCiChoice,
     writeCiChoice,
     type CiRepo
@@ -61,10 +63,12 @@ export async function setCiModeAction(input: unknown): Promise<{ error?: string 
         mode: workflow ? (choice?.mode ?? "github") : (mode ?? "github"),
         workflows,
         until: 0,
+        degraded: false,
         free: 0,
         waiting: 0
     };
     if (!(await writeCiChoice(repo, leased(next, repo, Date.now())))) return { error: t("ci.needsVariables") };
+    forgetLease(repo.key);
     await recordAudit({
         actorId: user.id,
         action: "runner.ci.mode",
@@ -72,7 +76,7 @@ export async function setCiModeAction(input: unknown): Promise<{ error?: string 
         targetId: repo.key,
         metadata: { mode, workflow: workflow ?? null }
     });
-    revalidatePath("/apps/runners");
+    revalidatePath("/apps/runners", "layout");
     return {};
 }
 
@@ -124,5 +128,23 @@ export async function openAdoptionAction(input: unknown): Promise<{ url?: string
         targetId: repo.key,
         metadata: { files: parsed.data.workflows.map((entry) => entry.file) }
     });
+    return { url: result.url };
+}
+
+export async function updatePickAction(input: unknown): Promise<{ url?: string; error?: string }> {
+    const user = await requirePermission("system.manage");
+    const t = await getTranslations("runners");
+    const parsed = keySchema.safeParse(input);
+    const repo = parsed.success ? await ownRepo(user.id, parsed.data) : null;
+    if (!repo) return { error: t("errors.checkChoice") };
+    const result = await openPickUpdate(repo, {
+        title: "👷 ci: update the Polaris runner files",
+        // i18n-ignore written into a pull request on the operator's repository
+        body: "Updates what Polaris added to this repository. The `polaris-pick` job can then run on your own runners while the repository prefers them. Pull requests from forks always stay on GitHub's machines."
+    });
+    if ("error" in result) {
+        return { error: t(result.error === "permission" ? "ci.needsWorkflows" : result.error === "nothing" ? "ci.nothingToMove" : "ci.githubFailed") };
+    }
+    await recordAudit({ actorId: user.id, action: "runner.ci.update", targetType: "repository", targetId: repo.key });
     return { url: result.url };
 }

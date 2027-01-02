@@ -12,14 +12,16 @@
  *   strict mode it asks first. The new device's sign-in alert is the one
  *   notice the account gets about it; no browser adds one of its own (BUG-0318).
  *
- * Looked at on load, when the tab comes back, on the chat stream's
- * `device-key` frame (`DEVICE_KEY_EVENT`), every `POLL_MS` while visible and
- * every `HIDDEN_POLL_MS` while not: a tab left in the background is often the
+ * Looked at on load, when the tab comes back or the network returns, on the
+ * chat stream's `device-key` frame and whenever that stream reopens - followed
+ * from here, so every page answers at once and not only Chat - every `POLL_MS`
+ * while visible and every `HIDDEN_POLL_MS` while not: a tab left in the background is often the
  * only device of the account that is open, and in convenient mode it answers
  * with nobody looking (BUG-0307).
  */
 
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { useChatStream } from "@/app/(app)/chat/use-chat-stream";
 import type * as handover from "@/lib/chat/e2ee/device-handover-client";
 
 /** The key exchange and its post-quantum crypto load after the page, not with the shell. */
@@ -27,8 +29,8 @@ const loadHandover = () => import("@/lib/chat/e2ee/device-handover-client");
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, settingType } from "@polaris/ui";
 
-/** Raised by the chat stream when a request of this account moved. */
-export const DEVICE_KEY_EVENT = "polaris:device-key";
+/** How long another device has to answer before the chat says anything about it. */
+export const ANSWER_GRACE_MS = 15_000;
 const POLL_MS = 20_000;
 /** How often a tab out of sight looks: slower, since every hidden tab of every account pays for it. */
 const HIDDEN_POLL_MS = 60_000;
@@ -65,13 +67,44 @@ function setRequestState(next: RequestState): void {
     for (const listener of requestListeners) listener();
 }
 
+/** Whether this page's ask has gone `ANSWER_GRACE_MS` without the key arriving. */
+let overdue = false;
+let grace: number | null = null;
+
+function setOverdue(next: boolean): void {
+    if (overdue === next) return;
+    overdue = next;
+    for (const listener of requestListeners) listener();
+}
+
+function startGrace(): void {
+    grace ??= window.setTimeout(() => setOverdue(true), ANSWER_GRACE_MS);
+}
+
+function endGrace(): void {
+    if (grace !== null) window.clearTimeout(grace);
+    grace = null;
+    setOverdue(false);
+}
+
+function subscribeRequest(listener: () => void): () => void {
+    requestListeners.add(listener);
+    return () => void requestListeners.delete(listener);
+}
+
+/** Whether no device has answered this browser within a reasonable wait. */
+export function useKeyRequestOverdue(): boolean {
+    return useSyncExternalStore(
+        subscribeRequest,
+        () => overdue,
+        () => false
+    );
+}
+
 /** This browser's own request for the account key, for the chat's unlock dialog. */
 export function useKeyRequest(): RequestState {
     return useSyncExternalStore(
-        (listener) => {
-            requestListeners.add(listener);
-            return () => void requestListeners.delete(listener);
-        },
+        subscribeRequest,
         () => requestState,
         () => requestState
     );
@@ -97,10 +130,13 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
     // Poked while a look was running: one more look once it ends, so no frame is lost.
     const again = useRef(false);
     const seen = useRef(new Set<string>());
+    // Requests asked again once because their answer did not open here.
+    const reasked = useRef(new Set<string>());
 
     const once = useCallback(async () => {
         // A browser without the key: ask once per page, then collect.
         if (!open.current) {
+            startGrace();
             const first = !askedOnce;
             askedOnce = true;
             if (first) setRequestState({ kind: "asking" });
@@ -114,7 +150,13 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             const result = await (await loadHandover()).collectKey(open.current);
             if (result === "kept" || result === "gone") {
                 open.current = null;
+                if (result === "kept") endGrace();
                 setRequestState({ kind: result === "kept" ? "kept" : "none" });
+            } else if (result === "unusable" && !reasked.current.has(open.current.requestId)) {
+                // Sealed before the key was rotated: asking again has the server drop that answer.
+                reasked.current.add(open.current.requestId);
+                open.current = null;
+                again.current = true;
             } else if (result === "denied") setRequestState({ kind: "denied" });
             return;
         }
@@ -127,14 +169,15 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
         const device = await approverDeviceId(userId);
         if (!device) return;
         for (const request of pending.requests) {
-            if (seen.current.has(request.requestId)) continue;
             if (pending.mode === "strict") {
+                if (seen.current.has(request.requestId)) continue;
                 seen.current.add(request.requestId);
                 setAsks((current) => [...current, request]);
                 continue;
             }
-            const result = await (await loadHandover()).approve(request, device);
-            if (result === "approved" || result === "answered") seen.current.add(request.requestId);
+            // Listed means unanswered, so it is answered each time it is listed: a failed send is
+            // tried again, and one whose answer the server dropped is answered anew.
+            await (await loadHandover()).approve(request, device);
         }
     }, [userId]);
 
@@ -160,6 +203,14 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
 
     useEffect(() => forgetRetiredAcknowledged(userId), [userId]);
 
+    useChatStream(
+        (frame) => {
+            if (frame.kind === "device-key") void look();
+        },
+        // Whatever was said while the stream was down is only on the server.
+        () => void look()
+    );
+
     useEffect(() => {
         void look();
         const poke = () => void look();
@@ -168,11 +219,11 @@ export function DeviceKeyHandover({ userId }: { userId: string }) {
             void look();
         };
         const timer = window.setInterval(tick, POLL_MS);
-        window.addEventListener(DEVICE_KEY_EVENT, poke);
+        window.addEventListener("online", poke);
         document.addEventListener("visibilitychange", poke);
         return () => {
             window.clearInterval(timer);
-            window.removeEventListener(DEVICE_KEY_EVENT, poke);
+            window.removeEventListener("online", poke);
             document.removeEventListener("visibilitychange", poke);
         };
     }, [look]);

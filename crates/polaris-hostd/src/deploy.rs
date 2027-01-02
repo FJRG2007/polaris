@@ -1084,6 +1084,16 @@ pub fn render_compose(spec: &DeploySpec, config: &Config) -> String {
             out.push_str("    cap_drop: [\"NET_RAW\"]\n");
             out.push_str("    dns: [\"1.1.1.1\", \"9.9.9.9\"]\n");
             out.push_str("    sysctls:\n      - net.ipv6.conf.all.disable_ipv6=1\n");
+            // The fence removes the route back to the gateway, so with source
+            // checks on the kernel drops the gateway's ARP requests and every
+            // quiet connection dies within seconds (BUG-0564).
+            for scope in ["all", "default"] {
+                out.push_str(&format!("      - net.ipv4.conf.{scope}.rp_filter=0\n"));
+            }
+            // The engine's own bridge: a network per job would take one of the
+            // few address ranges the apps here need, and the fence cuts it off
+            // from everything on this one anyway.
+            out.push_str("    network_mode: \"bridge\"\n");
         }
         out.push_str(&deploy_block(service));
         if let Some(shares) = service.cpu_shares {
@@ -2416,6 +2426,9 @@ mod tests {
         assert!(rendered.contains("          pids: 4096\n"));
         assert!(rendered.contains("  run-fence:\n"));
         assert!(rendered.contains("    network_mode: \"service:run\"\n"));
+        assert!(rendered.contains("    network_mode: \"bridge\"\n"));
+        assert!(rendered.contains("      - net.ipv4.conf.all.rp_filter=0\n"));
+        assert!(rendered.contains("      - net.ipv4.conf.default.rp_filter=0\n"));
         assert_eq!(rendered.matches("NET_ADMIN").count(), 1);
         assert!(rendered.contains("$$(ip -4 route show scope link"));
 

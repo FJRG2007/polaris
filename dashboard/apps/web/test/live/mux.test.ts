@@ -107,3 +107,31 @@ describe("the feeds of a tab over one connection", () => {
         expect(fine).not.toHaveBeenCalled();
     });
 });
+
+describe("a connection the browser gave up on (a web container being replaced)", () => {
+    it("is opened again by itself, and its followers are told it is open", async () => {
+        const { openFeed } = await import("@/lib/live/mux");
+        const chat = openFeed(CHAT);
+        const opened = vi.fn();
+        chat.onopen = opened;
+        turn();
+        const first = FakeEventSource.opened[0]!;
+        first.readyState = 2;
+        first.onerror!();
+        vi.advanceTimersByTime(1_000);
+
+        expect(FakeEventSource.opened).toHaveLength(2);
+        FakeEventSource.opened[1]!.onopen!();
+        expect(opened).toHaveBeenCalledTimes(1);
+    });
+
+    it("is left to the browser while it is still retrying", async () => {
+        const { openFeed } = await import("@/lib/live/mux");
+        openFeed(CHAT);
+        turn();
+        FakeEventSource.opened[0]!.onerror!();
+        vi.advanceTimersByTime(60_000);
+
+        expect(FakeEventSource.opened).toHaveLength(1);
+    });
+});

@@ -163,6 +163,7 @@ export * from "./runner-runs.js";
 export * from "./runner-fence.js";
 export * from "./runner-vm.js";
 export * from "./runner-choice.js";
+export * from "./runner-outage.js";
 export * from "./runner-placement.js";
 export * from "./runner-protocol.js";
 export * from "./local-models/index.js";

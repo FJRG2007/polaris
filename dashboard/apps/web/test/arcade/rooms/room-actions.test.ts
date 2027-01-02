@@ -149,7 +149,7 @@ beforeEach(() => {
 describe("creating a room", () => {
     it("opens one under a fresh code and sends the opener to it", async () => {
         const answer = await rooms.createGameRoom({ game: "new-york", isPublic: true });
-        expect(answer).toEqual({ ok: true, href: `/chat/play/${ROOM}`, game: "new-york" });
+        expect(answer).toEqual({ ok: true, href: `/games/lobby/${ROOM}`, game: "new-york" });
         const [opened] = state.opened;
         expect(opened).toMatchObject({ game: "new-york", isPublic: true });
         expect(opened!.code).toHaveLength(ROOM_CODE_LENGTH);
@@ -199,7 +199,7 @@ describe("joining by code", () => {
     it("takes the code as typed - lower case, a dash, spaces - and lets the reader in", async () => {
         expect(await rooms.joinGameRoom({ code: " abcd-2345 " })).toEqual({
             ok: true,
-            href: `/chat/play/${ROOM}`,
+            href: `/games/lobby/${ROOM}`,
             game: "new-york"
         });
         expect(state.granted).toEqual(["user-1"]);
@@ -300,7 +300,7 @@ describe("the public rooms", () => {
                     host: { id: HOST, name: "Fixture Host" },
                     players: 2,
                     max: MAX_PLAYERS,
-                    href: `/chat/play/${ROOM}`
+                    href: `/games/lobby/${ROOM}`
                 }
             ]
         });

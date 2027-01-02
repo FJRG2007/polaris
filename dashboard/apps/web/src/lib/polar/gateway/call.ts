@@ -9,6 +9,8 @@
 
 import type { ModelMessage } from "ai";
 import { rateLimit } from "@/lib/rate-limit-service";
+import { warnNearLimit } from "@/lib/polar/gateway/app-warnings";
+import { appAdmission } from "@/lib/polar/gateway/app-admission";
 import type { CompatCaller } from "@/lib/polar/compat/auth";
 import { compatError, type CompatError } from "@/lib/polar/compat/errors";
 import type { GatewayUsageClient } from "@/lib/polar/usage";
@@ -17,10 +19,11 @@ import { capReached, isCapped, profileSpend, type GatewayProfile } from "@/lib/p
 /** Calls one key or URL token may make a minute, beside the per-account limit
  *  `prepareCall` holds: a key handed to one client cannot spend the account's
  *  whole allowance by itself. */
-export const CALLS_PER_KEY_MINUTE = 120;
-/** Calls one account may make a minute on the routes that do not go through
- *  `prepareCall` (embeddings, images, audio). The same as a chat call's. */
-export const CALLS_PER_USER_MINUTE = 120;
+export const CALLS_PER_KEY_MINUTE = 1_200;
+/** Calls one account may make a minute, on every wire together. It stops a
+ *  runaway loop and nothing less: an app with many users of its own calls
+ *  through one account, and a lower ceiling is set per app. */
+export const CALLS_PER_USER_MINUTE = 3_000;
 
 /** The model a call runs on: the profile's, when it pins one. Pure. */
 export function profileModel(caller: Pick<CompatCaller, "profile">, asked: string): string {
@@ -43,14 +46,15 @@ export function withProfilePrompt(
 
 /** The credential a usage row names. Pure. */
 export function usageClient(
-    caller: Pick<CompatCaller, "keyId" | "urlTokenId" | "profile" | "runId">
+    caller: Pick<CompatCaller, "keyId" | "urlTokenId" | "profile" | "runId" | "tags">
 ): GatewayUsageClient {
     return {
         apiKeyId: caller.keyId ?? null,
         urlTokenId: caller.urlTokenId ?? null,
         // A repository run's profile is made up on the spot (`run:<id>`), and the
         // column takes a stored profile's id: naming it lost the whole row.
-        profileId: caller.runId ? null : (caller.profile?.id ?? null)
+        profileId: caller.runId ? null : (caller.profile?.id ?? null),
+        ...(caller.tags?.length ? { tags: caller.tags } : {})
     };
 }
 
@@ -88,10 +92,23 @@ export async function gatewayAdmission(
         if (!key.ok) return limited(key.retryAfterMs, "Too many requests with this key. Try again shortly.");
     }
     const profile = caller.profile;
+    if (profile?.app) {
+        const over = await appAdmission(profile.id, profile.app, new Date(), {
+            userId: caller.userId,
+            name: profile.name
+        });
+        if (over) return over;
+    }
     if (profile && isCapped(profile)) {
         let reached: ReturnType<typeof capReached>;
         try {
-            reached = capReached(profile, await profileSpend(profile.id));
+            const spend = await profileSpend(profile.id);
+            reached = capReached(profile, spend);
+            warnNearLimit({ userId: caller.userId, id: profile.id, name: profile.name }, "month", [
+                [spend.requests, profile.monthlyRequests],
+                [spend.tokens, profile.monthlyTokens],
+                [spend.usd, profile.monthlyUsd]
+            ]);
         } catch (error) {
             // A ceiling that cannot be read is not a reason to spend past it.
             console.error("polar gateway: profile spend unreadable", error instanceof Error ? error.message : error);

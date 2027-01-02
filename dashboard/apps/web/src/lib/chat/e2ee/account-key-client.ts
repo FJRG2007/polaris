@@ -173,6 +173,7 @@ async function post<T>(body: KeysBody): Promise<{ status: number; data: T | null
             method: "POST",
             headers: { "content-type": "application/json" },
             credentials: "same-origin",
+            signal: AbortSignal.timeout?.(30_000),
             body: JSON.stringify(body)
         });
         return { status: response.status, data: response.ok ? ((await response.json()) as T) : null };
@@ -410,9 +411,57 @@ export async function signWithAccountKey(bytes: Uint8Array): Promise<{ userId: s
     }
 }
 
+/**
+ * A password typed on this page while the account had no password lock and
+ * this browser no copy of the key: in memory only, for a few minutes, so the
+ * lock is sealed the moment another device hands the key over, with nothing
+ * asked a second time.
+ */
+let awaitingKey: { readonly password: string; readonly userId: string; readonly until: number } | null = null;
+const AWAIT_KEY_MS = 10 * 60_000;
+
+function sealWithAwaited(userId: string, held: HeldKey): void {
+    const waiting = awaitingKey;
+    if (!waiting || waiting.userId !== userId) return;
+    awaitingKey = null;
+    if (waiting.until < Date.now()) return;
+    // A copy: the caller zeroes its own as soon as it returns.
+    const accountKey = held.accountKey.slice();
+    void sealPasswordLock(waiting.password, { accountKey, akVersion: held.akVersion })
+        .catch(() => false)
+        .finally(() => accountKey.fill(0));
+}
+
+/**
+ * Give an account that has no password lock one, from a password just typed
+ * anywhere on the dashboard: from this browser's copy of the key, or once one
+ * arrives. Does nothing when the lock exists. Never throws.
+ */
+export async function backfillPasswordLock(password: string): Promise<void> {
+    try {
+        const state = await keyState();
+        if (!state?.adopted || !state.accountKey || state.accountKey.hasPasswordLock) return;
+        await settleAfterPassword(password, null);
+    } catch {
+        // The next password typed tries again.
+    }
+}
+
 async function keepOnDevice(userId: string, held: HeldKey): Promise<void> {
     await deviceLock.createDeviceLock(deviceStore(), userId, held.accountKey, held.akVersion);
+    sealWithAwaited(userId, held);
+    keepStorage();
     for (const listener of keptListeners) listener(userId);
+}
+
+/**
+ * Ask the browser not to evict this origin's storage: the device copy may be
+ * the only one the account has. Not asked in Firefox, the one browser that puts
+ * a permission prompt in front of the person for it.
+ */
+function keepStorage(): void {
+    if (typeof navigator === "undefined" || /firefox/i.test(navigator.userAgent)) return;
+    void navigator.storage?.persist?.().catch(() => undefined);
 }
 
 const keptListeners = new Set<(userId: string) => void>();
@@ -681,7 +730,10 @@ export async function settleAfterPassword(
             }
         }
         held = await reachableKey(state);
-        if (!held) return false;
+        if (!held) {
+            if (state.accountKey && !state.accountKey.hasPasswordLock) awaitingKey = { password, userId: state.userId, until: Date.now() + AWAIT_KEY_MS };
+            return false;
+        }
         return await sealPasswordLock(password, held);
     } catch {
         return false;

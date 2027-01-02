@@ -9,7 +9,6 @@
     "account/assistants/connect-guides.tsx": 3,
     "account/organizations/[slug]/people/people-view.tsx": 1,
     "account/security/backup-codes-panel.tsx": 1,
-    "account/security/chat-recovery-card.tsx": 1,
     "account/security/two-factor-dialogs.tsx": 1,
     "account/sessions/device-dialog.tsx": 1,
     "account/sessions/sealed-devices-card.tsx": 1,

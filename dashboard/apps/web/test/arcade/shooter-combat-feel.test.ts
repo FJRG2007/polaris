@@ -134,11 +134,12 @@ describe("crouch", () => {
 });
 
 describe("recoil", () => {
-    it("kicks every gun hard enough to see, and settles back", () => {
+    it("kicks every gun a little, and settles back", () => {
         for (const weapon of [pistol, smg, rifle, shotgun]) {
             const state = createWeaponState(weapon);
             const shot = pullTrigger(state, 1, { down: true, random: () => 0.5 })!;
-            expect(shot.recoil!.pitch).toBeGreaterThanOrEqual(0.02);
+            expect(shot.recoil!.pitch).toBeGreaterThanOrEqual(0.008);
+            expect(shot.recoil!.pitch).toBeLessThanOrEqual(0.06);
             expect(state.recoilPitch).toBeGreaterThan(0);
             for (let i = 0; i < 120; i++) recoverRecoil(state, 1 / 60);
             expect([state.recoilPitch, state.bloom]).toEqual([0, 0]);

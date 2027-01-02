@@ -30,6 +30,8 @@ const actions = vi.hoisted(() => {
         "serverDetailAction",
         "getRunAction",
         "checkUpdatesAction",
+        "updateChangelogAction",
+        "installedChangelogAction",
         "readOwnerDomainAction",
         "dnsPropagationAction",
         "readCallAction",
@@ -285,7 +287,8 @@ vi.mock("@/app/(app)/admin/updates/actions", () => ({
         quietHour: 4
     }),
     saveSecurityUpdateAction: async () => ({}),
-    updateChangelogAction: async () => null,
+    updateChangelogAction: actions.updateChangelogAction,
+    installedChangelogAction: actions.installedChangelogAction,
     checkUpdatesAction: actions.checkUpdatesAction,
     ownVulnerabilitiesAction: actions.ownVulnerabilitiesAction
 }));
@@ -546,6 +549,8 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/automations/run": () => import("@/app/api/automations/run/route"),
     "/api/admin/settings/update-status": () =>
         import("@/app/api/admin/settings/update-status/route"),
+    "/api/admin/settings/update-changelog": () =>
+        import("@/app/api/admin/settings/update-changelog/route"),
     "/api/domains/owner-domain": () => import("@/app/api/domains/owner-domain/route"),
     "/api/domains/dns-propagation": () => import("@/app/api/domains/dns-propagation/route"),
     "/api/guest-call": () => import("@/app/api/guest-call/route"),
@@ -945,6 +950,30 @@ const CASES: Case[] = [
             ).updateStatus(false),
         action: "checkUpdatesAction",
         args: [false]
+    },
+    {
+        name: "what the update on offer carries",
+        path: "/api/admin/settings/update-changelog",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/admin/updates/update-polls")>(
+                    "@/app/(app)/admin/updates/update-polls"
+                )
+            ).availableChangelog("ccccccc"),
+        action: "updateChangelogAction",
+        args: ["ccccccc"]
+    },
+    {
+        name: "what the installed update changed",
+        path: "/api/admin/settings/update-changelog",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/admin/updates/update-polls")>(
+                    "@/app/(app)/admin/updates/update-polls"
+                )
+            ).installedChangelog(),
+        action: "installedChangelogAction",
+        args: []
     },
     {
         name: "a personal domain",
