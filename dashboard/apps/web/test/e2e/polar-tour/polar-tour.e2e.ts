@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import * as checks from "./support/checks";
 import { pastNewYear } from "../new-year-seen";
 import { STOPS, type Stop } from "./support/stops";
+import { hydrationProbe } from "./support/hydration-probe";
 import * as code from "../polar-code/support/session";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -83,6 +84,7 @@ async function open(locale: Locale, username: string, viewport: { width: number;
     });
     await pastNewYear(made);
     const signed = await code.signIn(made, username);
+    await made.addInitScript(hydrationProbe);
     watch(signed);
     return { context: made, page: signed };
 }
@@ -644,6 +646,13 @@ async function visit(
         const sent = await target.request.get(path);
         writeFileSync(join(OUT, `hydration-${stop.name}--${variant.name}.server.html`), await sent.text());
         writeFileSync(join(OUT, `hydration-${stop.name}--${variant.name}.browser.html`), await target.content());
+        const where = await target.evaluate(
+            () => (window as unknown as { __hydration?: string[] }).__hydration
+        );
+        writeFileSync(
+            join(OUT, `hydration-${stop.name}--${variant.name}.txt`),
+            (where ?? ["not seen"]).join("\n\n")
+        );
     }
     expect.soft(errors, `${label}: console errors`).toEqual([]);
 }
