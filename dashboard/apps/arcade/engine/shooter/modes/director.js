@@ -221,7 +221,7 @@ export class MatchDirector {
   }
 
   buildArena(map) {
-    const root = this.root = buildArenaScenery(map);
+    const root = this.root = buildArenaScenery(map, this.shooter.arenaKit?.() ?? null);
     this.flagMeshes = [];
     this.hillMesh = null;
     this.scene.add(root);
