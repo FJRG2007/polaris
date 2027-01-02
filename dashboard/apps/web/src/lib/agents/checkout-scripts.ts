@@ -330,7 +330,16 @@ export function pathsScript(workdir: string, step: GitStep, paths: readonly stri
  * (new files included, staged on a copy of the index so nothing changes). Files
  * that usually hold secrets, and lockfiles, are left out of the text.
  */
-export function diffScript(workdir: string, input: { all: boolean; amend: boolean }): string {
+export function diffScript(
+    workdir: string,
+    input: {
+        all: boolean;
+        amend: boolean;
+        /** The branch to compare with instead of the last commit: from where
+         *  this one left it, as a pull request shows it. */
+        against?: string;
+    }
+): string {
     const diff = "g diff --cached --no-color --no-ext-diff --no-textconv";
     const left = [".env*", "*.pem", "*.key", "*.lock", "package-lock.json", "pnpm-lock.yaml"]
         .map((name) => q(`:(exclude,glob)**/${name}`))
@@ -341,7 +350,11 @@ export function diffScript(workdir: string, input: { all: boolean; amend: boolea
         "dir=$(g rev-parse --git-dir 2>/dev/null) || { say nocheckout; exit 0; }",
         "tmp=$(mktemp -d 2>/dev/null) || { say failed; exit 0; }",
         "trap 'rm -rf -- \"$tmp\"' EXIT",
-        input.amend ? "base=HEAD^" : "base=HEAD",
+        input.against
+            ? `b=${q(input.against)}; base=$(g merge-base HEAD "refs/remotes/origin/$b" 2>/dev/null || g merge-base HEAD "refs/heads/$b" 2>/dev/null || g rev-parse --verify --quiet "refs/remotes/origin/$b") || { say failed; exit 0; }`
+            : input.amend
+              ? "base=HEAD^"
+              : "base=HEAD",
         // A repository with no commit yet, or none before the last one.
         'g rev-parse --verify --quiet "$base" >/dev/null || base=$(g hash-object -t tree /dev/null)',
         input.all

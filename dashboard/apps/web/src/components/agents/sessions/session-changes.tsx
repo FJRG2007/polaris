@@ -41,6 +41,7 @@ import {
     MessageSquare,
     RefreshCw,
     Send,
+    Sparkles,
     Undo2
 } from "lucide-react";
 import {
@@ -74,6 +75,7 @@ import {
     type SessionShipView
 } from "./actions";
 import * as polls from "./sessions-polls";
+import { writePull } from "./checkout-client";
 import { DiffReview, commentKey } from "./diff-review";
 import * as kept from "@/lib/agents/review-notes";
 import type { DiffSelection, LineComment } from "@/lib/agents/session-review-loop";
@@ -1205,6 +1207,7 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
     const [options, setOptions] = useState<SessionShipOptions | null>(null);
     const [base, setBase] = useState("");
     const [asDraft, setAsDraft] = useState(false);
+    const [writing, setWriting] = useState(false);
 
     const load = useCallback(async () => {
         const result = await runAction(() => sessionShipAction(session.id), setError);
@@ -1292,8 +1295,27 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
     }
 
     const ready = title.trim().length > 0;
+    /** Into the two boxes, to be read and changed before it is opened. */
+    const write = async () => {
+        if (writing || busy || !base) return;
+        setWriting(true);
+        setError(null);
+        const answer = await writePull(session.id, {
+            base,
+            template: options?.template ?? ""
+        }).catch(() => ({ ok: false as const, problem: "offline" as const }));
+        setWriting(false);
+        if (answer.ok) {
+            setTitle(answer.title || title);
+            setBody(answer.body);
+            return;
+        }
+        const known = ["busy", "limit", "no_model", "off", "nothing"] as const;
+        const problem = known.find((each) => each === answer.problem) ?? "failed";
+        setError(t(`session.ship.write.${problem}`));
+    };
     const submit = () => {
-        if (!ready || busy) return;
+        if (!ready || busy || writing) return;
         setError(null);
         startTransition(async () => {
             const result = await runAction(
@@ -1397,12 +1419,29 @@ export function ShipPullRequest({ session }: { session: SessionView }) {
                         <DialogFooter>
                             <Button
                                 variant="ghost"
+                                className="sm:me-auto"
+                                onClick={() => void write()}
+                                disabled={writing || busy || !base}
+                            >
+                                {writing ? (
+                                    <Loader2 className="size-4 shrink-0 animate-spin" />
+                                ) : (
+                                    <Sparkles className="size-4 shrink-0" />
+                                )}
+                                {t(writing ? "session.ship.write.writing" : "session.ship.write.button")}
+                            </Button>
+                            <Button
+                                variant="ghost"
                                 onClick={() => setDialog(false)}
                                 disabled={busy}
                             >
                                 {tcommon("actions.cancel")}
                             </Button>
-                            <Button onClick={submit} aria-disabled={!ready || busy} disabled={busy}>
+                            <Button
+                                onClick={submit}
+                                aria-disabled={!ready || busy || writing}
+                                disabled={busy || writing}
+                            >
                                 {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : null}
                                 {busy ? t("session.ship.opening") : t("session.ship.submit")}
                             </Button>

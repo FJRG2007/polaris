@@ -439,6 +439,37 @@ describe("the diff a commit message is written from", () => {
     );
 });
 
+describe("the diff a pull request is written from", () => {
+    it(
+        "holds the branch's commits and what is not committed yet, against where it left the base",
+        async () => {
+            const base = git("rev-parse", "--abbrev-ref", "HEAD");
+            const input = { all: true, amend: false, against: base };
+            expect(await checkout.sessionDiff(session, input)).toEqual({
+                ok: false,
+                problem: "nothing"
+            });
+            git("switch", "-qc", "feature/words");
+            fs.writeFileSync(at("committed.ts"), "committed line\n");
+            git("add", "-A");
+            git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "one");
+            fs.writeFileSync(at("loose.ts"), "loose line\n");
+            const read = await checkout.sessionDiff(session, input);
+            expect(read.ok && read.diff).toContain("committed line");
+            expect(read.ok && read.diff).toContain("loose line");
+            const missing = { ...input, against: "no/such'branch" };
+            expect(await checkout.sessionDiff(session, missing)).toEqual({
+                ok: false,
+                problem: "failed"
+            });
+            fs.rmSync(at("loose.ts"));
+            git("switch", "-q", base);
+            git("branch", "-qD", "feature/words");
+        },
+        SLOW
+    );
+});
+
 describe("a file uploaded from the reader's device", () => {
     it(
         "is written as it is, and replaces only when asked",

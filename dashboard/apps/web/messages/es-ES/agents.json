@@ -453,6 +453,16 @@
             "opened": "Pull request #{number} abierta",
             "existing": "Esta rama ya tenía la pull request #{number}, así que se enlaza esa.",
             "view": "Pull request #{number}",
+            "write": {
+                "button": "Redactar con Polar",
+                "writing": "Redactando...",
+                "busy": "Demasiados en un minuto. Espera un poco.",
+                "limit": "Has llegado al límite de uso de Polar.",
+                "no_model": "No hay ningún modelo para redactarlo.",
+                "off": "Tu cuenta no tiene acceso a Polar.",
+                "nothing": "La rama no tiene cambios que describir.",
+                "failed": "No se pudo redactar. Inténtalo de nuevo en un momento."
+            },
             "states": {
                 "open": "Abierta",
                 "closed": "Cerrada",

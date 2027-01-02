@@ -4,7 +4,7 @@
 import { sendAction } from "@/lib/poll-fetch";
 import type * as checkout from "@/lib/agents/session-checkout";
 import type * as extras from "@/lib/agents/session-extra";
-import type { CommitMessageAnswer } from "@/lib/polar/commit-message";
+import type { CommitMessageAnswer, PullTextAnswer } from "@/lib/polar/commit-message";
 import type { SearchInput } from "@/lib/agents/checkout-search";
 import type { CommittedFile } from "@/lib/agents/session-files";
 import type { GitStep, SyncStep, BringStep, HalfwayStep } from "@/lib/agents/checkout-scripts";
@@ -128,6 +128,9 @@ export const commit = (
 
 export const writeMessage = (sessionId: string, input: { all: boolean; amend: boolean }) =>
     ask<CommitMessageAnswer>("message", sessionId, input);
+
+export const writePull = (sessionId: string, input: { base: string; template: string }) =>
+    ask<PullTextAnswer>("pullText", sessionId, input);
 
 export const branches = (sessionId: string, signal?: AbortSignal) =>
     ask<Awaited<ReturnType<typeof checkout.sessionBranches>>>("branches", sessionId, {}, signal);

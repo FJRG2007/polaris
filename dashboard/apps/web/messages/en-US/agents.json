@@ -453,6 +453,16 @@
             "opened": "Pull request #{number} opened",
             "existing": "This branch already had pull request #{number}, so it is linked instead.",
             "view": "Pull request #{number}",
+            "write": {
+                "button": "Write with Polar",
+                "writing": "Writing...",
+                "busy": "Too many in a minute. Try again shortly.",
+                "limit": "Your Polar usage limit is reached.",
+                "no_model": "No model is set up to write it.",
+                "off": "Polar is not available to your account.",
+                "nothing": "The branch has no changes to describe.",
+                "failed": "It could not be written. Try again in a moment."
+            },
             "states": {
                 "open": "Open",
                 "closed": "Closed",

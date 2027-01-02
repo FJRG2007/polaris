@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { actionRoute } from "@/lib/poll-route";
 import { stopPortScript } from "@/lib/agents/port-stop";
 import { runInSession } from "@/lib/agents/session-runtime";
-import { writeCommitMessage } from "@/lib/polar/commit-message";
+import { writeCommitMessage, writePullText } from "@/lib/polar/commit-message";
 import { requirePermission } from "@/lib/session";
 import * as checkout from "@/lib/agents/session-checkout";
 import * as extras from "@/lib/agents/session-extra";
@@ -113,6 +113,11 @@ const STEPS: Record<string, (request: Request) => Promise<Response>> = {
     paths: step({ step: z.enum(GIT_STEPS), paths }, checkout.gitPaths, { maxBody: PATHS_BODY }),
     message: step({ all: z.boolean(), amend: z.boolean() }, (session, input, userId) =>
         writeCommitMessage(userId, session, input)
+    ),
+    pullText: step(
+        { base: z.string().trim().min(1).max(255), template: z.string().max(60_000) },
+        (session, input, userId) => writePullText(userId, session, input),
+        { maxBody: FILE_BODY }
     ),
     commit: step(
         { message: z.string().trim().min(1).max(10_000), all: z.boolean(), amend: z.boolean() },

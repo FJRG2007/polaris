@@ -322,10 +322,11 @@ export async function sessionUnlisted(
     return { ok: true, ignored: named("I"), links: named("L") };
 }
 
-/** What a commit would take, for a message to be written from. */
+/** What a commit would take, or a pull request into `against`, for its words
+ *  to be written from. */
 export async function sessionDiff(
     session: SessionView,
-    input: { all: boolean; amend: boolean }
+    input: { all: boolean; amend: boolean; against?: string }
 ): Promise<CheckoutAnswer<{ diff: string }>> {
     const ran = await run(session, (workdir) => scripts.diffScript(workdir, input), false);
     if ("problem" in ran) return no(ran.problem);
