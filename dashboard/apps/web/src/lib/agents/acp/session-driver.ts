@@ -21,6 +21,7 @@ import { NO_DRAFTS, type DraftSink } from "../session-drafts";
 import type * as acp from "@agentclientprotocol/sdk";
 import { connectAcp, supportsSteering, type AcpClient } from "./client";
 import type { HistoryRow } from "../transcript-decoders";
+import { acpMcpServers } from "./mcp-servers";
 import type { PermissionStatus } from "../session-permissions";
 import { elicitationQuestions, elicitationReply, type ElicitationReply } from "./elicitation";
 import { acpModeFor, modeOfAcp, type AcpBinding } from "./providers";
@@ -46,6 +47,9 @@ export interface DriverDeps {
     /** What `<binary> --version` printed on the session's machine, or null
      *  when it printed nothing a version can be read from. */
     version(sessionId: string, binary: string): Promise<string | null>;
+    /** The session's `mcp.json` for an agent that is handed its tool servers
+     *  here, or null for one that has them already. */
+    mcpFile?(sessionId: string): Promise<string | null>;
     /** Start (or restart) the agent with this launch line. */
     start(sessionId: string, argv: readonly string[]): Promise<void>;
     /**
@@ -538,6 +542,9 @@ export class AcpSessionDriver {
 
         try {
             const init = await client.initialize();
+            // A conversation without the tools is better than none.
+            const file = (await this.deps.mcpFile?.(this.sessionId).catch(() => null)) ?? null;
+            const tools = file ? acpMcpServers(file, init.agentCapabilities?.mcpCapabilities?.http === true) : [];
             let acpSessionId: string | null = null;
             let modes: readonly acp.SessionMode[] = [];
             let options: readonly acp.SessionConfigOption[] = [];
@@ -555,7 +562,7 @@ export class AcpSessionDriver {
             if (init.agentCapabilities?.loadSession && session.vendorSessionId) {
                 connection.acpSessionId = session.vendorSessionId;
                 try {
-                    const loaded = await client.loadSession(session.vendorSessionId, session.workdir);
+                    const loaded = await client.loadSession(session.vendorSessionId, session.workdir, tools);
                     acpSessionId = session.vendorSessionId;
                     modes = loaded.modes?.availableModes ?? [];
                     options = loaded.configOptions ?? [];
@@ -565,7 +572,7 @@ export class AcpSessionDriver {
                 }
             }
             if (!acpSessionId) {
-                const opened = await client.newSession(session.workdir);
+                const opened = await client.newSession(session.workdir, tools);
                 acpSessionId = opened.sessionId;
                 modes = opened.modes?.availableModes ?? [];
                 options = opened.configOptions ?? [];

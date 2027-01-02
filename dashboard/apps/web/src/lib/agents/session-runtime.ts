@@ -2955,6 +2955,18 @@ export async function sessionAcpPipe(sessionId: string): Promise<acpTransport.Pi
     });
 }
 
+/** The session's `mcp.json`, or null where its boot wrote none. It holds the
+ *  session's token: never logged, never sent anywhere but to its own agent. */
+export async function sessionMcpFile(sessionId: string): Promise<string | null> {
+    const placement = await sessionPlacement(sessionId);
+    if (!placement) return null;
+    const read = await runInSession(
+        sessionId,
+        `cat "${stateDirFor(placement)}/mcp.json" 2>/dev/null`
+    );
+    return read.code === 0 && read.output ? read.output : null;
+}
+
 /** Bring the agent back on its conversation, typed into the shell it left. */
 export async function resumeAgent(sessionId: string, vendorSessionId: string): Promise<void> {
     await wakeMachine(sessionId);

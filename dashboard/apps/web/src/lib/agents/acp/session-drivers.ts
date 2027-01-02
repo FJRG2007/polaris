@@ -20,6 +20,7 @@ import {
     noteChatConversation,
     runInSession,
     sessionAcpPipe,
+    sessionMcpFile,
     startAcpAgent
 } from "../session-runtime";
 import { acpSignalCommand } from "./pipe-commands";
@@ -148,6 +149,11 @@ const deps: DriverDeps = {
             withAgentPath(`${shellQuote(binary)} --version 2>/dev/null | head -c 200`)
         );
         return result.code === 0 ? result.output : null;
+    },
+    async mcpFile(sessionId) {
+        const row = await prisma.agentSession.findUnique({ where: { id: sessionId }, select: { cli: true } });
+        // Claude's launcher hands it the same file (CLAUDE_CHAT_SCRIPT).
+        return !row || row.cli === "claude" ? null : sessionMcpFile(sessionId);
     },
     start: startAcpAgent,
     resumeRefused: summaryForRefusedResume,

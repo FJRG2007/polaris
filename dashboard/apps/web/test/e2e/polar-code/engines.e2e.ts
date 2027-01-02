@@ -58,7 +58,13 @@ async function answersHola(agent: string, model: string | null): Promise<void> {
 describe("every engine answers hola", () => {
     it("Codex, on an OpenAI key", () => answersHola("codex", null));
 
-    it("OpenCode, on the deployment's model endpoint", () => answersHola("opencode", "enigma/e2e-model"));
+    it("OpenCode, on the deployment's model endpoint, with Polaris's tools", async () => {
+        await answersHola("opencode", "enigma/e2e-model");
+        const turn = s.agentTurns(await s.stubRequests()).find((request) =>
+            s.userTexts([request]).some((text) => text.includes("E2E-HOLA-opencode"))
+        );
+        expect(JSON.stringify(turn?.body.tools ?? [])).toMatch(/"name":"polaris[_-]/);
+    });
 
     it("Polaris's own agent, on the deployment's model endpoint", () => answersHola("polaris-native", "enigma/e2e-model"));
 });
