@@ -49,7 +49,7 @@ function roots(): string[] {
 }
 
 /** The source without its comments: a comment that names `<select>` draws none.
- *  A path pattern in a string (`**/*.ts`) opens no comment. */
+ *  The slash and star inside a path pattern in a string open no comment. */
 function code(text: string): string {
     return text.replace(/(?<=^|[\s{(,;])\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 }
