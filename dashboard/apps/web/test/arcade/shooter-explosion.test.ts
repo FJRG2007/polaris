@@ -1,5 +1,5 @@
 // An exploding car: it happens once however often it is told, shakes by distance, and its shell stays while seen.
-import * as THREE from "three/webgpu";
+import * as THREE from "../../../arcade/node_modules/three/build/three.webgpu.js";
 import { describe, expect, it } from "vitest";
 import { Explosions, MOST_WRECKS, shakeAt, spentWrecks } from "../../../arcade/engine/shooter/vehicles/explosion.js";
 
