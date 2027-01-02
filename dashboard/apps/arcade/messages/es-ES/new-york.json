@@ -242,7 +242,8 @@
         "weapons": "Armas",
         "enter": "Subir",
         "exit": "Subir o bajar",
-        "padUse": "Subir o bajar"
+        "padUse": "Subir o bajar",
+        "padInventory": "Inventario"
     },
     "hudEditor": {
         "help": "Arrastra cualquier parte del HUD para moverla",
@@ -295,7 +296,9 @@
             "exit": "Bajar",
             "map": "Callejero",
             "menu": "Menú",
-            "weapon": "Arma {number}"
+            "weapon": "Arma {number}",
+            "inventory": "Inventario",
+            "shield": "Usar escudo"
         },
         "lobby": "Cambiar modo"
     },
@@ -325,9 +328,7 @@
     },
     "shooter": {
         "card": {
-            "damage": "Daño {value}",
-            "range": "Alcance {value} m",
-            "walk": "Pásale por encima"
+            "take": "{key} para cogerlo"
         },
         "feed": {
             "you": "Tú",
@@ -354,7 +355,7 @@
             "fast": "Frena para bajar",
             "airborne": "Aterriza para bajar"
         },
-        "hint": "Clic derecho para apuntar, izquierdo para disparar, R recarga, rueda o 1-4 cambia de arma (otra vez para usar los puños)",
+        "hint": "Clic derecho apunta, izquierdo dispara, R recarga, rueda o 1-5 cambia, E recoge, Tab inventario",
         "health": "Salud",
         "shield": "Escudo",
         "reloading": "Recargando",
@@ -366,7 +367,8 @@
             "pistol": "Pistola",
             "smg": "SMG",
             "rifle": "Fusil",
-            "shotgun": "Escopeta"
+            "shotgun": "Escopeta",
+            "sniper": "Francotirador"
         },
         "outOfAmmo": "Sin munición",
         "standing": "{players} vivos · {teams} equipos",
@@ -379,7 +381,8 @@
         "ammo": {
             "light": "+{rounds} balas ligeras",
             "medium": "+{rounds} balas medianas",
-            "shells": "+{rounds} cartuchos"
+            "shells": "+{rounds} cartuchos",
+            "heavy": "+{rounds} munición pesada"
         },
         "rarity": {
             "common": "Común",
@@ -394,7 +397,9 @@
             "drop": "Abrir suministros",
             "light": "Abrir balas ligeras",
             "medium": "Abrir balas medianas",
-            "shells": "Abrir cartuchos"
+            "shells": "Abrir cartuchos",
+            "item": "Recoger",
+            "heavy": "Abrir caja pesada"
         },
         "score": {
             "teams": "Tú {you} - {them} Ellos (a {target})",
@@ -409,7 +414,39 @@
         "zoneNext": "El círculo se cierra en {time}",
         "zoneClosing": "Círculo cerrándose {time}",
         "zoneLast": "Último círculo",
-        "vehicleHealth": "Vehículo"
+        "vehicleHealth": "Vehículo",
+        "inventory": {
+            "title": "Inventario",
+            "close": "Cerrar",
+            "empty": "Vacío",
+            "damage": "Daño",
+            "rate": "Cadencia",
+            "range": "Alcance",
+            "magazine": "Cargador",
+            "reload": "Recarga",
+            "ammo": "Balas",
+            "type": {
+                "light": "Bala ligera",
+                "medium": "Munición media",
+                "shells": "Cartuchos",
+                "heavy": "Bala pesada"
+            },
+            "equip": "Equipar",
+            "held": "En mano",
+            "drop": "Soltar",
+            "half": "Soltar mitad",
+            "all": "Soltar todo",
+            "use": "Usar escudo",
+            "earlier": "Mover antes",
+            "later": "Mover después",
+            "rounds": "Balas",
+            "items": "Consumibles",
+            "noItems": "Sin consumibles",
+            "cell": "Célula escudo +{amount}",
+            "stowed": "Célula guardada: {key} la usa",
+            "full": "No caben más células",
+            "hint": "{key} usa una célula"
+        }
     },
     "lobby": {
         "hostPick": "El anfitrión elige el modo",

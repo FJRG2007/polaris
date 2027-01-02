@@ -8,7 +8,7 @@ import { CombatHud } from '../ui/combat-hud.js';
 import { hudState } from '../ui/hud-state.js';
 import { screenPoint } from '../ui/screen-point.js';
 import { crouchProfile } from '../player/player-rules.js';
-import { addAmmo, createWeaponState, currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
+import { currentSpread, isReloading, pullTrigger, recoverRecoil, startReload } from './weapons.js';
 import {
   AI, TEMPERAMENTS, coolWanted, createCrewMember, createWanted, damageMember, findCover, pickTarget, pickTemperament, raiseWanted,
   stars, think
@@ -30,6 +30,7 @@ import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehi
 import { createDamageFx } from '../vehicles/damage-fx.js';
 import { createKillFeed, feedText } from '../ui/kill-feed.js';
 import { createLootCard, lootLines } from '../ui/loot-card.js';
+import * as bag from './inventory.js';
 import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
@@ -46,7 +47,7 @@ import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
 // The weapons are models (weapon-models.js): in the hand in third person, on the screen in first person. Flashes,
 // tracers, sparks and bullet holes are pooled (shot-effects.js).
 
-import { bindings, canonical, nextState } from '../input/keybindings.js';
+import { bindings, canonical, keyLabel, nextState } from '../input/keybindings.js';
 const EYE = 1.6;
 const NEAR_RADIUS = 160;
 const SENSE_INTERVAL = 0.2;
@@ -76,6 +77,8 @@ const isPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y) && Number.
 // The first-person weapon is drawn this much smaller and nearer: it looks the same size and never reaches a wall
 const VIEW_SCALE = 0.4;
 const SWITCH_SECONDS = 0.25;
+// Metres from which a thing on the ground can be picked up
+const PICK_REACH = 2;
 
 function crewMaterial(color, emissive = 0x000000) {
   return new THREE.MeshStandardNodeMaterial({ color, roughness: 0.7, metalness: 0.05, emissive });
@@ -128,8 +131,9 @@ class Shooter {
     this.root.name = 'Shooter';
     scene.add(this.root);
 
-    this.current = this.order[0];
-    this.inventory = { [this.current]: createWeaponState(this.weapons[this.current]) };
+    // The number keys' order, which the inventory can rearrange
+    this.slots = [...this.order];
+    this.resetLoadout();
     this.vitals = createVitals(theme.vitals);
     this.damageNumbers = createDamageNumbers();
     this.hurt = 0;
@@ -140,7 +144,6 @@ class Shooter {
     // The open city waits before anybody comes
     this.nextSpawnAt = 20;
     // Fists: the weapon put away, and the run of punches being thrown
-    this.unarmed = false;
     this.punchedAt = -Infinity;
     this.combo = 0;
     this.civilians = null; // the passers-by: { targets, hurt, punch, bodies, shove } (pedestrian-system.js)
@@ -151,7 +154,6 @@ class Shooter {
     this.holdReinforce = false; // a royale's bots come in as they land
     this.weaponLock = false; // a gun game hands out the weapon
     this.onMatchEnd = null; // (result) => void, once a match is decided
-    this.ammoStash = {};
     this.grid = null;
     this.senseTimer = 0;
     this.heardShotAt = null;
@@ -161,7 +163,7 @@ class Shooter {
     this.brawlTarget = { x: 0, z: 0, blocked: (x, z) => this.blocked(x, z) };
     this.input = { fire: false, aim: false, padFire: false, padAim: false, touchFire: false, touchAim: false };
     this.pad = null; // () => the pad in use, the paired phone's included (main.js)
-    this.padWas = { reload: false, weapon: false };
+    this.padWas = { reload: false, weapon: false, cell: false };
     // Called for each of the player's rounds as { weapon, from, to }, for a game to send to its room
     this.onShot = null;
 
@@ -215,7 +217,8 @@ class Shooter {
       root: this.root, weapons: this.weapons, blocked: (x, z) => this.blocked(x, z), ground: (x, z) => this.groundAt(x, z)
     }) : null;
     // What the interact key finds here (vehicles/interaction.js)
-    if (this.loot) controllerManager.loot = { find: () => this.lootAt(), open: (found) => this.openLoot(found) };
+    // What the interact key finds: a chest to open, or a thing on the ground to pick up
+    controllerManager.loot = { find: () => this.lootAt(), open: (found) => (found.type === 'item' ? this.pickUp(found.pickup) : this.openLoot(found)) };
 
     this.buildHud();
     this.feedback = new CombatFeedback(this.hudRoot, this.hud.hit);
@@ -286,7 +289,7 @@ class Shooter {
     this.renderStanding();
     this.renderBoard();
     this.combatHud.render(hudState({
-      vitals: this.vitals, order: this.order, inventory: this.inventory, current: this.unarmed ? null : this.current, time: this.time
+      vitals: this.vitals, order: this.slots, inventory: this.inventory, current: this.unarmed ? null : this.current, time: this.time
     }));
     const ridden = this.controllerManager.activeMode;
     const driven = ridden === 'person' ? null : this.controllerManager.entities?.[ridden];
@@ -566,7 +569,7 @@ class Shooter {
       const code = canonical(e.code);
       if (!code) return;
       // Crouched with Ctrl, a weapon key is still the game's and not the browser's (Ctrl+R reloads the page)
-      if (e.ctrlKey && this.enabled() && /^(KeyR|KeyG|Digit[1-4])$/.test(code)) e.preventDefault();
+      if (e.ctrlKey && this.enabled() && /^(KeyR|KeyG|KeyQ|Digit[1-5])$/.test(code)) e.preventDefault();
       this.press(code, true);
     });
     window.addEventListener('keyup', (e) => {
@@ -584,7 +587,8 @@ class Shooter {
     else if (!down || !this.enabled()) return;
     else if (code === 'KeyR') this.reload();
     else if (code === 'KeyG') this.cycle(1);
-    else if (/^Digit[1-4]$/.test(code)) this.equip(this.order[Number(code.slice(5)) - 1]);
+    else if (code === 'KeyQ') this.useCell();
+    else if (/^Digit[1-5]$/.test(code)) this.equip(this.slots[Number(code.slice(5)) - 1]);
   }
 
   readPad() {
@@ -599,7 +603,10 @@ class Shooter {
     const step = value(15) > 0.5 ? 1 : value(14) > 0.5 ? -1 : 0;
     if (reload && !this.padWas.reload) this.reload();
     if (step && !this.padWas.weapon) this.cycle(step);
-    this.padWas = { reload, weapon: Boolean(step) };
+    // Down on the d-pad uses a shield cell
+    const cell = value(13) > 0.5;
+    if (cell && !this.padWas.cell) this.useCell();
+    this.padWas = { reload, weapon: Boolean(step), cell };
   }
 
   /** A shooting button on the screen pressed or let go (touch-controls.js). */
@@ -619,7 +626,7 @@ class Shooter {
 
   /** The next of what is carried, bare fists among them. */
   cycle(step) {
-    const slots = [...this.order.filter((id) => this.inventory[id]), null];
+    const slots = [...this.slots.filter((id) => this.inventory[id]), null];
     const held = slots.indexOf(this.unarmed ? null : this.current);
     const next = slots[(held + step + slots.length) % slots.length];
     if (next) this.equip(next);
@@ -954,11 +961,7 @@ class Shooter {
     this.respawn();
     this.deadUntil = 0;
     this.matchEndsAt = 0;
-    this.current = this.order[0];
-    this.unarmed = false;
-    this.inventory = { [this.current]: createWeaponState(this.weapons[this.current]) };
-    this.anim.shown = null;
-    this.ammoStash = {};
+    this.resetLoadout();
     for (const p of this.pickups) this.root.remove(p.mesh);
     this.pickups = [];
     this.loot?.reset(this.time, seed);
@@ -1013,9 +1016,106 @@ class Shooter {
 
   // Loot
 
+  /** What the interact key would open or take where the player stands. */
   lootAt() {
     if (this.deadUntil > this.time || this.controllerManager.activeMode !== 'person') return null;
-    return this.loot.find(this.controllerManager.entities.person.position);
+    const at = this.controllerManager.entities.person.position;
+    const chest = this.loot?.find(at);
+    if (chest) return chest;
+    const pickup = this.nearestPickup(at, PICK_REACH);
+    return pickup ? { type: 'item', pickup, x: pickup.x, z: pickup.z } : null;
+  }
+
+  nearestPickup(at, reach) {
+    let near = null, best = reach;
+    for (const p of this.pickups) {
+      const distance = Math.hypot(p.x - at.x, p.z - at.z);
+      if (distance <= best) [near, best] = [p, distance];
+    }
+    return near;
+  }
+
+  /** Takes one thing off the ground; in a session it is this player's only once the host says so. */
+  pickUp(pickup) {
+    const i = this.pickups.indexOf(pickup);
+    if (i < 0) return;
+    if (pickup.kind === 'shield' && bag.cellCount(this.cells) >= bag.MOST_CELLS) {
+      this.say(t('shooter.inventory.full'), 1.6);
+      return;
+    }
+    this.sfx.feedback('magIn');
+    if (this.net) {
+      this.net.take(pickup);
+      return;
+    }
+    this.pickups.splice(i, 1);
+    this.root.remove(pickup.mesh);
+    this.grant(pickup);
+  }
+
+  // The inventory
+
+  /** The weapon a match (or a gun game's ladder) starts with, and nothing else carried. */
+  resetLoadout(weapon = this.order[0]) {
+    this.ammo = {};
+    this.cells = {};
+    this.current = weapon;
+    this.unarmed = false;
+    this.inventory = { [weapon]: bag.carriedWeapon(this.weapons[weapon], this.ammo) };
+    if (this.anim) this.anim.shown = null;
+  }
+
+  moveSlot(id, step) {
+    this.slots = bag.moveSlot(this.slots, id, step);
+  }
+
+  /** The last weapon stays: something is always there to put back in hand. */
+  canDrop(id) {
+    return Boolean(this.inventory[id]) && !this.weaponLock && Object.keys(this.inventory).length > 1 && this.deadUntil <= this.time;
+  }
+
+  dropWeapon(id) {
+    if (!this.canDrop(id)) return;
+    const { rarity = 'common', magazine } = this.inventory[id];
+    delete this.inventory[id];
+    if (this.current === id) {
+      this.current = this.slots.find((slot) => this.inventory[slot]);
+      this.anim.shown = null;
+    }
+    this.throwDown({ kind: 'weapon', weapon: id, rarity, rounds: magazine });
+  }
+
+  dropAmmo(ammo, rounds) {
+    if (this.deadUntil > this.time) return;
+    const out = bag.takeRounds(this.ammo, ammo, rounds);
+    if (out) this.throwDown({ kind: 'ammo', ammo, rounds: out });
+  }
+
+  canUseCell() {
+    return this.deadUntil <= this.time && this.vitals.shield < this.vitals.rules.shield && bag.cellCount(this.cells) > 0;
+  }
+
+  useCell(amount = Object.keys(this.cells)[0]) {
+    if (!this.canUseCell() || !bag.removeCell(this.cells, amount)) return;
+    this.vitals.shield = Math.min(this.vitals.rules.shield, this.vitals.shield + Number(amount));
+    this.say(t('shooter.shieldPicked'), 1.6);
+  }
+
+  dropCell(amount) {
+    if (this.deadUntil > this.time || !bag.removeCell(this.cells, amount)) return;
+    this.throwDown({ kind: 'shield', amount: Number(amount) });
+  }
+
+  /** Puts a thing on the ground a step ahead, for anybody in the session to take. */
+  throwDown(item) {
+    const forward = this.viewForward();
+    const length = Math.hypot(forward.x, forward.z) || 1;
+    const scatter = (Math.random() - 0.5) * 0.8;
+    let x = this.player.x + (forward.x * 1.5 - forward.z * scatter) / length;
+    let z = this.player.z + (forward.z * 1.5 + forward.x * scatter) / length;
+    if (this.blocked(x, z)) [x, z] = [this.player.x, this.player.z];
+    if (this.net) this.net.spawn([{ ...item, x, z }]);
+    else this.dropItem(x, z, item, this.groundAt(x, z));
   }
 
   /** Spills what a chest holds on the ground in front of it, towards the player. */
@@ -1298,7 +1398,7 @@ class Shooter {
     else this.dropPickup(member.x + 0.6, member.z, member.weapon, this.groundAt(member.x + 0.6, member.z));
   }
 
-  dropPickup(x, z, weapon, y, rarity = 'common') {
+  dropPickup(x, z, weapon, y, rarity = 'common', rounds) {
     const mesh = new THREE.Group();
     const model = createWeaponModel(this.weapons[weapon].model);
     model.scale.setScalar(1.6);
@@ -1309,7 +1409,7 @@ class Shooter {
     mesh.add(model, ring, glow);
     mesh.position.set(x, y + 0.4, z);
     this.root.add(mesh);
-    this.pickups.push({ kind: 'weapon', x, z, y: mesh.position.y, weapon, rarity, mesh });
+    this.pickups.push({ kind: 'weapon', x, z, y: mesh.position.y, weapon, rarity, rounds, mesh });
   }
 
   rarityGlow(rarity) {
@@ -1326,7 +1426,7 @@ class Shooter {
   /** One of the host's things on the ground, unless it is here already. */
   addItem(item) {
     if (this.pickups.some((p) => p.id === item.id) || (item.kind === 'weapon' && !Object.hasOwn(this.weapons, item.weapon))) return;
-    if (item.kind === 'weapon') this.dropPickup(item.x, item.z, item.weapon, this.groundAt(item.x, item.z), Object.hasOwn(RARITIES, item.rarity ?? '') ? item.rarity : 'common');
+    if (item.kind === 'weapon') this.dropPickup(item.x, item.z, item.weapon, this.groundAt(item.x, item.z), Object.hasOwn(RARITIES, item.rarity ?? '') ? item.rarity : 'common', item.rounds);
     else this.dropItem(item.x, item.z, item, this.groundAt(item.x, item.z));
     this.pickups.at(-1).id = item.id;
   }
@@ -1348,7 +1448,7 @@ class Shooter {
 
   dropItem(x, z, item, y) {
     if (item.kind === 'weapon') {
-      this.dropPickup(x, z, item.weapon, y, item.rarity);
+      this.dropPickup(x, z, item.weapon, y, item.rarity, item.rounds);
       return;
     }
     const mesh = new THREE.Group();
@@ -1358,68 +1458,68 @@ class Shooter {
     this.pickups.push({ ...item, x, z, y: mesh.position.y, mesh });
   }
 
-  /** A weapon taken: a new one, a better copy of one carried, or its rounds. */
-  takeWeapon(id, rarity = 'common') {
+  /**
+   * A weapon taken: a new one, or the one already carried swapped for a copy of another rarity (the old one is left
+   * on the ground). A copy of the same rarity is only worth its rounds. `rounds` is what a dropped one had loaded;
+   * without it the weapon is fresh loot and brings its own reserve.
+   */
+  takeWeapon(id, rarity = 'common', rounds) {
     const weapon = this.weapons[id];
-    let state = this.inventory[id];
+    const fresh = rounds === undefined || rounds === null;
+    const magazine = fresh ? weapon.magazine : Math.min(rounds, weapon.magazine);
+    const state = this.inventory[id];
     if (!state) {
-      state = this.inventory[id] = createWeaponState(weapon);
+      this.inventory[id] = bag.carriedWeapon(weapon, this.ammo, { magazine, rarity, fresh });
+    } else if ((state.rarity ?? 'common') !== rarity) {
+      const old = { kind: 'weapon', weapon: id, rarity: state.rarity ?? 'common', rounds: state.magazine };
       state.rarity = rarity;
-      addAmmo(state, this.ammoStash[ammoOf(weapon)] ?? 0);
-      return;
-    }
-    if (RARITIES[rarity].rank > RARITIES[state.rarity ?? 'common'].rank) state.rarity = rarity;
-    addAmmo(state, weapon.magazine * 2);
+      state.magazine = magazine;
+      state.reloadingUntil = 0;
+      this.throwDown(old);
+    } else this.takeAmmo(ammoOf(weapon), fresh ? weapon.magazine * 2 : magazine);
   }
 
-  /** Rounds go to every carried weapon that takes them, and wait for one found later. */
+  /** Rounds go into their type's pool, up to what can be carried. */
   takeAmmo(ammo, rounds) {
-    this.ammoStash[ammo] = Math.min(rounds * 4, (this.ammoStash[ammo] ?? 0) + rounds);
-    for (const state of Object.values(this.inventory)) {
-      if (ammoOf(state.weapon) === ammo) addAmmo(state, rounds);
-    }
+    this.ammo[ammo] = Math.min(bag.ammoCap(this.weapons, ammo), (this.ammo[ammo] ?? 0) + rounds);
   }
 
-  /** What walking over a thing gives. */
+  /** What picking a thing up gives. */
   grant(p) {
     if (p.kind === 'ammo') {
       this.takeAmmo(p.ammo, p.rounds);
       this.say(t(`shooter.ammo.${p.ammo}`, { rounds: p.rounds }), 1.6);
     } else if (p.kind === 'shield') {
-      this.vitals.shield = Math.min(this.vitals.rules.shield, this.vitals.shield + p.amount);
-      this.say(t('shooter.shieldPicked'), 1.6);
+      // A session may hand over one more than fits: it is put back down
+      if (bag.addCell(this.cells, p.amount)) this.say(t('shooter.inventory.stowed', { key: keyLabel(bindings.keys.shield, t) }), 2);
+      else this.throwDown({ kind: 'shield', amount: p.amount });
     } else {
-      this.takeWeapon(p.weapon, p.rarity);
+      this.takeWeapon(p.weapon, p.rarity, p.rounds);
       const name = t(`shooter.weapons.${p.weapon}`);
       const weapon = p.rarity && p.rarity !== 'common' ? `${name} (${t(`shooter.rarity.${p.rarity}`)})` : name;
       this.say(t('shooter.picked', { weapon }), 1.6);
     }
   }
 
-  /** Says what the nearest thing on the ground is, over it. */
+  /** Says what the nearest thing on the ground is, over it, measured against the same slot or what is in hand. */
   renderLootCard() {
-    let near = null, best = 7;
-    for (const p of this.pickups) {
-      const distance = Math.hypot(p.x - this.player.x, p.z - this.player.z);
-      if (distance < best) [near, best] = [p, distance];
-    }
+    const near = this.nearestPickup(this.player, 7);
     const at = near && screenPoint({ x: near.x, y: near.y + 0.8, z: near.z }, this.cameraSystem.camera, window.innerWidth, window.innerHeight, _screen);
-    this.lootCard.show(at ? lootLines(near, this.weapons, this.unarmed ? null : this.weapons[this.current]) : null, at, near?.rarity);
+    if (!at) {
+      this.lootCard.show(null);
+      return;
+    }
+    const carried = near.kind === 'weapon' ? this.inventory[near.weapon] : null;
+    const held = carried ?? (this.unarmed ? null : this.inventory[this.current]);
+    const reach = Math.hypot(near.x - this.player.x, near.z - this.player.z) <= PICK_REACH;
+    this.lootCard.show(lootLines(near, this.weapons, held, reach ? keyLabel(bindings.keys.interact, t) : null), at, near.rarity);
   }
 
-  collectPickups(player) {
-    for (let i = this.pickups.length - 1; i >= 0; i--) {
-      const p = this.pickups[i];
+  /** Things on the ground turn and float, to be seen. Nothing is taken by walking over it. */
+  animatePickups() {
+    for (const p of this.pickups) {
       p.mesh.rotation.y += 0.04;
       p.mesh.position.y = p.y + 0.08 * Math.sin(this.time * 2.4 + p.x);
-      if (Math.hypot(p.x - player.x, p.z - player.z) > 1.6 || this.controllerManager.activeMode !== 'person') continue;
-      if (this.net) {
-        this.net.take(p);
-        continue;
-      }
-      this.grant(p);
-      this.root.remove(p.mesh);
-      this.pickups.splice(i, 1);
     }
   }
 
@@ -1826,8 +1926,8 @@ class Shooter {
 
     if (on) {
       this.fire(camera, player);
-      this.collectPickups(player);
     }
+    this.animatePickups();
     // A match goes on whatever the player is looking at; the open city's crews come only while they can be fought
     if (on || this.match) this.reinforce(player);
     if (!this.match?.arena && this.loot?.update(this.time, dt, player, (x, z) => this.inArena(x, z)) === 'announce') {

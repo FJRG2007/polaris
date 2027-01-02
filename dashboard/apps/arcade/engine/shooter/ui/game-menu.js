@@ -7,7 +7,7 @@
 import { t, formatNumber, onLocaleChange } from '../i18n.js';
 import { callAction, callControls, exitAvailable, exitGame, onCallControls, onExitAvailability } from '../embed.js';
 
-import { bindings, canonical, keyLabel } from '../input/keybindings.js';
+import { DEFAULT_BINDINGS, bindings, canonical, keyLabel } from '../input/keybindings.js';
 const VIEWS = ['main', 'graphics', 'controls', 'sound'];
 const FOCUSABLE = 'button:not([hidden]):not(:disabled), input:not(:disabled)';
 
@@ -123,9 +123,9 @@ class GameMenu {
 
   onKey(e) {
     if (!this.isOpen) {
-      // Tab opens it too, from the game itself; on a focused control it still moves the focus
+      // The menu's own key opens it too, from the game itself
       const inGame = !document.activeElement || document.activeElement === document.body || document.activeElement.tagName === 'CANVAS';
-      if ((e.code !== 'Escape' && !(canonical(e.code) === 'Tab' && inGame)) || e.repeat || this.blocked()) return;
+      if ((e.code !== 'Escape' && !(canonical(e.code) === DEFAULT_BINDINGS.menu && inGame)) || e.repeat || this.blocked()) return;
       e.preventDefault();
       this.open();
       return;

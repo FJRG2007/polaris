@@ -5,8 +5,8 @@ import { onConfigure, storageKey } from '../config.js';
 
 const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', backward: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', jump: 'Space', crouch: 'KeyC',
-  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', exit: 'KeyF', map: 'KeyM', menu: 'Tab',
-  weapon1: 'Digit1', weapon2: 'Digit2', weapon3: 'Digit3', weapon4: 'Digit4'
+  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', exit: 'KeyF', map: 'KeyM', menu: 'KeyP', inventory: 'Tab', shield: 'KeyQ',
+  weapon1: 'Digit1', weapon2: 'Digit2', weapon3: 'Digit3', weapon4: 'Digit4', weapon5: 'Digit5'
 });
 
 // Sprint and aim are held, crouch is switched, as on a PC shooter
@@ -15,7 +15,7 @@ const DEFAULT_MODES = Object.freeze({ crouch: 'toggle', sprint: 'hold', aim: 'ho
 // Only the weapon's own actions are read from mouse buttons
 const MOUSE_ACTIONS = new Set(['fire', 'aim', 'reload']);
 // A second key an action answers to while no binding claims it: Ctrl crouches too, as on a PC battle royale
-const ALSO = Object.freeze({ ControlLeft: 'crouch' });
+const ALSO = Object.freeze({ ControlLeft: 'crouch', KeyI: 'inventory' });
 const TWINS = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft' };
 const CODE = /^(Key[A-Z]|Digit\d|Numpad\w+|F\d{1,2}|Arrow\w+|Mouse[0-4]|Space|Tab|Enter|CapsLock|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Backquote|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|Backslash|IntlBackslash)$/;
 
@@ -30,6 +30,8 @@ function load() {
   Object.assign(modes, DEFAULT_MODES);
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(storageKey('controls'))); } catch { /* Storage is optional, and may hold anything. */ }
+  // Tab was the menu's before there was an inventory: a set saved then hands it over
+  if (saved?.keys?.menu === 'Tab' && !saved.keys.inventory) delete saved.keys.menu;
   for (const action of Object.keys(DEFAULT_BINDINGS)) {
     if (allowed(action, saved?.keys?.[action])) keys[action] = saved.keys[action];
   }

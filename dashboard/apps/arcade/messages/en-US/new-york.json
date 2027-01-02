@@ -242,7 +242,8 @@
         "weapons": "Weapons",
         "enter": "Get in",
         "exit": "Get in or out",
-        "padUse": "Get in or out"
+        "padUse": "Get in or out",
+        "padInventory": "Inventory"
     },
     "hudEditor": {
         "help": "Drag any part of the HUD to move it",
@@ -295,7 +296,9 @@
             "exit": "Get out",
             "map": "Street map",
             "menu": "Menu",
-            "weapon": "Weapon {number}"
+            "weapon": "Weapon {number}",
+            "inventory": "Inventory",
+            "shield": "Use shield"
         },
         "lobby": "Change mode"
     },
@@ -325,9 +328,7 @@
     },
     "shooter": {
         "card": {
-            "damage": "Damage {value}",
-            "range": "Range {value} m",
-            "walk": "Walk over it to take it"
+            "take": "{key} to take it"
         },
         "feed": {
             "you": "You",
@@ -354,7 +355,7 @@
             "fast": "Slow down to get out",
             "airborne": "Land to get out"
         },
-        "hint": "Right mouse to aim, left mouse to fire, R to reload, wheel or 1-4 to switch weapon (again to fight with your fists)",
+        "hint": "Right mouse to aim, left to fire, R to reload, wheel or 1-5 to switch, E to pick up, Tab for inventory",
         "health": "Health",
         "shield": "Shield",
         "reloading": "Reloading",
@@ -366,7 +367,8 @@
             "pistol": "Pistol",
             "smg": "SMG",
             "rifle": "Rifle",
-            "shotgun": "Shotgun"
+            "shotgun": "Shotgun",
+            "sniper": "Sniper rifle"
         },
         "outOfAmmo": "Out of ammo",
         "standing": "{players} alive · {teams} teams",
@@ -379,7 +381,8 @@
         "ammo": {
             "light": "+{rounds} light ammo",
             "medium": "+{rounds} medium ammo",
-            "shells": "+{rounds} shells"
+            "shells": "+{rounds} shells",
+            "heavy": "+{rounds} heavy ammo"
         },
         "rarity": {
             "common": "Common",
@@ -394,7 +397,9 @@
             "drop": "Open supply drop",
             "light": "Open light ammo box",
             "medium": "Open medium ammo box",
-            "shells": "Open shell box"
+            "shells": "Open shell box",
+            "item": "Pick up",
+            "heavy": "Open heavy ammo box"
         },
         "score": {
             "teams": "You {you} - {them} Them (to {target})",
@@ -409,7 +414,39 @@
         "zoneNext": "Circle closes in {time}",
         "zoneClosing": "Circle closing {time}",
         "zoneLast": "Final circle",
-        "vehicleHealth": "Vehicle"
+        "vehicleHealth": "Vehicle",
+        "inventory": {
+            "title": "Inventory",
+            "close": "Close",
+            "empty": "Empty",
+            "damage": "Damage",
+            "rate": "Fire rate",
+            "range": "Range",
+            "magazine": "Magazine",
+            "reload": "Reload",
+            "ammo": "Ammo",
+            "type": {
+                "light": "Light ammo",
+                "medium": "Medium ammo",
+                "shells": "Shells",
+                "heavy": "Heavy ammo"
+            },
+            "equip": "Equip",
+            "held": "In hand",
+            "drop": "Drop",
+            "half": "Drop half",
+            "all": "Drop all",
+            "use": "Use shield",
+            "earlier": "Move earlier",
+            "later": "Move later",
+            "rounds": "Rounds",
+            "items": "Consumables",
+            "noItems": "No consumables",
+            "cell": "Shield cell +{amount}",
+            "stowed": "Shield cell stowed: {key} to use",
+            "full": "No room for more cells",
+            "hint": "{key} uses a shield cell"
+        }
     },
     "lobby": {
         "hostPick": "The host picks the mode",

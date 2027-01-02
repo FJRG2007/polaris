@@ -1,23 +1,25 @@
 // What a thing on the ground is, said over it: its name, rarity, what it does and how it compares with what is held.
-import { t } from '../i18n.js';
+import { formatNumber, t } from '../i18n.js';
 import { RARITIES } from '../combat/loot.js';
+import { compareStats, weaponStats } from '../combat/inventory.js';
 
-const damageOf = (weapon, rarity) => Math.round(weapon.damage * weapon.pellets * (RARITIES[rarity]?.damage ?? 1));
+const UNITS = { damage: '', rate: '/s', range: ' m', magazine: '', reload: ' s' };
 
-/** The lines of a pickup's card; `held` is the weapon in hand, or null. */
-export function lootLines(pickup, weapons, held) {
+/** The lines of a pickup's card; `held` is the carried weapon to measure it against, `key` what takes it from here. */
+export function lootLines(pickup, weapons, held, key) {
   const { kind, weapon, rarity = 'common', ammo, rounds, amount } = pickup;
-  if (kind === 'ammo') return [t(`shooter.ammo.${ammo}`, { rounds }), t('shooter.card.walk')];
-  if (kind === 'shield') return [`${t('shooter.shield')} +${amount}`, t('shooter.card.walk')];
-  const found = weapons[weapon];
-  const damage = damageOf(found, rarity);
-  const now = held && held.id !== weapon ? damageOf(held, 'common') : damage;
-  const arrow = damage > now ? ' ▲' : damage < now ? ' ▼' : '';
-  return [
-    `${t(`shooter.weapons.${weapon}`)} · ${t(`shooter.rarity.${rarity}`)}`,
-    `${t('shooter.card.damage', { value: damage })}${arrow} · ${t('shooter.card.range', { value: found.range })}`,
-    t('shooter.card.walk')
-  ];
+  const take = key ? [t('shooter.card.take', { key })] : [];
+  if (kind === 'ammo') return [t(`shooter.ammo.${ammo}`, { rounds }), ...take];
+  if (kind === 'shield') return [t('shooter.inventory.cell', { amount }), ...take];
+  const found = weaponStats(weapons[weapon], rarity);
+  const now = held ? weaponStats(held.weapon, held.rarity ?? 'common') : found;
+  const better = compareStats(found, now);
+  const stats = Object.entries(found).map(([stat, value]) => {
+    const arrow = better[stat] > 0 ? ' ▲' : better[stat] < 0 ? ' ▼' : '';
+    const was = better[stat] ? ` (${formatNumber(now[stat])})` : '';
+    return `${t(`shooter.inventory.${stat}`)} ${formatNumber(value)}${UNITS[stat]}${arrow}${was}`;
+  });
+  return [`${t(`shooter.weapons.${weapon}`)} · ${t(`shooter.rarity.${rarity}`)}`, ...stats, ...take];
 }
 
 export function createLootCard(parent) {

@@ -71,6 +71,7 @@ import { bryantParkLawn } from "./landmarks.js";
 import { BODY_SPECS } from "./cars.js";
 import { GameMenu } from "../../../engine/shooter/ui/game-menu.js";
 import { MatchLobby } from "../../../engine/shooter/ui/match-lobby.js";
+import { InventoryScreen } from "../../../engine/shooter/ui/inventory-screen.js";
 import { MatchDirector } from "../../../engine/shooter/modes/director.js";
 import { bindings, canonical, keyLabel } from "../../../engine/shooter/input/keybindings.js";
 import { installBrowserGuards } from "./browser-defaults.js";
@@ -675,7 +676,7 @@ async function initApp() {
     // On foot a row shows the keys the player has bound
     const BOUND = {
         W: "forward", A: "left", S: "backward", D: "right", Shift: "sprint", Space: "jump", C: "crouch",
-        RightClick: "aim", Click: "fire", E: "interact", F: "exit", M: "map", Tab: "menu"
+        RightClick: "aim", Click: "fire", E: "interact", F: "exit", M: "map", Tab: "inventory", P: "menu", Q: "shield"
     };
     const boundName = (key) => (BOUND[key] ? keyLabel(bindings.keys[BOUND[key]], t) : keyName(key));
     const modeHints = (mode) =>
@@ -692,7 +693,9 @@ async function initApp() {
             {
                 title: t("controls.general"),
                 rows: [
-                    [["1", "2", "3", "4"], t("controls.weapons")],
+                    [["1", "2", "3", "4", "5"], t("controls.weapons")],
+                    [[boundName("Tab"), "I"], t("shooter.inventory.title")],
+                    [[boundName("Q")], t("shooter.inventory.use")],
                     [[boundName("E")], t("controls.enter")],
                     [[boundName("E"), boundName("F")], t("controls.exit")],
                     [["T"], t("shooter.vehicle.seat")],
@@ -701,7 +704,7 @@ async function initApp() {
                     [["M"], t("controls.map")],
                     [["H"], t("controls.hud")],
                     [["N"], t("controls.sound")],
-                    [["Tab", "Esc"], t("controls.menu")]
+                    [[boundName("P"), "Esc"], t("controls.menu")]
                 ]
             }
         ];
@@ -755,7 +758,8 @@ async function initApp() {
                 [[b(3)], t("controls.padUse")],
                 [[b(4), b(5)], t("controls.padCamera")],
                 [["↑", "↓"], t("controls.padZoom")],
-                [[b(8)], t("controls.padMap")],
+                [[b(8)], t("controls.padInventory")],
+                [[b(12)], t("controls.padMap")],
                 [[b(9)], t("controls.padMenu")],
                 ...(pad && !gamepadControls.standard ? [[["?"], t("controls.padUnmapped")]] : [])
             ]
@@ -1043,6 +1047,13 @@ async function initApp() {
         }
     });
     gameMenu.hudLayout = createHudLayout();
+    const inventory = new InventoryScreen({
+        shooter,
+        onOpenChange: setPaused,
+        blocked: () => !playing || gameMenu.isOpen || startScreen?.isOpen || lobby?.isOpen || mapSystem.isFullMapOpen
+    });
+    shooter.combatHud.bag.addEventListener("click", () => inventory.open());
+    gamepadControls.callbacks.inventory = inventory;
     gamepadControls.callbacks.menu = gameMenu;
     // The menu and the start screen both hold the city still while they are open
     function setPaused(open) {
@@ -1063,7 +1074,7 @@ async function initApp() {
     cameraSystem.onLockLost = () => gameMenu.openFromLockLoss();
     // The mouse is captured for on-foot look only while nothing else on screen needs the pointer
     cameraSystem.lockAllowed = () =>
-        playing && !paused && !startScreen?.isOpen && !lobby?.isOpen && !mapSystem.isFullMapOpen;
+        playing && !paused && !inventory.isOpen && !startScreen?.isOpen && !lobby?.isOpen && !mapSystem.isFullMapOpen;
     // Before anything moves, the reader picks how they play (start-screen.js); it opens once the city is on screen
     // A phone paired from the start screen is one more gamepad (phone-pad.js)
     const phonePad = new PhonePad();
@@ -1071,7 +1082,7 @@ async function initApp() {
     gamepadControls.remote = tvRemote;
     tvRemote.name = () => t("start.tvRemote");
     tvRemote.context = () => ({
-        menu: Boolean(startScreen?.isOpen || lobby?.isOpen || gameMenu.isOpen),
+        menu: Boolean(startScreen?.isOpen || lobby?.isOpen || gameMenu.isOpen || inventory.isOpen),
         mode: controllerManager.activeMode,
         use: canUse()
     });
@@ -1089,6 +1100,7 @@ async function initApp() {
             if (startScreen.view === "main") return false;
             startScreen.goBack();
         } else if (mapSystem.isFullMapOpen) mapSystem.toggleFullMap(false);
+        else if (inventory.isOpen) inventory.close();
         else if (gameMenu.isOpen) {
             if (key === "back") gameMenu.goBack();
             else gameMenu.close();

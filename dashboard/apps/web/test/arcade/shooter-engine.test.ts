@@ -178,7 +178,7 @@ describe("the menu and the cursor", () => {
 
     it("shows the cursor over the menu and takes the mouse back on resume", () => {
         const { canvas, gameMenu, hidden, click } = menu();
-        key("keydown", "Tab", document.body);
+        key("keydown", "KeyP", document.body);
         expect(gameMenu.isOpen).toBe(true);
         expect(hidden()).toBe(false);
         click("[data-menu-action=\"resume\"]");

@@ -7,6 +7,8 @@ import { bindings, keyLabel } from '../input/keybindings.js';
 import { RARITIES } from '../combat/loot.js';
 
 const CSS = `
+.shooter-bag{display:none;position:absolute;inset-inline-end:16px;pointer-events:auto;min-height:40px;padding:0 12px;border:1px solid rgba(255,255,255,.3);border-radius:8px;background:rgba(10,14,20,.7);color:inherit;font:inherit}
+body.touch-enabled .shooter-bag{display:block;top:calc(max(var(--edge,16px),env(safe-area-inset-top)) + 214px)}
 .shooter-bars{position:absolute;right:16px;bottom:16px;width:min(280px,86vw);display:grid;gap:6px}
 .shooter-bar{position:relative;height:22px;background:rgba(10,14,20,.6);border-radius:4px;overflow:hidden}
 .shooter-bar>i{position:absolute;inset:0;transform-origin:left;transition:transform .12s linear}
@@ -86,6 +88,9 @@ class CombatHud {
     this.vehicleBars = make('div', '', root);
     this.vehicleBars.setAttribute('aria-hidden', 'true');
     this.reload = make('div', 'shooter-reload', root);
+    // A finger's way into the inventory, which keys and pads reach on their own
+    this.bag = make('button', 'shooter-bag', root);
+    this.bag.type = 'button';
     this.numbers = make('div', '', root);
     this.numbers.setAttribute('aria-hidden', 'true');
   }
@@ -112,6 +117,7 @@ class CombatHud {
       const ammo = `${formatNumber(slot.magazine)} / ${formatNumber(slot.reserve)}`;
       write(view.ammo, !slot.id ? '' : slot.reloading ? '...' : ammo);
     });
+    write(this.bag, t('shooter.inventory.title'));
     write(this.reload, state.slots.some((slot) => slot.selected && slot.reloading) ? t('shooter.reloading') : '');
   }
 
