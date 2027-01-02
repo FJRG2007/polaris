@@ -17,7 +17,9 @@ import { requireAdmin } from "@/lib/session";
 import { ResponsibilityNote } from "../responsibility-note";
 import { SecurityAdminLoader } from "./loader";
 import { CodeIntegrityCard } from "./code-integrity-card";
+import { SecondPersonCard } from "./second-person-card";
 import { BreachResponseCard } from "./breach-response-card";
+import { ServiceRulesCard } from "./service-rules-card";
 import { getTranslations } from "@/lib/i18n/request";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +36,8 @@ export default async function AdminSecurityPage() {
             <ResponsibilityNote className="mb-4" />
             <div className="flex flex-col gap-4">
                 <SecurityAdminLoader revision={Date.now()} />
+                <SecondPersonCard revision={Date.now()} />
+                <ServiceRulesCard revision={Date.now()} />
                 <CodeIntegrityCard />
                 <BreachResponseCard />
             </div>

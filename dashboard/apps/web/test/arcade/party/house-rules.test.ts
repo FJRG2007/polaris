@@ -103,7 +103,7 @@ describe("the schema", () => {
 
     it("keeps only the still valid part of a saved set", () => {
         const rules = house.sanitizeRules("mancala", { stones: 6, leftovers: "gone", other: 1 });
-        expect(rules).toEqual({ stones: 6, emptyCapture: false, leftovers: "owner" });
+        expect(rules).toEqual({ stones: 6, emptyCapture: false, leftovers: "owner", turnTimer: "off" });
     });
 
     it("is checked by the server when a match opens", async () => {
@@ -166,11 +166,11 @@ describe("sea battle", () => {
         return act(match, "b", { type: "place", ships: fleet })!;
     }
 
-    it("lets a hit shoot again only where the rule is on", () => {
-        const again = act(atSea({ hitAgain: true }), "a", { type: "shoot", cell: 0 })!;
+    it("lets a hit shoot again, as standard, unless the rule is off", () => {
+        const again = act(atSea({}), "a", { type: "shoot", cell: 0 })!;
         expect(again.turn).toBe(0);
         expect(act(again, "a", { type: "shoot", cell: 99 })!.turn).toBe(1);
-        expect(act(atSea({}), "a", { type: "shoot", cell: 0 })!.turn).toBe(1);
+        expect(act(atSea({ hitAgain: false }), "a", { type: "shoot", cell: 0 })!.turn).toBe(1);
     });
 
     it("plays without the special weapons", () => {

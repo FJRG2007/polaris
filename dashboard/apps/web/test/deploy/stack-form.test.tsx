@@ -6,7 +6,7 @@
 
 import { MessagesWrapper } from "../setup/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StackServiceView } from "../../src/app/(app)/apps/deploy/stack-actions";
 
 const service = (key: string, change: Partial<StackServiceView> = {}): StackServiceView => ({
@@ -39,12 +39,17 @@ const read = vi.fn(async (input: { values: Record<string, string> }) => ({
 }));
 let answer: { error?: string; created?: number } = { created: 1 };
 const create = vi.fn(async (_input: unknown) => answer);
+let refusal: { error?: string } = {};
+const save = vi.fn(async (_input: unknown) => refusal);
 
 vi.mock("../../src/app/(app)/apps/deploy/stack-actions", () => ({
     readStackAction: read,
     createStackAction: create
 }));
 vi.mock("../../src/app/(app)/apps/deploy/repository-actions", () => ({}));
+vi.mock("../../src/app/(app)/apps/deploy/own-template-actions", () => ({
+    saveOwnTemplateAction: save
+}));
 vi.mock("../../src/app/(app)/apps/deploy/service-login", () => ({ LoginOnCreate: () => null }));
 vi.mock("../../src/app/(app)/apps/deploy/service-form", () => ({
     ServerField: () => null,
@@ -78,6 +83,7 @@ afterEach(() => {
     vi.clearAllMocks();
     needs = [];
     answer = { created: 1 };
+    refusal = {};
 });
 
 describe("the Compose form", () => {
@@ -141,5 +147,41 @@ describe("the Compose form", () => {
         fireEvent.click(await submit(1));
         expect(await screen.findByText("web already exists in this environment.")).toBeTruthy();
         expect(done).not.toHaveBeenCalled();
+    });
+
+    it("is kept as a template with the file it shows", async () => {
+        services = [service("web")];
+        open();
+        refusal = { error: "Somebody else's template already has that name." };
+        fireEvent.click(await screen.findByRole("button", { name: "Save as template" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        fireEvent.change(dialog.getByLabelText(/^Name/), { target: { value: "Shop" } });
+        fireEvent.click(dialog.getByRole("button", { name: "Save template" }));
+        expect(await dialog.findByText(refusal.error!)).toBeTruthy();
+        refusal = {};
+        const again = dialog.getByRole("button", { name: "Save template" }) as HTMLButtonElement;
+        await waitFor(() => expect(again.disabled).toBe(false));
+        fireEvent.click(again);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByRole("button", { name: "Saved" }).hasAttribute("disabled")).toBe(true);
+        expect(save.mock.calls.at(-1)?.[0]).toMatchObject({
+            environmentId: "env",
+            name: "Shop",
+            source: { kind: "repository", branch: "main", path: "compose.yaml" }
+        });
+        expect(done).not.toHaveBeenCalled();
+    });
+
+    it("opens on a saved file", async () => {
+        services = [service("web")];
+        render(
+            <MessagesWrapper>
+                <NewStackForm environmentId="env" initial={null} initialText="services: {}" onDone={done} />
+            </MessagesWrapper>
+        );
+        await submit(1);
+        expect(read.mock.calls[0]?.[0]).toMatchObject({
+            source: { kind: "text", text: "services: {}" }
+        });
     });
 });

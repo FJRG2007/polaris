@@ -22,7 +22,13 @@ import * as lifecycle from "@/lib/agents/session-lifecycle-shared";
 import * as gateway from "@/lib/polar/compat/gateway-schemas";
 import { geminiRequestSchema } from "@/lib/polar/compat/gemini-request";
 import * as ollama from "@/lib/polar/compat/ollama-wire";
+import { appChangeSchema, appCreateSchema } from "@/lib/polar/gateway/app-api-schema";
 import { environmentInputSchema } from "@/lib/agents/environments/schema";
+import { checkEmailSchema } from "@/lib/mail-server/app-mail/check";
+import * as store from "@/lib/deploy/app-store/schema";
+import { sendEmailSchema } from "@/lib/mail-server/app-mail/compose";
+import { receivedQuery } from "@/lib/mail-server/app-mail/received-schema";
+import { MESSAGE_STATUSES, RECIPIENT_STATUSES } from "@/lib/mail-server/app-mail/records";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -40,9 +46,11 @@ export interface DocumentedRoute {
     path: string;
     /** The route file, relative to src/app. */
     file: string;
-    tag: "Account" | "Deploy" | "MCP" | "Polar" | "Alerts" | "Analytics";
+    tag: "Account" | "Deploy" | "MCP" | "Polar" | "Alerts" | "Analytics" | "Email";
     /** Authenticated by an alert address's secret rather than an API key. */
     topicSecret?: true;
+    /** Takes no key: what is sent proves who is calling. */
+    ownIdentity?: true;
     summary: string;
     description?: string;
     /** Changes something, and counts against the stricter rate limit. */
@@ -94,8 +102,21 @@ const formatQuery = z.object({
         .describe("text answers in plain text instead of JSON")
 });
 const redeployQuery = formatQuery.merge(schemas.redeployQuerySchema);
+const emailPerson = z.object({ address: z.string(), name: z.string() });
+
+const receivedEmail = z.object({
+    id: z.string().uuid(),
+    address: z.string().describe("The project's address it arrived at"),
+    from: emailPerson,
+    subject: z.string(),
+    size: z.number().int(),
+    spam: z.boolean(),
+    receivedAt: z.string()
+});
+
 const redeployed = z.boolean().describe("Whether the change is being redeployed");
 const sessionParam = { id: z.string().uuid().describe("A session id") };
+const execParam = { ...sessionParam, exec: z.string().describe("A command's id") };
 
 const variableRoutes = (
     prefix: string,
@@ -612,6 +633,46 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         responses: { 202: accepted(z.object({ deploymentId: z.string() }).passthrough()) }
     },
     {
+        method: "POST",
+        path: "/api/v1/deploy/ci-token",
+        file: "api/v1/deploy/ci-token/route.ts",
+        tag: "Deploy",
+        ownIdentity: true,
+        summary: "Exchange a pipeline's identity for a key",
+        description:
+            "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed.",
+        changes: true,
+        body: schemas.ciTokenSchema,
+        responses: {
+            201: {
+                description: "Created",
+                schema: z.object({ token: z.string(), expiresAt: z.string(), projectId: z.string() })
+            }
+        }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/deploy/services/{id}/source",
+        file: "api/v1/deploy/services/[id]/source/route.ts",
+        tag: "Deploy",
+        summary: "Deploy a folder",
+        description:
+            "The body is a zip of the folder, at most 200 MB. For a service that is built from uploaded folders. Every request that changes something here takes an Idempotency-Key header: sent again with the same one within a day, it is answered the same and not carried out twice.",
+        changes: true,
+        params: serviceId,
+        query: formatQuery,
+        binaryBody: {
+            contentType: "application/zip",
+            headers: {
+                "x-polaris-name": "The folder's name, URI-encoded",
+                "idempotency-key": "Any text of yours that names this deployment"
+            }
+        },
+        responses: {
+            202: accepted(z.object({ deploymentId: z.string(), files: z.number(), bytes: z.number() }))
+        }
+    },
+    {
         method: "GET",
         path: "/api/v1/deploy/services/{id}/logs",
         file: "api/v1/deploy/services/[id]/logs/route.ts",
@@ -846,7 +907,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         file: "api/v1/chat/completions/route.ts",
         tag: "Polar",
         summary: "OpenAI Chat Completions, answered by Polar",
-        description: "For OpenAI-compatible clients: base URL is the origin plus /api/v1. Needs polar.use.",
+        description: "For OpenAI-compatible clients: base URL is the origin plus /api/polar/v1. Needs polar.use.",
         changes: true,
         body: compatBody,
         responses: { 200: ok(compatAnswer("A chat completion, or its event stream"), false) }
@@ -857,7 +918,7 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         file: "api/v1/responses/route.ts",
         tag: "Polar",
         summary: "OpenAI Responses API, answered by Polar",
-        description: "What Codex speaks: base URL is the origin plus /api/v1. Needs polar.use. Responses are not stored.",
+        description: "What Codex speaks: base URL is the origin plus /api/polar/v1. Needs polar.use. Responses are not stored.",
         changes: true,
         body: compatBody,
         responses: { 200: ok(compatAnswer("A response, or its event stream"), false) }
@@ -939,6 +1000,346 @@ export const DOCUMENTED_ROUTES: readonly DocumentedRoute[] = [
         changes: true,
         params: sessionParam,
         responses: { 200: ok(sdk.stoppedSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/sessions/{id}/exec",
+        file: "api/v1/sessions/[id]/exec/route.ts",
+        tag: "Polar",
+        summary: "Run a command on a session's machine",
+        description:
+            "Answers when it ends or after waitSeconds, whichever is first; one still running goes on and is read by its id. Needs agents.manage.",
+        changes: true,
+        params: sessionParam,
+        body: sdk.execBody,
+        responses: { 201: { description: "Created", schema: sdk.execResultSchema } }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/exec/{exec}",
+        file: "api/v1/sessions/[id]/exec/[exec]/route.ts",
+        tag: "Polar",
+        summary: "Read a running command",
+        description:
+            "stdout and stderr are where to read from: pass the offsets of the last answer. Up to 1 MB of each at a time.",
+        changes: false,
+        params: execParam,
+        query: sdk.execQuery,
+        responses: { 200: ok(sdk.execResultSchema, false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/sessions/{id}/exec/{exec}",
+        file: "api/v1/sessions/[id]/exec/[exec]/route.ts",
+        tag: "Polar",
+        summary: "End a running command",
+        description:
+            "Everything it started ends with it.",
+        changes: true,
+        params: execParam,
+        responses: { 200: ok(sdk.endedSchema, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/files",
+        file: "api/v1/sessions/[id]/files/route.ts",
+        tag: "Polar",
+        summary: "List a folder on a session's machine",
+        description:
+            "A full path, or one from the checkout. 10,000 entries at most.",
+        changes: false,
+        params: sessionParam,
+        query: sdk.folderQuery,
+        responses: { 200: ok(sdk.fileListSchema, false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/sessions/{id}/files",
+        file: "api/v1/sessions/[id]/files/route.ts",
+        tag: "Polar",
+        summary: "Remove a file or folder",
+        description:
+            "A folder goes with everything in it.",
+        changes: true,
+        params: sessionParam,
+        query: sdk.fileQuery,
+        responses: { 200: ok(sdk.removedFileSchema, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/sessions/{id}/files/content",
+        file: "api/v1/sessions/[id]/files/content/route.ts",
+        tag: "Polar",
+        summary: "Read a file",
+        description:
+            "Answers the file's bytes.",
+        changes: false,
+        params: sessionParam,
+        query: sdk.fileQuery,
+        responses: { 200: { description: "The file" } }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/sessions/{id}/files/content",
+        file: "api/v1/sessions/[id]/files/content/route.ts",
+        tag: "Polar",
+        summary: "Write a file",
+        description:
+            "The body is the file as it is, 512 MB at most. Folders on the way are made, and a file already there is replaced once all of it arrived.",
+        changes: true,
+        params: sessionParam,
+        query: sdk.fileQuery,
+        binaryBody: { contentType: "application/octet-stream", headers: {} },
+        responses: { 200: ok(sdk.writtenFileSchema, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/store/values",
+        file: "api/v1/store/values/route.ts",
+        tag: "Deploy",
+        summary: "Read and write values",
+        description:
+            "Values an environment's apps keep by name: get, set, delete, increment, expire and list. Send one operation, or up to 100 to run in order. A value is any JSON up to 1 MB. Uses the environment's own key, from Project > Settings > Storage for your apps.",
+        changes: true,
+        body: store.operationsSchema,
+        responses: { 200: ok(store.operationsAnswer, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/store/files",
+        file: "api/v1/store/files/route.ts",
+        tag: "Deploy",
+        summary: "List stored files",
+        description:
+            "By name. next is the after of the following page. Uses the environment's own key.",
+        changes: false,
+        query: store.fileListQuery,
+        responses: { 200: ok(store.fileListAnswer, false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/store/files",
+        file: "api/v1/store/files/route.ts",
+        tag: "Deploy",
+        summary: "Copy, publish or link a file",
+        description:
+            "copy makes another with the same bytes, visibility decides whether anybody with its address may read it, and link makes an address that stops working. Uses the environment's own key.",
+        changes: true,
+        body: store.fileActionSchema,
+        responses: { 200: ok(store.fileActionAnswer, false) }
+    },
+    {
+        method: "DELETE",
+        path: "/api/v1/store/files",
+        file: "api/v1/store/files/route.ts",
+        tag: "Deploy",
+        summary: "Remove a stored file",
+        description:
+            "removed is false when there was none. Uses the environment's own key.",
+        changes: true,
+        query: store.fileQuery,
+        responses: { 200: ok(store.fileRemoved, false) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/store/files/content",
+        file: "api/v1/store/files/content/route.ts",
+        tag: "Deploy",
+        summary: "Read a stored file",
+        description:
+            "Answers its bytes, or the range asked for. Uses the environment's own key.",
+        changes: false,
+        query: store.fileQuery,
+        responses: { 200: { description: "The file" } }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/store/files/content",
+        file: "api/v1/store/files/content/route.ts",
+        tag: "Deploy",
+        summary: "Write a stored file",
+        description:
+            "The body is the file as it is, and Content-Type is kept with it. One already there is replaced once all of the new one has arrived. Uses the environment's own key.",
+        changes: true,
+        query: store.fileWriteQuery,
+        binaryBody: { contentType: "application/octet-stream", headers: {} },
+        responses: { 201: { description: "Created", schema: store.storedFile } }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/email",
+        file: "api/v1/email/route.ts",
+        tag: "Email",
+        summary: "Send an email",
+        description:
+            "Through a mail server Polaris runs, as an address at one of its domains. Send an Idempotency-Key header to be able to repeat the request safely. An address that bounced or complained before is skipped and listed. Needs mailserver.send, or the project's own key.",
+        changes: true,
+        body: sendEmailSchema,
+        responses: {
+            202: {
+                description: "Accepted",
+                schema: z.object({
+                    id: z.string().uuid(),
+                    status: z.enum(MESSAGE_STATUSES),
+                    skipped: z.array(z.string())
+                })
+            }
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/email/{id}",
+        file: "api/v1/email/[id]/route.ts",
+        tag: "Email",
+        summary: "Read what became of an email",
+        description: "Kept for 90 days. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        params: { id: z.string().uuid().describe("The id sending it answered") },
+        responses: {
+            200: ok(
+                z.object({
+                    id: z.string().uuid(),
+                    from: z.string(),
+                    subject: z.string(),
+                    status: z.enum(MESSAGE_STATUSES),
+                    error: z.string().nullable(),
+                    project: z.string().nullable(),
+                    opens: z.number().int(),
+                    openedAt: z.string().nullable(),
+                    clicks: z.number().int(),
+                    clickedAt: z.string().nullable(),
+                    createdAt: z.string(),
+                    recipients: z.array(
+                        z.object({
+                            address: z.string(),
+                            kind: z.enum(["to", "cc", "bcc"]),
+                            status: z.enum(RECIPIENT_STATUSES),
+                            detail: z.string().nullable()
+                        })
+                    )
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/email/received",
+        file: "api/v1/email/received/route.ts",
+        tag: "Email",
+        summary: "List received emails",
+        description:
+            "Emails that arrived at the project's own addresses, oldest first, kept for 30 days. Pass the last id as after to ask only for newer ones. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        query: receivedQuery,
+        responses: {
+            200: ok(
+                z.object({
+                    emails: z.array(receivedEmail.extend({ attachments: z.boolean() })),
+                    next: z.string().uuid().nullable()
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/email/received/{id}",
+        file: "api/v1/email/received/[id]/route.ts",
+        tag: "Email",
+        summary: "Read a received email",
+        description:
+            "Its text, HTML and attachments in base64. The HTML is as its writer sent it: clean it before showing it. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        params: { id: z.string().uuid().describe("The id the webhook or the list gave") },
+        responses: {
+            200: ok(
+                receivedEmail.extend({
+                    to: z.array(emailPerson),
+                    cc: z.array(emailPerson),
+                    replyTo: z.array(emailPerson),
+                    messageId: z.string().nullable(),
+                    inReplyTo: z.string().nullable(),
+                    text: z.string(),
+                    html: z.string().nullable(),
+                    attachments: z.array(
+                        z.object({
+                            filename: z.string(),
+                            contentType: z.string(),
+                            contentId: z.string().nullable(),
+                            size: z.number().int(),
+                            content: z.string()
+                        })
+                    )
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/email/check",
+        file: "api/v1/email/check/route.ts",
+        tag: "Email",
+        summary: "Check an email address",
+        description:
+            "Whether it is written correctly, its domain takes mail and it has not bounced or complained before. Nothing is sent to it; deliverable is null when its domain could not be looked up. Needs mailserver.send, or the project's own key.",
+        changes: false,
+        body: checkEmailSchema,
+        responses: {
+            200: ok(
+                z.object({
+                    address: z.string(),
+                    deliverable: z.boolean().nullable(),
+                    problem: z.enum(["address", "domain", "suppressed"]).nullable()
+                }),
+                false
+            )
+        }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/apps",
+        file: "api/v1/apps/route.ts",
+        tag: "Polar",
+        summary: "List AI apps",
+        description:
+            "This account's apps with their rules and limits. Needs polar.apps; a key that belongs to an app is refused.",
+        changes: false,
+        responses: { 200: ok(z.object({ apps: z.array(entity("An AI app")) }), false) }
+    },
+    {
+        method: "POST",
+        path: "/api/v1/apps",
+        file: "api/v1/apps/route.ts",
+        tag: "Polar",
+        summary: "Create an AI app",
+        description:
+            "rules sets which connections and models the app may use, in what order, its model names and limits. Connection ids come from /api/v1/apps/connections. Needs polar.apps.",
+        changes: true,
+        body: appCreateSchema,
+        responses: { 201: { description: "Created", schema: z.object({ app: entity("An AI app") }) } }
+    },
+    {
+        method: "PUT",
+        path: "/api/v1/apps/{id}",
+        file: "api/v1/apps/[id]/route.ts",
+        tag: "Polar",
+        summary: "Change an AI app",
+        description: "A field left out keeps what is stored. Needs polar.apps.",
+        changes: true,
+        params: uuidParam,
+        body: appChangeSchema,
+        responses: { 200: ok(z.object({ app: entity("An AI app") })) }
+    },
+    {
+        method: "GET",
+        path: "/api/v1/apps/connections",
+        file: "api/v1/apps/connections/route.ts",
+        tag: "Polar",
+        summary: "List what an AI app may use",
+        changes: false,
+        responses: { 200: ok(z.object({ connections: z.array(entity("A connection")) }), false) }
     },
     {
         method: "GET",

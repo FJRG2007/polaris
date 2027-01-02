@@ -1113,7 +1113,8 @@ const SHOWN_RECIPIENTS = 3;
  * punctuation between the two halves, and why a long list had nowhere to be
  * folded without the fold landing mid-phrase. Two labeled rows is what every
  * mail client does, and the labels line up in a column so the eye finds the
- * addresses at the same place on both.
+ * addresses at the same place on both. The column is the grid the rows are put
+ * in, so it is as wide as its widest label and "to" on its own leaves no gap.
  *
  * A component rather than a function of the card, so that each row folds on its
  * own: one flag shared between the two meant opening a long `to` list also
@@ -1138,26 +1139,28 @@ function RecipientRow({
     const drawn = all || !long ? people : people.slice(0, SHOWN_RECIPIENTS);
     const hidden = people.length - drawn.length;
     return (
-        <p className="flex min-w-0 flex-wrap items-baseline gap-x-1">
-            <span className="w-14 shrink-0 text-foreground-subtle/70">{label}</span>
-            {people.length === 0 && empty ? <span>{empty}</span> : null}
-            {drawn.map((entry, index) => (
-                <AddressChip
-                    key={`${entry.address}-${index}`}
-                    entry={entry}
-                    after={index < drawn.length - 1 ? "," : ""}
-                />
-            ))}
-            {long ? (
-                <button
-                    type="button"
-                    className="shrink-0 rounded underline-offset-2 hover:text-foreground hover:underline"
-                    onClick={() => setAll((was) => !was)}
-                >
-                    {all ? t("view.showFewer") : t("view.more2", { count: hidden })}
-                </button>
-            ) : null}
-        </p>
+        <div className="contents">
+            <span className="whitespace-nowrap text-foreground-subtle/70">{label}</span>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+                {people.length === 0 && empty ? <span>{empty}</span> : null}
+                {drawn.map((entry, index) => (
+                    <AddressChip
+                        key={`${entry.address}-${index}`}
+                        entry={entry}
+                        after={index < drawn.length - 1 ? "," : ""}
+                    />
+                ))}
+                {long ? (
+                    <button
+                        type="button"
+                        className="shrink-0 rounded underline-offset-2 hover:text-foreground hover:underline"
+                        onClick={() => setAll((was) => !was)}
+                    >
+                        {all ? t("view.showFewer") : t("view.more2", { count: hidden })}
+                    </button>
+                ) : null}
+            </div>
+        </div>
     );
 }
 
@@ -1428,7 +1431,7 @@ function MessageCard({
                             gap - "to nobody" read as a bug. The comma between two
                             addresses goes to the chip, which is what knows where
                             it actually ends; see `after` in `address-chip`. */}
-                            <div className="mt-0.5 flex flex-col gap-0.5 text-[12px] text-foreground-subtle">
+                            <div className="mt-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-1.5 gap-y-0.5 text-[12px] text-foreground-subtle">
                                 <RecipientRow
                                     label={t("view.to")}
                                     people={message.to}

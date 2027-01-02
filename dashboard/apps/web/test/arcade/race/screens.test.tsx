@@ -39,6 +39,28 @@ describe("the race games on one device", () => {
         expect(screen.getByText("party.turnOf:Ben")).toBeTruthy();
     });
 
+    it("throws with the space bar and moves with a pawn's number", () => {
+        vi.spyOn(Math, "random").mockReturnValue(0.7);
+        const rules = { ...raceDefaults("parchis"), players: "2", startOut: "4" };
+        render(<LocalMatch kind="parchis" names={["Ana", "Ben"]} rules={rules} />);
+        fireEvent.keyDown(window, { key: " " });
+        expect(screen.getByText(/party\.race\.threw/)).toBeTruthy();
+        fireEvent.keyDown(window, { key: "2" });
+        wait(1_000);
+        expect(screen.getByText("party.turnOf:Ben")).toBeTruthy();
+    });
+
+    it("makes a lone move by itself", () => {
+        vi.spyOn(Math, "random").mockReturnValue(0.7);
+        const rules = { ...raceDefaults("parchis"), players: "2" };
+        render(<LocalMatch kind="parchis" names={["Ana", "Ben"]} rules={rules} />);
+        roll();
+        expect(screen.queryByText("party.turnOf:Ben")).toBeNull();
+        wait(1_000);
+        wait(1_000);
+        expect(screen.getByText("party.turnOf:Ben")).toBeTruthy();
+    });
+
     it("has every computer seat play until it is the person's turn again", () => {
         vi.spyOn(Math, "random").mockReturnValue(0);
         const rules = { ...raceDefaults("goose"), players: "3" };
@@ -56,7 +78,7 @@ describe("the race games on one device", () => {
         render(<RulesSetup kind="parchis" state={{ ...state, set, reset: vi.fn(), save: vi.fn() }} />);
         fireEvent.click(screen.getByRole("button", { name: "party.house.values.parchis.dice.two" }));
         expect(set).toHaveBeenCalledWith("dice", "two");
-        expect(screen.getAllByRole("switch")).toHaveLength(4);
+        expect(screen.getAllByRole("switch")).toHaveLength(7);
     });
 
     it("draws both covers", () => {

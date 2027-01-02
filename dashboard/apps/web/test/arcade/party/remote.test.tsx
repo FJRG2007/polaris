@@ -15,6 +15,7 @@ import { useGameInput } from "../../../../arcade/src/screens/party/use-game-inpu
 vi.mock("@polaris/app-host/client", () => ({
     hostUi: {
         confirmDialog: { useConfirm: () => [async () => true, null] },
+        i18nProvider: { useLocale: () => "en-US" },
         filePicker: { useChooseFiles: () => [async () => [], null] }
     }
 }));
@@ -53,7 +54,7 @@ beforeEach(() => {
     fetched.mockReset();
     vi.stubGlobal("EventSource", FakeSource);
     vi.stubGlobal("fetch", fetched);
-    sessionStorage.clear();
+    localStorage.clear();
     window.history.replaceState(null, "", "/play");
 });
 afterEach(() => {
@@ -116,7 +117,7 @@ describe("joining from a phone", () => {
         await settle();
         expect(String(fetched.mock.calls.at(-1)![1]!.body)).toContain('"leave"');
         expect(screen.getByRole("button", { name: "party.join" })).toBeTruthy();
-        expect(sessionStorage).toHaveLength(0);
+        expect(localStorage).toHaveLength(0);
     });
 
     it("goes straight to signing in, and comes back to this game", async () => {
@@ -149,6 +150,8 @@ describe("answering a question", () => {
         position: null,
         race: null,
         shed: null,
+        brisca: null,
+        chinchon: null,
         seats: 8,
         phase,
         turns: false,

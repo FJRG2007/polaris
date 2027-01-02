@@ -11,9 +11,11 @@ import { searchItems, type SearchField } from "@polaris/core/search-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ServiceIcon, type ServiceKind } from "./deploy-view";
+import { AttentionPanel } from "./attention-panel";
 import { RecycleBinButton } from "./recycle-bin";
 import { ImportSiteButton } from "./import-site";
 import { VariableGroupsButton } from "./variable-groups";
+import { deploySampleAction } from "./sample-actions";
 import { createProjectAction, deleteProjectAction } from "./actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { NamespaceTranslator } from "@/lib/i18n/types";
@@ -76,6 +78,8 @@ export interface ProjectCardData {
     manageable?: boolean;
     name: string;
     environmentName: string;
+    /** Where a picture of its site is, once one was taken. */
+    preview?: string;
     services: ServiceKind[];
     online: number;
     /** Services building or provisioning right now: what the card reports instead of
@@ -257,6 +261,8 @@ export function ProjectsGrid({
                 </div>
             )}
 
+            {projects.length > 0 && <AttentionPanel />}
+
             <div data-tour="deploy.search" className="flex items-center justify-between gap-2">
                 <div className="relative max-w-xs flex-1">
                     <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -337,6 +343,7 @@ export function ProjectsGrid({
                             {t("projects.emptyHint")}
                         </p>
                     </div>
+                    {localReady && canCreateHere && canAddProject && <SampleAppButton />}
                 </div>
             ) : filtered.length === 0 ? (
                 <p className="py-16 text-center text-sm text-muted-foreground">
@@ -580,7 +587,7 @@ const ProjectCard = forwardRef<
                 </span>
             </div>
             <div
-                className="mx-4 flex min-h-44 flex-1 items-center justify-center rounded-lg border border-border/60"
+                className="relative mx-4 flex min-h-44 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border/60"
                 style={DOT_CANVAS}
             >
                 {project.total === 0 ? (
@@ -588,7 +595,7 @@ const ProjectCard = forwardRef<
                         {t("projects.emptyProject")}
                     </span>
                 ) : (
-                    <ServiceTiles services={project.services} />
+                    <ProjectPreview project={project} />
                 )}
             </div>
             {project.tags.length > 0 && (
@@ -624,6 +631,38 @@ const ProjectCard = forwardRef<
     );
 });
 
+/** What its site looks like, with what it is made of over a corner; without a picture,
+ *  what it is made of alone. */
+function ProjectPreview({ project }: { project: ProjectCardData }) {
+    const [broken, setBroken] = useState<string | null>(null);
+    if (!project.preview || broken === project.preview)
+        return <ServiceTiles services={project.services} />;
+    return (
+        <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+                src={project.preview}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                onError={() => setBroken(project.preview ?? null)}
+                className="absolute inset-0 size-full object-cover object-top"
+            />
+            <span className="absolute bottom-2 start-2 flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1">
+                {project.services.slice(0, 5).map((kind, index) => (
+                    <ServiceIcon key={index} kind={kind} className="size-3.5 text-muted-foreground" />
+                ))}
+                {project.services.length > 5 && (
+                    <span className="text-[11px] tabular-nums text-muted-foreground">
+                        +{project.services.length - 5}
+                    </span>
+                )}
+            </span>
+        </>
+    );
+}
+
 const ProjectRow = forwardRef<
     HTMLAnchorElement,
     { project: ProjectCardData } & ComponentPropsWithoutRef<"a">
@@ -658,6 +697,49 @@ const ProjectRow = forwardRef<
         </Link>
     );
 });
+
+/** One click from an empty page to an app that opens, on its own build log. */
+function SampleAppButton() {
+    const router = useRouter();
+    const t = useTranslations("deploy");
+    const [pending, startTransition] = useTransition();
+    const [error, setError] = useState<string | null>(null);
+
+    function start() {
+        setError(null);
+        startTransition(async () => {
+            const result = await deploySampleAction().catch(() => ({
+                error: t("projects.sampleFailed")
+            }));
+            if (!("projectId" in result) || !result.projectId || !result.applicationId) {
+                setError(result.error ?? t("projects.sampleFailed"));
+                return;
+            }
+            const query = new URLSearchParams({ service: result.applicationId });
+            if (result.deploymentId) query.set("deployment", result.deploymentId);
+            router.push(`/apps/deploy/${result.projectId}?${query}`);
+        });
+    }
+
+    return (
+        <div className="relative flex flex-col items-center gap-2">
+            <Button size="sm" variant="outline" onClick={start} disabled={pending}>
+                {pending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                ) : (
+                    <Rocket className="size-4" />
+                )}{" "}
+                {t("projects.sample")}
+            </Button>
+            <p className="max-w-sm text-xs text-muted-foreground">{t("projects.sampleHint")}</p>
+            {error && (
+                <p className="max-w-sm text-sm text-danger" role="alert">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
 
 function CreateProjectButton() {
     const router = useRouter();

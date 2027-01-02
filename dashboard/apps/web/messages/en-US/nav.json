@@ -175,6 +175,9 @@
         "office": {
             "description": "Documents, spreadsheets, slides and diagrams, written together"
         },
+        "terminals": {
+            "description": "Your computers' terminals, live from here"
+        },
         "watch": {
             "description": "Alarms on app health, spikes and outages"
         },
@@ -237,7 +240,7 @@
         "Device": "Device",
         "Device plugins": "Device plugins",
         "Heatmaps": "Heatmaps",
-        "Your terminals": "Your terminals",
+        "Terminals": "Terminals",
         "AI assistants": "AI assistants",
         "Polar settings": "Polar settings",
         "Polar permissions": "Polar permissions",
@@ -309,7 +312,6 @@
         "Goals": "Goals",
         "Get started": "Get started",
         "Groups": "Groups",
-        "How it works": "How it works",
         "Inbox": "Inbox",
         "Announcements": "Announcements",
         "Integrations": "Integrations",
@@ -342,7 +344,6 @@
         "Places": "Places",
         "Players": "Players",
         "Policies": "Policies",
-        "Pools": "Pools",
         "Preferences": "Preferences",
         "Presentations": "Presentations",
         "Privacy": "Privacy",
@@ -358,6 +359,7 @@
         "Trusted": "Trusted",
         "Blocked": "Blocked",
         "Jails": "Jails",
+        "Protections": "Protections",
         "Rules": "Rules",
         "Runners": "Runners",
         "Running it": "Running it",
@@ -402,6 +404,7 @@
         "TV": "TV",
         "Tunnels": "Tunnels",
         "Two-factor": "Two-factor",
+        "iPhone install": "iPhone install",
         "Uploads": "Uploads",
         "Usage": "Usage",
         "Usage & health": "Usage & health",
@@ -550,7 +553,8 @@
         "Import from another POS": "Import from another POS",
         "Profiles": "Profiles",
         "Custom actions": "Custom actions",
-        "Official software": "Official software"
+        "Official software": "Official software",
+        "Outbound connections": "Outbound connections"
     },
     "errors": {
         "favoritesNotSaved": "Those favorites could not be saved.",

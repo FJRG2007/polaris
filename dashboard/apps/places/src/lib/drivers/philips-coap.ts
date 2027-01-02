@@ -461,8 +461,29 @@ const RETRY_INITIAL_MS = 5000;
 const RETRY_MAX_MS = 60000;
 /** `NUDGE_WATCHDOG_TIMEOUT`: a push-only unit can be idle this long. */
 export const PUSH_WATCHDOG_MS = 30 * 60 * 1000;
+/** `DEFAULT_TIMEOUT`, the Max-Age a unit gives an observation: it is asked
+ *  again that often, and `DEFAULT_MISSED_PACKAGE_COUNT` answers missed is a
+ *  link that is gone. */
+export const OBSERVE_RENEW_MS = 60 * 1000;
+const OBSERVE_SILENCE_MS = 3 * OBSERVE_RENEW_MS;
+/** How often a held link is looked at. */
+const HOLD_TICK_MS = 5000;
 /** How often a lost unit is looked for on the subnet. */
 const LOOK_AGAIN_MS = 5 * 60 * 1000;
+
+/** Wait, or stop waiting when `signal` aborts. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+        const done = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", done);
+            resolve();
+        };
+        const timer = setTimeout(done, ms);
+        signal.addEventListener("abort", done, { once: true });
+        if (signal.aborted) done();
+    });
+}
 
 /** Per unit, how its reads have been going: the backoff after failures. */
 const health = new Map<string, { failures: number; retryAt: number }>();
@@ -475,19 +496,50 @@ function failed(address: string): void {
 }
 
 /**
- * The link held open to a unit that only pushes. One per address per process:
- * the firmware serves one client, so a second link would cut the first.
+ * The link held open to a unit, observing its status: every unit that is
+ * listened to, and one that only pushes. One per address per process: the
+ * firmware serves one client, so a second link would cut the first, and reads
+ * and commands go over this one.
  */
 interface PushWatch {
     status: Status | null;
     /** When the last push arrived. */
     at: number;
+    /** When the unit was last asked to keep telling. */
+    askedAt: number;
     session: philips.PhilipsSession | null;
     token: Buffer | null;
     connecting: Promise<void> | null;
+    /** Told when what the unit says changes. */
+    readonly listeners: Set<() => void>;
 }
 
 const watches = new Map<string, PushWatch>();
+
+function watchOf(address: string): PushWatch {
+    let watch = watches.get(address);
+    if (!watch) {
+        watch = {
+            status: null,
+            at: 0,
+            askedAt: 0,
+            session: null,
+            token: null,
+            connecting: null,
+            listeners: new Set()
+        };
+        watches.set(address, watch);
+    }
+    return watch;
+}
+
+/** Whether a link has been heard from recently enough to be believed. A unit
+ *  that is asked again each `OBSERVE_RENEW_MS` answers that often; one that only
+ *  pushes may say nothing for as long as nothing changes. */
+function alive(watch: PushWatch, model: PhilipsModel | null): boolean {
+    const silence = model?.nudge ? PUSH_WATCHDOG_MS : OBSERVE_SILENCE_MS;
+    return watch.session !== null && Date.now() - watch.at <= silence;
+}
 
 /** `_build_status_nudge`: through a transient value, ending where the owner left
  *  the key rather than where the table rests it. */
@@ -512,28 +564,30 @@ function closeWatch(watch: PushWatch): void {
     watch.token = null;
 }
 
-/** Open, or reopen, the observing link of a push-only unit. */
-function connectWatch(address: string, model: PhilipsModel, watch: PushWatch): Promise<void> {
+/** Open, or reopen, the observing link of a unit. */
+function connectWatch(
+    address: string,
+    model: PhilipsModel | null,
+    watch: PushWatch
+): Promise<void> {
     watch.connecting ??= (async () => {
         closeWatch(watch);
         try {
-            const opened = await philips.nudgedPhilips(
-                address,
-                nudgeFor(model.nudge, watch.status)
-            );
+            const opened = model?.nudge
+                ? await philips.nudgedPhilips(address, nudgeFor(model.nudge, watch.status))
+                : await philips.observedPhilips(address);
+            // Let go of while it was being opened.
+            if (watches.get(address) !== watch) return opened.session.close();
             watch.session = opened.session;
             watch.token = opened.token;
-            watch.status = opened.status;
-            watch.at = Date.now();
+            said(watch, opened.status);
+            watch.askedAt = watch.at;
             health.delete(address);
             opened.session.link.onUnclaimed((message) => {
                 if (!watch.token || !message.token.equals(watch.token)) return;
                 try {
                     const pushed = philips.reportedOf(message.payload);
-                    if (pushed) {
-                        watch.status = pushed;
-                        watch.at = Date.now();
-                    }
+                    if (pushed) said(watch, pushed);
                 } catch {
                     // A garbled push is skipped; the next one is read.
                 }
@@ -548,26 +602,37 @@ function connectWatch(address: string, model: PhilipsModel, watch: PushWatch): P
     return watch.connecting;
 }
 
-/** What a push-only unit last pushed, keeping its link open and reopening it
- *  when it has gone quiet for too long. */
-async function readPushed(address: string, model: PhilipsModel): Promise<Status | null> {
-    let watch = watches.get(address);
-    if (!watch) {
-        watch = { status: null, at: 0, session: null, token: null, connecting: null };
-        watches.set(address, watch);
-    }
-    const stale = Date.now() - watch.at > PUSH_WATCHDOG_MS;
-    if ((!watch.session || stale) && Date.now() >= (health.get(address)?.retryAt ?? 0)) {
+/** Take in what a unit said, telling the listeners when it is news. */
+function said(watch: PushWatch, status: Status): void {
+    const news = JSON.stringify(status) !== JSON.stringify(watch.status);
+    watch.status = status;
+    watch.at = Date.now();
+    if (news) for (const listener of watch.listeners) listener();
+}
+
+/** What a unit last pushed, keeping its link open and reopening it when it has
+ *  gone quiet for too long. */
+async function readPushed(address: string, model: PhilipsModel | null): Promise<Status | null> {
+    const watch = watchOf(address);
+    if (!alive(watch, model) && Date.now() >= (health.get(address)?.retryAt ?? 0)) {
         await connectWatch(address, model, watch).catch(() => undefined);
     }
-    return watch.session && Date.now() - watch.at <= PUSH_WATCHDOG_MS ? watch.status : null;
+    return alive(watch, model) ? watch.status : null;
+}
+
+/** Stop holding a link to an address. */
+function release(address: string): void {
+    const watch = watches.get(address);
+    if (watch) closeWatch(watch);
+    watches.delete(address);
 }
 
 /** Read one unit, the way its firmware allows. Null when it is not answering,
  *  or is being left alone after not answering. */
 async function readUnit(unit: PhilipsUnit): Promise<Status | null> {
     const model = modelOfUnit(unit);
-    if (model?.nudge) return readPushed(unit.address, model);
+    // Where a link is held, it is the one the unit serves.
+    if (model?.nudge || watches.has(unit.address)) return readPushed(unit.address, model);
     if (Date.now() < (health.get(unit.address)?.retryAt ?? 0)) return null;
     try {
         const status = await philips.readPhilips(unit.address);
@@ -696,14 +761,16 @@ async function philipsCoapSend(
             }
         });
         if (results.every((each) => each.status === "rejected")) return results;
-        // A push-only unit serves one client: its command goes on the link
-        // already open to it, and the push that follows is its new state.
-        if (model?.nudge && watch?.session) {
+        // A unit serves one client: its command goes on the link already open
+        // to it, and the push that follows is its new state.
+        if (watch?.session) {
             for (let attempt = 0; attempt < 2; attempt += 1) {
                 await watch.session.sync().catch(() => undefined);
                 if (await watch.session.control(values)) return results;
             }
-            throw new DriverError(philips.PHILIPS_REFUSED, "refused");
+            if (model?.nudge) throw new DriverError(philips.PHILIPS_REFUSED, "refused");
+            // A link that stopped taking commands is given up for a fresh one.
+            closeWatch(watch);
         }
         await philips.controlPhilips(here.address, values);
         return results;
@@ -715,6 +782,52 @@ async function philipsCoapSend(
 
 export const philipsCoapDriver: DeviceDriver = {
     connection: PHILIPS_COAP,
+    /**
+     * Observe each unit's status (CoAP observe), asking again as often as it
+     * lets an observation stand and opening a new link when one falls silent.
+     */
+    async listen(credentials, changed, signal, live) {
+        const units = unitsOf(credentials);
+        const heard = new Set<string>();
+        let covered = false;
+        const report = () => {
+            const all = heard.size === units.length;
+            if (all === covered) return;
+            covered = all;
+            live(all);
+        };
+        const hold = async (unit: PhilipsUnit) => {
+            const model = modelOfUnit(unit);
+            const listener = () => changed([unit.deviceId]);
+            let address = "";
+            while (!signal.aborted) {
+                const here = located(unit).address;
+                if (here !== address) {
+                    if (address) release(address);
+                    address = here;
+                }
+                const watch = watchOf(address);
+                watch.listeners.add(listener);
+                if (!alive(watch, model)) {
+                    if (Date.now() >= (health.get(address)?.retryAt ?? 0)) {
+                        await connectWatch(address, model, watch).catch(() => undefined);
+                    }
+                } else if (!model?.nudge && Date.now() - watch.askedAt >= OBSERVE_RENEW_MS) {
+                    watch.askedAt = Date.now();
+                    watch.session!.observe(watch.token!);
+                }
+                if (alive(watch, model)) heard.add(unit.deviceId);
+                else {
+                    heard.delete(unit.deviceId);
+                    await relocate(units).catch(() => undefined);
+                }
+                report();
+                await pause(HOLD_TICK_MS, signal);
+            }
+            release(address);
+        };
+        await Promise.all(units.map(hold));
+    },
 
     /** The units on the network, as a scan finds them, for the dialog to offer.
      *  Their MACs are the host's neighbor table's: the scan put them there. */
@@ -843,9 +956,7 @@ export const philipsCoapDriver: DeviceDriver = {
             return;
         }
         for (const unit of units) {
-            const watch = watches.get(located(unit).address);
-            if (watch) closeWatch(watch);
-            watches.delete(located(unit).address);
+            release(located(unit).address);
         }
     }
 };

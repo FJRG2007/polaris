@@ -17,6 +17,8 @@
  * pure so it can be exercised without a GitHub account.
  */
 
+import { VM_REFUSALS, type VmSupport } from "./runner-vm.js";
+
 /**
  * Where one runner is registered. This is GitHub's own vocabulary and it is the
  * whole of it: a runner belongs to a single repository or to a whole organization,
@@ -175,13 +177,15 @@ export function normalizeRunnerLabels(labels: string[]): string[] {
  * How much of the machine a job is allowed to see.
  *
  *   - `container` throws the whole environment away with the container it ran in,
- *     which is the only one of the two that survives a hostile workflow.
+ *     so a hostile workflow is shut in it.
+ *   - `vm` boots a virtual machine of its own for the job and destroys it after:
+ *     the only one with a container engine of its own (see `runner-vm.ts`).
  *   - `workspace` gives each job an empty directory on the machine itself. It is a
  *     clean slate, not a boundary: a job still runs as the login and can read what
  *     that login can read. It exists for machines with no container engine, and
  *     everything that offers it says so.
  */
-export const RUNNER_ISOLATIONS = ["container", "workspace"] as const;
+export const RUNNER_ISOLATIONS = ["container", "vm", "workspace"] as const;
 export type RunnerIsolation = (typeof RUNNER_ISOLATIONS)[number];
 
 /** One ephemeral runner's life. It registers, waits, takes a single job, exits. */
@@ -244,6 +248,8 @@ export interface RunnerHostCapability {
      * host daemon's container engine - there is no login to run a job under.
      */
     readonly reach?: "login" | "engine";
+    /** Whether it can boot virtual machines; unread means it cannot. */
+    readonly vm?: VmSupport;
 }
 
 export interface ResolvedIsolation {
@@ -263,6 +269,13 @@ export function resolveRunnerIsolation(
     requested: RunnerIsolation,
     capability: RunnerHostCapability
 ): ResolvedIsolation {
+    if (requested === "vm") {
+        const support = capability.reach === "engine" ? "local" : (capability.vm ?? "unsupportedOs");
+        return support === "ready"
+            ? { isolation: "vm", refusal: null, note: "Each job gets a virtual machine of its own, destroyed when it ends." }
+            : { isolation: "vm", refusal: VM_REFUSALS[support], note: "" };
+    }
+
     if (requested === "container") {
         if (capability.platform === "darwin") {
             return {
@@ -314,6 +327,10 @@ export interface MachineResources {
     readonly memoryBytes: number;
     /** Free bytes where the runner would work. Null when it could not be read. */
     readonly diskFreeBytes: number | null;
+    /** Memory that could be had right now. Null or absent when not measured. */
+    readonly memoryAvailableBytes?: number | null;
+    /** One-minute load average. Null or absent when not measured. */
+    readonly load1?: number | null;
 }
 
 export interface RunnerCapacity {
@@ -420,4 +437,95 @@ export function runnerNamePrefix(poolName: string): string {
         .replace(/^-+|-+$/g, "")
         .slice(0, 24);
     return `polaris-${slug || "runner"}-`;
+}
+
+/** How long one job may hold a runner before it is stopped. GitHub's own machines
+ *  stop a job at six hours, so nothing that passes there is cut short here. */
+export const RUNNER_JOB_MAX_MINUTES = 360;
+
+/** How much one job may write inside its container before it is stopped. */
+export const RUNNER_JOB_MAX_DISK_BYTES = 30 * 1024 ** 3;
+
+export interface RunnerContainerLimits {
+    readonly cpus: number;
+    readonly memoryMb: number;
+}
+
+/** What an operator fixed for each runner. Null or absent is decided from the
+ *  machine. */
+export interface RunnerLimitChoice {
+    readonly cpus?: number | null;
+    readonly memoryMb?: number | null;
+}
+
+/** `low` always yields to whatever else runs on the server. */
+export const RUNNER_PRIORITIES = ["low", "normal"] as const;
+export type RunnerPriority = (typeof RUNNER_PRIORITIES)[number];
+
+/** The scheduling weights of a low priority runner: the smallest CPU and disk
+ *  shares the engine takes, and first in line when memory runs out. */
+export const RUNNER_LOW_PRIORITY = { cpuShares: 2, blkioWeight: 10, oomScoreAdj: 500 } as const;
+
+export const RUNNER_BUSY_LOAD_PERCENT = 80;
+export const RUNNER_BUSY_FREE_MEMORY_PERCENT = 15;
+
+/** How far under the thresholds a busy server has to fall before runners start
+ *  again, so a reading that hovers at the line does not register and remove
+ *  runners on every pass. */
+const BUSY_LOAD_MARGIN = 10;
+const BUSY_MEMORY_MARGIN = 5;
+
+export interface RunnerBusyThresholds {
+    readonly busyLoadPercent: number;
+    readonly freeMemoryPercent: number;
+}
+
+/** Whether the server is too busy for another job. A reading the machine did not
+ *  give never counts against it. */
+export function runnerHostBusy(
+    resources: MachineResources,
+    thresholds: RunnerBusyThresholds,
+    wasBusy = false
+): boolean {
+    const { cpus, load1, memoryBytes, memoryAvailableBytes } = resources;
+    const loadLimit = thresholds.busyLoadPercent - (wasBusy ? BUSY_LOAD_MARGIN : 0);
+    const freeLimit = thresholds.freeMemoryPercent + (wasBusy ? BUSY_MEMORY_MARGIN : 0);
+    if (cpus > 0 && typeof load1 === "number" && (load1 / cpus) * 100 > loadLimit) return true;
+    return (
+        memoryBytes > 0 &&
+        typeof memoryAvailableBytes === "number" &&
+        (memoryAvailableBytes / memoryBytes) * 100 < freeLimit
+    );
+}
+
+/** The memory all of a pool's runners may share when nobody fixed it: at most
+ *  half the machine, and never what is already in use or the last 15%. */
+export function runnerMemoryBudget(resources: MachineResources): number {
+    const half = resources.memoryBytes * 0.5;
+    const available = resources.memoryAvailableBytes;
+    if (typeof available !== "number") return half;
+    const spare = available - resources.memoryBytes * (RUNNER_BUSY_FREE_MEMORY_PERCENT / 100);
+    return Math.max(0, Math.min(half, spare));
+}
+
+/**
+ * What each contained runner of a pool may take. Unless fixed, the pool gets at
+ * most half the processors and half the memory between all its runners; an
+ * unmeasured machine gets a small fixed share.
+ */
+export function runnerContainerLimits(
+    resources: MachineResources,
+    maxConcurrent: number,
+    chosen: RunnerLimitChoice = {}
+): RunnerContainerLimits {
+    const slots = Math.max(1, maxConcurrent);
+    const autoCpus = resources.cpus > 0 ? Math.min(4, Math.max(1, Math.floor(resources.cpus / 2 / slots))) : 2;
+    const share = Math.floor(runnerMemoryBudget(resources) / slots / (1024 * 1024));
+    const autoMemory = resources.memoryBytes > 0 ? Math.min(8192, Math.max(2048, share)) : 4096;
+    // A fixed value past what the machine has is refused by the engine.
+    const total = Math.floor(resources.memoryBytes / (1024 * 1024));
+    return {
+        cpus: chosen.cpus ? Math.min(chosen.cpus, resources.cpus || chosen.cpus) : autoCpus,
+        memoryMb: chosen.memoryMb ? Math.min(chosen.memoryMb, total || chosen.memoryMb) : autoMemory
+    };
 }

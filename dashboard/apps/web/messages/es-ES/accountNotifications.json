@@ -203,7 +203,12 @@
             "info": "Todo",
             "warning": "Avisos y más",
             "danger": "Solo errores"
-        }
+        },
+        "allProjects": "Avisos de todos los proyectos",
+        "projectsFor": "Proyectos enviados a {name}",
+        "searchProjects": "Buscar proyectos",
+        "noProjects": "Sin proyectos",
+        "projectGone": "Proyecto no disponible"
     },
     "deliveries": {
         "title": "Entregas recientes",
@@ -323,6 +328,10 @@
             "label": "Volvió una incidencia",
             "description": "Una regla de alerta vio repetirse un fallo marcado como resuelto."
         },
+        "telemetryMetricLimit": {
+            "label": "Métrica fuera de límite",
+            "description": "Un número que cuenta una de tus aplicaciones pasó el límite puesto en su gráfica."
+        },
         "watchOk": {
             "label": "Alarma resuelta",
             "description": "Un objetivo vigilado vuelve a cumplir su condición."
@@ -426,6 +435,10 @@
         "securitySsh": {
             "label": "Servidor que acepta claves",
             "description": "Un servidor aún deja probar contraseñas por SSH y desactivarlo te espera."
+        },
+        "firewallPageLoad": {
+            "label": "Una página carga algo nuevo",
+            "description": "Las páginas de un servicio que vigilas empezaron a cargar un script, o a hablar con un sitio, que antes no."
         },
         "serverSpace": {
             "label": "Un servidor se queda sin espacio",
@@ -560,8 +573,8 @@
             "description": "Una respuesta de Polar acabó, se paró o te necesita mientras estabas fuera."
         },
         "polarKeyBudget": {
-            "label": "Una clave de IA llega a su límite",
-            "description": "Una clave de proveedor alcanzó el 80 % o la totalidad de un tope diario o mensual que le pusiste."
+            "label": "Una clave de IA o una app está cerca de su límite",
+            "description": "Una clave de proveedor o una app ha llegado al 80% de un tope."
         },
         "storageUnreachable": {
             "label": "El almacenamiento no responde",
@@ -730,6 +743,22 @@
         "networkStarlinkOutage": {
             "label": "La antena Starlink registra un corte",
             "description": "La antena perdió los satélites un minuto o más, con la causa que indica."
+        },
+        "deployRegistry": {
+            "label": "Un registro pide tu atención",
+            "description": "Un registro de imágenes rechazó un acceso guardado o su token está a punto de caducar."
+        },
+        "deploySecrets": {
+            "label": "Un gestor de secretos te necesita",
+            "description": "Un grupo de variables no pudo obtener sus valores de donde se guardan."
+        },
+        "deployWeekly": {
+            "label": "Semana de tus servicios",
+            "description": "Los lunes, los despliegues de la semana y lo que falló. No se envía si no pasó nada."
+        },
+        "adminChangeApproval": {
+            "label": "Un cambio necesita un segundo administrador",
+            "description": "Otro administrador pidió un cambio que necesita tu aprobación, o respondió a uno tuyo. Solo llega a administradores."
         }
     },
     "groups": {

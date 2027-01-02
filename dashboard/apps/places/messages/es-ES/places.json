@@ -631,6 +631,10 @@
         "tuyaKeysBecause": "Tuya rechazó las claves: {detail}.",
         "tuyaRefusedBecause": "Tuya rechazó la petición: {detail}.",
         "accountUnreachable": "No se pudo contactar con {name}",
+        "dynetQuiet": "La pasarela Dynalite dejó de responder.",
+        "hueQuiet": "El dispositivo no respondió.",
+        "thinqNotReached": "No se pudo contactar con LG ThinQ.",
+        "matterBridgeMute": "El puente Matter no está enviando los cambios",
         "relayQuiet2": "El relé no respondió.",
         "relayNoVideo": "La cámara aceptó la conexión y no envió vídeo. La causa más habitual con diferencia es la contraseña: en una Tapo es la de tu cuenta de TP-Link, no una puesta en la cámara. Después, que Third-Party Compatibility esté desactivado en la app Tapo, en Me > Third-Party Services; y en un modelo con batería, que la cámara se vuelva a dormir.",
         "relayPassword": "La cámara rechazó la contraseña. Es la de tu cuenta de TP-Link (con la que entras en la app Tapo), no una puesta en la cámara. Si es la que escribiste, comprueba que Third-Party Compatibility está activado en la app Tapo, en Me > Third-Party Services.",
@@ -2351,7 +2355,9 @@
         "emptyRoomBody": "Mueve uno aquí desde su menú.",
         "backlight": "Luz de fondo",
         "allName": "Encender o apagar todo {name}",
-        "channelName": "Encender o apagar {channel} de {name}"
+        "channelName": "Encender o apagar {channel} de {name}",
+        "openName": "Abrir {name}",
+        "openOrMove": "Abrir {name}: arrastra o usa flechas para mover"
     },
     "devicesView": {
         "dismissBanner": "Descartar el aviso de {name}",
@@ -2882,6 +2888,11 @@
     },
     "automations": {
         "nodeFields": {
+            "itIs": "Es",
+            "day": "Día",
+            "night": "Noche",
+            "adjust": "Afinar horas",
+            "placeLocation": "Ubicación",
             "groupsMatch": "Cómo se unen los grupos"
         },
         "anyValue": "Cualquiera",
@@ -3738,7 +3749,10 @@
                 "lock": "Echar",
                 "unlock": "Abrir",
                 "unlatch": "Soltar",
-                "set-temperature": "Temperatura"
+                "set-temperature": "Temperatura",
+                "backlight-on": "Encender luz LED",
+                "backlight-off": "Apagar luz LED",
+                "set-option": "Fijar opción"
             },
             "temperature": "Grados",
             "message": "Mensaje",
@@ -3753,7 +3767,9 @@
             },
             "syncTitle": "Mantener iguales",
             "syncPickTwo": "Elige dos o más.",
-            "syncHint": "Enciende o apaga uno y los demás le siguen."
+            "syncHint": "Enciende o apaga uno y los demás le siguen.",
+            "finally": "Al final, pase lo que pase",
+            "option": "Opción"
         }
     },
     "overview": {

@@ -1,6 +1,7 @@
 "use client";
 
-/** A party game's page: how to play it, and the game once chosen. */
+/** A party game's page, laid out as a launcher: the game, how to play it and
+ *  the game once chosen. */
 
 import Link from "next/link";
 import { useArcadeT } from "../i18n";
@@ -10,10 +11,12 @@ import { KitStyles } from "../kit/styles";
 import { ACCENTS } from "../kit/palette";
 import { PartyCover } from "../party-covers";
 import { RemoteMatch } from "./remote-match";
+import { LevelMap, LevelNav } from "./memory/levels";
 import { ProgressPanel } from "../progress/progress-panel";
 import { GameStage, pressSound } from "../kit/stage";
 import { SoundControls } from "../kit/sound-controls";
 import { QuizLibrary } from "./quiz-library";
+import type { ReadyQuiz } from "../../lib/party/trivia/ready-options";
 import { OwnQuestions } from "./own-questions";
 import { LocalPlayers } from "./local-players";
 import { isAsking } from "../../lib/party/engine";
@@ -31,15 +34,27 @@ import { PlayOnTv, useHasTv } from "../play-on-tv";
 import { useGuestPolicy } from "../use-guest-policy";
 import { LocalMatch, type LocalOptions } from "./local-match";
 import { useHouseRules } from "./use-rules";
-import { isPuzzleKind } from "../../lib/party/engine";
+import { isCardKind, isPuzzleKind, isTableKind } from "../../lib/party/engine";
 import type { HouseRules } from "../../lib/party/rules/options";
 import { RulesSetup } from "../kit/party/rules-setup";
+import { changedRules, gameOptions } from "../../lib/party/house-rules";
+import { LanguagePick, type Language } from "../kit/party/language-pick";
 import { ChessSetup, useChessRules } from "./chess/chess-setup";
 import { ColorPick, useColorWish } from "../kit/party/color-pick";
 import type { PartyKind, Quiz } from "../../lib/party/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bot, GraduationCap, MonitorSmartphone, Tv, User, Users } from "lucide-react";
-import { Button, Card, CardBody, SegmentedControl, Switch } from "@polaris/ui";
+import {
+    ArrowLeft,
+    Bot,
+    ChevronDown,
+    GraduationCap,
+    MonitorSmartphone,
+    Play,
+    Tv,
+    User,
+    Users
+} from "lucide-react";
+import { Button, cn, SegmentedControl, Switch } from "@polaris/ui";
 
 export type Mode = "solo" | "screen" | "online" | "local" | "computer";
 
@@ -49,14 +64,13 @@ const ICONS = { solo: User, screen: Tv, online: MonitorSmartphone, local: Users,
 function seatedRules(kind: PartyKind, mode: Mode, rules: HouseRules): HouseRules {
     if (mode === "solo") return { ...rules, players: 1 };
     const players = Math.max(2, Number(rules.players));
-    const together = kind === "memory" ? "turns" : "coop";
-    const hidden = mode === "local" && rules.mode === "race";
+    const together = kind === "memory" || kind === "reaction" ? "turns" : "coop";
+    // One device has one board to show and one finger on it at a time
+    const hidden = mode === "local" && (rules.mode === "race" || rules.mode === "together");
     return { ...rules, players, mode: hidden ? together : rules.mode! };
 }
 const seatKey = (code: string) => `polaris.arcade.host.${code}`;
 const soloKey = (code: string) => `polaris.arcade.solo.${code}`;
-/** What inside a mode's card is a control of its own rather than the card. */
-const CONTROLS = "button, a, input, [role=radiogroup], [role=tablist]";
 
 export function PartyHub({
     kind,
@@ -69,6 +83,9 @@ export function PartyHub({
     match: string | null;
 }) {
     const t = useArcadeT();
+    /** The way to play picked on the page; null until one is. */
+    const [picked, setPicked] = useState<Mode | null>(null);
+    const [rulesOpen, setRulesOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     useGameInput(root);
     const policy = useGuestPolicy();
@@ -78,6 +95,9 @@ export function PartyHub({
     /** The server match is the reader against the computer alone. */
     const [solo, setSolo] = useState(false);
     const [localOver, setLocalOver] = useState(false);
+    /** The map of Twin cards levels is open, and the match is one of its levels. */
+    const [mapping, setMapping] = useState(false);
+    const [onPath, setOnPath] = useState(false);
     const [guests, setGuests] = useState(isAsking(kind));
     /** A quiz of theirs added to the trivia wheel. */
     const [ownQuiz, setOwnQuiz] = useState("");
@@ -116,17 +136,32 @@ export function PartyHub({
     );
 
     useEffect(() => {
-        const token = match ? sessionStorage.getItem(seatKey(match)) : null;
-        if (!match || !token) return;
-        setSolo(sessionStorage.getItem(soloKey(match)) !== null);
-        setRemote({ code: match, token });
+        if (!match) return;
+        const token = sessionStorage.getItem(seatKey(match));
+        if (token) {
+            setSolo(sessionStorage.getItem(soloKey(match)) !== null);
+            setRemote({ code: match, token });
+            return;
+        }
+        // Another tab or device: the account's own seat, if it still has one
+        let live = true;
+        void call<{ token?: string }>(`party/${match}/join`, "GET").then((answer) => {
+            if (live && answer.ok && answer.data.token)
+                setRemote({ code: match, token: answer.data.token });
+        });
+        return () => {
+            live = false;
+        };
     }, [match]);
 
     const open = async (
         play: boolean,
         quizId?: string,
         names?: string[],
-        against?: () => void
+        against?: () => void,
+        ready?: ReadyQuiz,
+        /** One person alone, held by the server so that it counts. */
+        solely = false
     ) => {
         if (busy) return;
         dismissOffer();
@@ -135,10 +170,14 @@ export function PartyHub({
         const answer = await call<{ code: string; token: string }>("party", "POST", {
             kind,
             quizId,
+            ready,
             play,
             guests,
             // Against the computer a puzzle seats at least two
-            rules: against && isPuzzleKind(kind) ? seatedRules(kind, "computer", rules) : rules,
+            rules:
+                against && isPuzzleKind(kind)
+                    ? seatedRules(kind, solely ? "solo" : "computer", rules)
+                    : rules,
             locale,
             names,
             color: color ?? undefined,
@@ -155,6 +194,45 @@ export function PartyHub({
         setNaming(false);
     };
 
+    /** Drops the server match this tab holds, if it holds one. */
+    const closeRemote = () => {
+        if (!remote) return;
+        void call(`party/${remote.code}`, "DELETE", { token: remote.token });
+        sessionStorage.removeItem(seatKey(remote.code));
+        address(null);
+        setRemote(null);
+        setLocalOver(false);
+    };
+
+    /** A level is always held by the server, which opens it only once earned. */
+    const playLevel = async (level: number) => {
+        if (busy) return;
+        dismissOffer();
+        setBusy(true);
+        setError(null);
+        const answer = await call<{ code: string; token: string }>("party", "POST", {
+            kind,
+            level,
+            play: true,
+            guests: false
+        });
+        setBusy(false);
+        if (!answer.ok) return setError(answer.error);
+        closeRemote();
+        sessionStorage.setItem(soloKey(answer.data.code), "1");
+        sessionStorage.setItem(seatKey(answer.data.code), answer.data.token);
+        address(answer.data.code);
+        setSolo(true);
+        setOnPath(true);
+        setRemote(answer.data);
+    };
+
+    const toMap = () => {
+        closeRemote();
+        setOnPath(false);
+        setMapping(true);
+    };
+
     /** Against the computer the server holds the match, so it counts. */
     const play = (mode: "local" | "computer") => {
         if (mode === "local") return startLocal(mode);
@@ -164,10 +242,19 @@ export function PartyHub({
     const startLocal = (mode: "solo" | "local" | "computer", quiz?: Quiz, names?: string[]) => {
         dismissOffer();
         const computer = mode === "computer";
-        const played = isPuzzleKind(kind) ? seatedRules(kind, mode, rules) : rules;
-        const seats = isRaceKind(kind)
+        const practice = kind === "pool" && mode === "solo";
+        const played = isPuzzleKind(kind)
+            ? seatedRules(kind, mode, rules)
+            : practice
+              ? { ...rules, practice: true, teams: false, turnTimer: "off" }
+              : rules;
+        const seats = kind === "pool"
+            ? played.teams
+                ? 4
+                : 2
+            : isRaceKind(kind)
             ? raceSeats(house.rules)
-            : kind === "shed"
+            : isCardKind(kind) || isTableKind(kind)
               ? Number(house.rules.players)
               : isPuzzleKind(kind)
                 ? Number(played.players)
@@ -178,9 +265,11 @@ export function PartyHub({
             quiz,
             level: computer ? level : undefined,
             color: color ?? undefined,
+            locale,
             rules: played,
             names:
                 names ??
+                (practice ? [t("party.you"), t("party.pool.practiceTitle")] : undefined) ??
                 (computer
                     ? [
                           t("party.you"),
@@ -206,6 +295,8 @@ export function PartyHub({
             });
             if (!sure) return;
         }
+        // A level already over has nothing to lose
+        if (remote && onPath && localOver) return toMap();
         if (remote) {
             const sure = await confirm({
                 title: t(solo ? "party.leaveTitle" : "party.endTitle"),
@@ -221,12 +312,24 @@ export function PartyHub({
         setRemote(null);
         setLocal(null);
         setLocalOver(false);
+        if (onPath) setMapping(true);
+        setOnPath(false);
     };
 
     const choose = (mode: Mode) => {
         if (mode === "local" && kind === "trivia") setNaming(true);
         else if (mode === "screen" || mode === "online")
             void open(mode === "online", ownQuiz || undefined);
+        // These keep streaks and bests, so the server holds them alone too
+        else if (mode === "solo" && (kind === "word" || kind === "reaction"))
+            void open(
+                true,
+                undefined,
+                undefined,
+                () => startLocal("solo"),
+                undefined,
+                true
+            );
         else if (mode === "solo") startLocal(mode);
         else play(mode);
     };
@@ -234,15 +337,43 @@ export function PartyHub({
     const playing = remote !== null || local !== null;
     const modes: Mode[] = isAsking(kind)
         ? ["screen", "online", "local"]
-        : isPuzzleKind(kind)
+        : // Drawing and guessing take a screen each
+          kind === "draw"
+          ? ["screen", "online"]
+          : isPuzzleKind(kind) || kind === "pool"
           ? ["solo", "screen", "online", "local", "computer"]
           : ["screen", "online", "local", "computer"];
+
+    // The one that starts at once on this device, where the game has one
+    const first =
+        (["solo", "computer", "local", "online"] as const).find((each) => modes.includes(each)) ??
+        modes[0]!;
+    const mode = picked && modes.includes(picked) ? picked : first;
+    const shared = mode === "screen" || mode === "online";
+    const blocked = shared && (!together || busy);
+    const words = (each: Mode) =>
+        kind === "pool" && each === "solo"
+            ? { title: t("party.pool.practiceTitle"), body: t("party.pool.practiceBody") }
+            : { title: t(`party.modes.${each}.title`), body: t(`party.modes.${each}.body`) };
+    // A library of quizzes and the names being typed bring their own Play
+    const tiles = kind !== "quiz" && !naming;
+    const options = gameOptions(kind);
+    const aside = !inside;
+    /** Chosen beside the way to play rather than under the house rules. */
+    const beside = ["players", "teams", ...(kind === "pool" ? ["skill"] : [])];
+    const changed = changedRules(kind, rules).length;
+    const playButton = (className: string) => (
+        <Button size="lg" data-cursor disabled={blocked} className={className} onClick={() => choose(mode)}>
+            <Play className="h-5 w-5 fill-current" aria-hidden />
+            {t("play")}
+        </Button>
+    );
 
     return (
         <div
             ref={root}
             onClickCapture={playing || learning ? undefined : pressSound}
-            className="kit-root mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6"
+            className="kit-root mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6"
         >
             <KitStyles />
             {confirmNode}
@@ -281,196 +412,335 @@ export function PartyHub({
                         {error && t(`party.errors.${error}`)}
                     </p>
                     {remote && (
-                        <RemoteMatch code={remote.code} token={remote.token} solo={solo} />
+                        <LevelNav.Provider
+                            value={{ play: (level) => void playLevel(level), map: toMap }}
+                        >
+                            <RemoteMatch
+                                key={remote.code}
+                                code={remote.code}
+                                token={remote.token}
+                                solo={solo}
+                                onOver={setLocalOver}
+                            />
+                        </LevelNav.Provider>
                     )}
                     {local && <LocalMatch {...local} onOver={setLocalOver} />}
                 </GameStage>
             ) : (
                 <>
-                    <div className="flex min-w-0 flex-wrap items-center gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                         {!inside && (
                             <Button asChild variant="ghost">
                                 <Link href="/games" data-back>
-                                    <ArrowLeft className="h-4 w-4" aria-hidden />
+                                    <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
                                     {t("party.allGames")}
                                 </Link>
                             </Button>
                         )}
-                        <h1 className="min-w-0 flex-[1_1_12rem] truncate text-2xl font-bold">
-                            {t(`games.${game}.name` as never)}
-                        </h1>
-                        <SoundControls />
-                        {!inside && hasTutorial(kind) && (
-                            <Button variant="outline" onClick={learn}>
-                                <GraduationCap className="h-4 w-4" aria-hidden />
-                                {t("party.tutorial.title")}
-                            </Button>
-                        )}
-                        {!inside && (
-                            <Button asChild variant="outline">
-                                <Link href="/play">{t("party.joinWithCode")}</Link>
-                            </Button>
-                        )}
-                    </div>
-                    {!inside && offered && hasTutorial(kind) && (
-                        <div
-                            role="region"
-                            aria-label={t("party.tutorial.title")}
-                            className="kit-pop mx-auto flex w-full min-w-0 max-w-md flex-col items-center gap-2 rounded-xl border border-primary bg-background p-4 text-center"
-                        >
-                            <p className="font-medium">{t("party.tutorial.offer")}</p>
-                            <div className="flex max-w-full flex-wrap justify-center gap-2">
-                                <Button onClick={learn}>{t("party.tutorial.start")}</Button>
-                                <Button variant="ghost" onClick={dismissOffer}>
-                                    {t("party.tutorial.skip")}
+                        <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
+                            <SoundControls />
+                            {!inside && (
+                                <Button asChild variant="outline">
+                                    <Link href="/play">{t("party.joinWithCode")}</Link>
                                 </Button>
-                            </div>
+                            )}
                         </div>
-                    )}
+                    </div>
                     {!inside && (
-                        <div className="kit-pop mx-auto w-full max-w-md overflow-hidden rounded-2xl shadow-lg">
-                            <PartyCover party={kind} />
-                        </div>
+                        <header
+                            className="kit-rise grid min-w-0 items-center gap-5 overflow-hidden rounded-3xl border border-border bg-card p-4 shadow-xl sm:p-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+                            style={{
+                                backgroundImage: `linear-gradient(135deg, ${ACCENTS[kind]}40, transparent 70%)`
+                            }}
+                        >
+                            <div className="kit-pop min-w-0 overflow-hidden rounded-2xl shadow-2xl md:order-last">
+                                <PartyCover party={kind} />
+                            </div>
+                            <div className="flex min-w-0 flex-col items-start gap-3">
+                                <h1 className="max-w-full break-words text-4xl font-black tracking-tight sm:text-5xl">
+                                    {t(`games.${game}.name` as never)}
+                                </h1>
+                                <p className="max-w-prose break-words text-base text-muted-foreground">
+                                    {t(`games.${game}.summary` as never)}
+                                </p>
+                                <div className="flex max-w-full flex-wrap items-center gap-3">
+                                    {tiles && playButton("min-w-40 px-8 text-lg")}
+                                    {hasTutorial(kind) && (
+                                        <Button size="lg" variant="outline" onClick={learn}>
+                                            <GraduationCap className="h-5 w-5" aria-hidden />
+                                            {t("party.howToPlay")}
+                                        </Button>
+                                    )}
+                                </div>
+                                {tiles && (
+                                    <p className="text-sm font-medium" aria-live="polite">
+                                        {words(mode).title}
+                                    </p>
+                                )}
+                                {offered && hasTutorial(kind) && (
+                                    <div
+                                        role="region"
+                                        aria-label={t("party.tutorial.title")}
+                                        className="kit-slide flex max-w-full flex-wrap items-center gap-2 text-sm"
+                                    >
+                                        <p className="font-medium">{t("party.tutorial.offer")}</p>
+                                        <Button size="sm" variant="ghost" onClick={learn}>
+                                            {t("party.tutorial.start")}
+                                        </Button>
+                                        <Button size="sm" variant="ghost" onClick={dismissOffer}>
+                                            {t("party.tutorial.skip")}
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+                        </header>
                     )}
-                    {!inside &&
-                        (isBoardKind(kind) ||
-                            isRaceKind(kind) ||
-                            isPuzzleKind(kind) ||
-                            kind === "chess" ||
-                            kind === "shed") && (
-                        <p className="mx-auto max-w-xl text-center text-sm text-muted-foreground">
-                            {t(`party.rules.${kind}`)}
-                        </p>
-                    )}
-                    <p role="alert" className="text-sm text-danger">
+                    <p role="alert" className="text-sm text-danger empty:hidden">
                         {error && t(`party.errors.${error}`)}
                     </p>
                 </>
             )}
-            {!playing && !learning && (
-                <>
-                    {together ? (
-                        policy === "host" && (
-                        <label className="flex items-center gap-3 text-sm">
-                            <Switch
-                                checked={guests}
-                                onChange={setGuests}
-                                aria-label={t("party.guests")}
-                            />
-                            {t("party.guests")}
-                        </label>
-                        )
-                    ) : (
-                        <p className="text-sm text-muted-foreground">{t("party.togetherDenied")}</p>
+            {!playing && !learning && mapping && (
+                <LevelMap
+                    busy={busy}
+                    onPlay={(level) => void playLevel(level)}
+                    onBack={() => setMapping(false)}
+                />
+            )}
+            {!playing && !learning && !mapping && (
+                <div
+                    className={cn(
+                        "grid min-w-0 items-start gap-4",
+                        aside && "lg:grid-cols-[minmax(0,1fr)_22rem]"
                     )}
-                    {kind === "chess" ? (
-                        <ChessSetup rules={chessRules} onChange={setChessRules} />
-                    ) : (
-                        !inside && <RulesSetup kind={kind} state={house} />
-                    )}
-                    {!inside && (
-                        <ColorPick
-                            kind={kind}
-                            value={color}
-                            onChange={setColor}
-                            hint={t("party.colors.hint")}
-                        />
-                    )}
-                    {kind === "quiz" ? (
-                        <QuizLibrary
-                            together={together}
-                            busy={busy}
-                            onOpen={(play, quizId) => void open(play, quizId)}
-                            onLocal={(quiz, names) => startLocal("local", quiz, names)}
-                            onInside={setInside}
-                        />
-                    ) : naming ? (
-                        <LocalPlayers
-                            needed={playersNeeded(rules)}
-                            onCancel={() => setNaming(false)}
-                            onStart={(names) => void open(false, ownQuiz || undefined, names)}
-                        />
-                    ) : (
-                        <>
-                        {kind === "trivia" && (
-                            <OwnQuestions value={ownQuiz} onChange={setOwnQuiz} />
+                >
+                    <div className="flex min-w-0 flex-col gap-4">
+                        {!together && (
+                            <p className="text-sm text-muted-foreground">
+                                {t("party.togetherDenied")}
+                            </p>
                         )}
-                        <ul className="grid gap-4 sm:grid-cols-2">
-                            {modes.map((mode) => {
-                                const Icon = ICONS[mode];
-                                const shared = mode === "screen" || mode === "online";
-                                return (
-                                    <li
-                                        key={mode}
-                                        className="kit-rise kit-lift min-w-0 rounded-lg"
-                                        style={{ animationDelay: `${modes.indexOf(mode) * 70}ms` }}
-                                    >
-                                        <Card
-                                            className="h-full cursor-pointer"
-                                            onClick={(event) => {
-                                                // A click on the card, not on one of its controls
-                                                const target = event.target as HTMLElement;
-                                                if (target.closest(CONTROLS)) return;
-                                                if (shared && (!together || busy)) return;
-                                                choose(mode);
-                                            }}
+                        {tiles && (
+                            <ul
+                                aria-label={t("party.chooseMode")}
+                                className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3"
+                            >
+                                {modes.map((each, index) => {
+                                    const Icon = ICONS[each];
+                                    const on = each === mode;
+                                    return (
+                                        <li
+                                            key={each}
+                                            className="kit-rise min-w-0"
+                                            style={{ animationDelay: `${index * 60}ms` }}
                                         >
-                                            <CardBody className="flex h-full min-w-0 flex-col items-start gap-3">
+                                            <button
+                                                type="button"
+                                                aria-pressed={on}
+                                                data-mode={each}
+                                                onClick={() => setPicked(each)}
+                                                className={cn(
+                                                    "kit-lift flex h-full w-full min-w-0 flex-col items-center gap-2 rounded-2xl border-2 bg-card p-4 text-center",
+                                                    on ? "border-primary shadow-lg" : "border-border"
+                                                )}
+                                            >
                                                 <span
-                                                    className="flex h-12 w-12 items-center justify-center rounded-xl text-white"
+                                                    className="flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-md"
                                                     style={{ background: ACCENTS[kind] }}
                                                 >
-                                                    <Icon className="h-7 w-7" aria-hidden />
+                                                    <Icon className="h-9 w-9" aria-hidden />
                                                 </span>
-                                                <p className="font-medium">
-                                                    {t(`party.modes.${mode}.title`)}
-                                                </p>
-                                                <p className="flex-1 text-sm text-muted-foreground">
-                                                    {t(`party.modes.${mode}.body`)}
-                                                </p>
-                                                {mode === "computer" && kind !== "chess" && (
-                                                    <SegmentedControl
-                                                        value={level}
-                                                        onValueChange={(value) =>
-                                                            setLevel(value as Level)
-                                                        }
-                                                        options={[
-                                                            {
-                                                                value: "easy",
-                                                                label: t("party.easy")
-                                                            },
-                                                            {
-                                                                value: "hard",
-                                                                label: t("party.hard")
-                                                            }
-                                                        ]}
-                                                    />
-                                                )}
-                                                <Button
-                                                    size="lg"
-                                                    disabled={shared && (!together || busy)}
-                                                    onClick={() => choose(mode)}
-                                                >
-                                                    {t("play")}
-                                                </Button>
-                                            </CardBody>
-                                        </Card>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                        </>
+                                                <span className="max-w-full break-words font-bold">
+                                                    {words(each).title}
+                                                </span>
+                                                <span className="max-w-full break-words text-xs text-muted-foreground">
+                                                    {words(each).body}
+                                                </span>
+                                            </button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                        {!inside && (
+                            <div
+                                key={mode}
+                                data-mode-options
+                                className="kit-slide flex min-w-0 flex-col items-center gap-3 empty:hidden"
+                            >
+                                {tiles && mode === "computer" && kind !== "chess" && kind !== "pool" && (
+                                    <SegmentedControl
+                                        value={level}
+                                        onValueChange={(value) => setLevel(value as Level)}
+                                        options={[
+                                            { value: "easy", label: t("party.easy") },
+                                            { value: "hard", label: t("party.hard") }
+                                        ]}
+                                    />
+                                )}
+                                {mode === "computer" && kind === "chess" && (
+                                    <ChessSetup
+                                        rules={chessRules}
+                                        onChange={setChessRules}
+                                        options={["strength"]}
+                                    />
+                                )}
+                                {kind === "pool" && mode !== "solo" && (
+                                    <SegmentedControl
+                                        value={house.rules.teams ? "doubles" : "single"}
+                                        onValueChange={(value) =>
+                                            house.set("teams", value === "doubles")
+                                        }
+                                        options={[
+                                            { value: "single", label: t("party.pool.single") },
+                                            { value: "doubles", label: t("party.pool.doubles") }
+                                        ]}
+                                    />
+                                )}
+                                {mode !== "solo" && "players" in options && (
+                                    <RulesSetup kind={kind} state={house} only={["players"]} />
+                                )}
+                                {kind === "pool" && mode === "computer" && (
+                                    <RulesSetup kind={kind} state={house} only={["skill"]} />
+                                )}
+                                {mode !== "screen" && (
+                                    <ColorPick
+                                        kind={kind}
+                                        value={color}
+                                        onChange={setColor}
+                                        hint={t("party.colors.hint")}
+                                    />
+                                )}
+                                {shared && together && policy === "host" && (
+                                    <label className="flex items-center gap-3 text-sm">
+                                        <Switch
+                                            checked={guests}
+                                            onChange={setGuests}
+                                            aria-label={t("party.guests")}
+                                        />
+                                        {t("party.guests")}
+                                    </label>
+                                )}
+                                {tiles && mode === "solo" && kind === "memory" && (
+                                    <Button variant="outline" onClick={() => setMapping(true)}>
+                                        {t("party.memory.levels.title")}
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                        {kind === "quiz" && together && policy === "host" && (
+                            <label className="flex items-center gap-3 text-sm">
+                                <Switch
+                                    checked={guests}
+                                    onChange={setGuests}
+                                    aria-label={t("party.guests")}
+                                />
+                                {t("party.guests")}
+                            </label>
+                        )}
+                        {kind === "word" && !inside && (
+                            <LanguagePick
+                                words
+                                value={house.rules.language as Language}
+                                onChange={(next) => house.set("language", next)}
+                            />
+                        )}
+                        {kind === "trivia" && !naming && (
+                            <OwnQuestions value={ownQuiz} onChange={setOwnQuiz} />
+                        )}
+                        {kind === "quiz" ? (
+                            <QuizLibrary
+                                together={together}
+                                busy={busy}
+                                onOpen={(play, source) =>
+                                    void open(
+                                        play,
+                                        "quizId" in source ? source.quizId : undefined,
+                                        undefined,
+                                        undefined,
+                                        "ready" in source ? source.ready : undefined
+                                    )
+                                }
+                                onLocal={(quiz, names) => startLocal("local", quiz, names)}
+                                onInside={setInside}
+                            />
+                        ) : naming ? (
+                            <LocalPlayers
+                                needed={playersNeeded(rules)}
+                                onCancel={() => setNaming(false)}
+                                onStart={(names) => void open(false, ownQuiz || undefined, names)}
+                            />
+                        ) : null}
+                        {!inside &&
+                            (isBoardKind(kind) ||
+                                isRaceKind(kind) ||
+                                isPuzzleKind(kind) ||
+                                isTableKind(kind) ||
+                                isCardKind(kind) ||
+                                kind === "chess" ||
+                                kind === "draw" ||
+                                kind === "pool") && (
+                                <p className="break-words text-sm text-muted-foreground">
+                                    {t(`party.rules.${kind}`)}
+                                </p>
+                            )}
+                        {!inside && (
+                            <section className="min-w-0 rounded-2xl border border-border bg-card">
+                                <button
+                                    type="button"
+                                    aria-expanded={rulesOpen}
+                                    onClick={() => setRulesOpen(!rulesOpen)}
+                                    className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-2xl p-4 text-start"
+                                >
+                                    <span className="font-semibold">{t("party.house.title")}</span>
+                                    {changed > 0 && (
+                                        <span className="rounded-full bg-primary px-2 text-xs text-primary-foreground">
+                                            {t("party.house.changed", { count: changed })}
+                                        </span>
+                                    )}
+                                    <ChevronDown
+                                        className={cn(
+                                            "ms-auto h-5 w-5 shrink-0 transition-transform",
+                                            rulesOpen && "rotate-180"
+                                        )}
+                                        aria-hidden
+                                    />
+                                </button>
+                                {rulesOpen && (
+                                    <div className="kit-slide flex min-w-0 flex-col gap-3 px-4 pb-4">
+                                        {kind === "chess" ? (
+                                            <ChessSetup
+                                                rules={chessRules}
+                                                onChange={setChessRules}
+                                                options={["clock", "variant"]}
+                                            />
+                                        ) : (
+                                            <RulesSetup kind={kind} state={house} hide={beside} />
+                                        )}
+                                    </div>
+                                )}
+                            </section>
+                        )}
+                        {together && hasTv && (
+                            <PlayOnTv
+                                gameId={game}
+                                party={kind}
+                                rules={rules}
+                                className="self-center text-muted-foreground"
+                            />
+                        )}
+                        {tiles && !inside && (
+                            <div className="sticky bottom-2 z-10 flex md:hidden">
+                                {playButton("w-full text-lg shadow-2xl")}
+                            </div>
+                        )}
+                    </div>
+                    {aside && (
+                        <aside className="min-w-0">
+                            <ProgressPanel kind={kind} />
+                        </aside>
                     )}
-                    {together && hasTv && (
-                        <PlayOnTv
-                            gameId={game}
-                            party={kind}
-                            rules={rules}
-                            className="self-center text-muted-foreground"
-                        />
-                    )}
-                    {!inside && <ProgressPanel kind={kind} />}
-                </>
+                </div>
             )}
         </div>
     );

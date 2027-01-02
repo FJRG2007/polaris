@@ -24,7 +24,9 @@
     "status": {
         "untested": "Sin probar",
         "ok": "Conectado",
-        "failed": "Falló"
+        "failed": "Falló",
+        "expires": "{days, plural, =0 {Caduca hoy} one {Queda # día} other {Quedan # días}}",
+        "expired": "Caducado"
     },
     "test": {
         "button": "Probar conexión",
@@ -84,7 +86,10 @@
         "usernameInvalid": "Un usuario no lleva espacios ni dos puntos.",
         "secretRequired": "Escribe la contraseña o el token.",
         "secretTooLong": "Ese token es demasiado largo.",
-        "secretRequiredOnMove": "Vuelve a escribir la contraseña al cambiar el host o el usuario."
+        "secretRequiredOnMove": "Vuelve a escribir la contraseña al cambiar el host o el usuario.",
+        "expires": "El token caduca el",
+        "expiresHint": "Opcional. Te avisamos dos semanas antes.",
+        "expiresInvalid": "Escribe una fecha real."
     },
     "errors": {
         "cannotManage": "Solo un admin de la organización puede cambiar estos accesos.",
@@ -104,5 +109,30 @@
         "none": "Este proyecto aún no tiene registros disponibles.",
         "manage": "Gestionar registros",
         "saving": "Guardando"
+    },
+    "mirror": {
+        "title": "Espejo de Docker Hub",
+        "description": "Tus servidores descargan primero de una copia, así los límites de descarga de Docker Hub no frenan un despliegue.",
+        "cancel": "Cancelar",
+        "choose": "Elegir espejo",
+        "change": "Cambiar",
+        "retry": "Reintentar",
+        "thisServer": "Este servidor",
+        "address": "Dirección",
+        "usePublic": "Usar el espejo público de Google",
+        "dialogText": "Todos los servidores cambian sin reiniciar nada. Si una imagen no está en él, se descarga de Docker Hub.",
+        "removeTitle": "¿Dejar de usar el espejo?",
+        "removeText": "Tus servidores vuelven a descargar de Docker Hub.",
+        "invalid": "Escribe una dirección como https://mirror.example.com, sin nada detrás.",
+        "needsHttps": "El espejo tiene que usar https://.",
+        "isDockerHub": "Ese es Docker Hub. Escribe un espejo suyo.",
+        "states": {
+            "on": "En uso",
+            "off": "Sin usar",
+            "waiting": "En camino",
+            "silent": "No respondió",
+            "unsupported": "No es posible aquí",
+            "refused": "El servidor no lo aceptó"
+        }
     }
 }

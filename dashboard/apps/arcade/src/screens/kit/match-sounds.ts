@@ -23,16 +23,31 @@ const CARD_SOUNDS: Partial<Record<ShedEvent, Sfx>> = {
     rotate: "castle"
 };
 
+const SPANISH_SOUNDS: Readonly<Record<string, Sfx>> = {
+    deal: "sow",
+    play: "place",
+    trick: "box",
+    draw: "flip",
+    take: "move",
+    reshuffle: "sow",
+    swap: "castle",
+    sing: "check",
+    close: "capture",
+    clean: "box",
+    out: "miss"
+};
+
 const RACE_SOUNDS: Partial<Record<RaceEvent, Sfx>> = {
     roll: "dice",
     move: "place",
     leave: "join",
     capture: "capture",
+    barrier: "barrier",
     home: "box",
     goose: "flip",
     bridge: "flip",
     dice: "flip",
-    penalty: "miss",
+    penalty: "penalty",
     inn: "miss",
     well: "drop",
     maze: "miss",
@@ -49,7 +64,23 @@ const PUZZLE_SOUNDS: Readonly<Record<string, Sfx>> = {
     freeze: "sink",
     open: "place",
     mark: "move",
-    boom: "bomb"
+    boom: "bomb",
+    guess: "flip",
+    solve: "box",
+    armed: "move",
+    tap: "place",
+    foul: "miss",
+    ball: "drop",
+    line: "box",
+    two: "box",
+    house: "check",
+    pattern: "check",
+    false: "miss",
+    lay: "place",
+    draw: "flip",
+    pass: "miss",
+    out: "box",
+    locked: "sink"
 };
 
 const taken = (view: MatchView) => view.board.filter((cell) => cell !== null).length;
@@ -68,13 +99,30 @@ function strike(prev: MatchView, next: MatchView): Sfx[] {
  *  or one that only watches, celebrates whoever won. */
 function ending(view: MatchView, shared: boolean): Sfx {
     if (view.kind === "quiz" || view.kind === "trivia") return "win";
-    const winners = view.memory?.winners ?? view.mines?.winners;
+    if (view.draw?.winners) {
+        const mine = view.players.findIndex((player) => player.id === view.you.playerId);
+        return shared || mine < 0 || view.draw.winners.includes(mine) ? "win" : "lose";
+    }
+    const winners =
+        view.memory?.winners ??
+        view.mines?.winners ??
+        view.word?.winners ??
+        view.reaction?.winners ??
+        view.bingo?.winners ??
+        view.dominoes?.winners ??
+        view.pool?.winners;
     if (winners) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         if (!winners.length) return "lose";
         return shared || mine < 0 || winners.includes(mine) ? "win" : "lose";
     }
     if (view.winner === "draw") return "draw";
+    const table = view.brisca ?? view.chinchon;
+    if (table) {
+        const mine = view.players.findIndex((player) => player.id === view.you.playerId);
+        const winners = view.brisca?.winners ?? [table.winner];
+        return shared || mine < 0 || winners.includes(mine) ? "win" : "lose";
+    }
     if (view.shed) {
         const mine = view.players.findIndex((player) => player.id === view.you.playerId);
         return shared || mine < 0 || mine === view.shed.winner ? "win" : "lose";
@@ -86,6 +134,18 @@ function ending(view: MatchView, shared: boolean): Sfx {
     return shared || view.you.seat === null || view.you.seat === view.winner ? "win" : "lose";
 }
 
+/** A drawing game: a new turn, the word taken and each right guess. */
+function drawing(
+    prev: NonNullable<MatchView["draw"]>,
+    next: NonNullable<MatchView["draw"]>,
+    playerId: string | null
+): Sfx[] {
+    if (next.turn !== prev.turn) return ["move"];
+    const fresh = Object.keys(next.guessed).filter((id) => !(id in prev.guessed));
+    if (fresh.length) return [playerId !== null && fresh.includes(playerId) ? "win" : "place"];
+    return next.stage === "drawing" && prev.stage === "choosing" ? ["join"] : [];
+}
+
 export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx[] {
     const sounds: Sfx[] = [];
     if (next.playerCount > prev.playerCount) sounds.push("join");
@@ -94,17 +154,35 @@ export function soundsFor(prev: MatchView, next: MatchView, shared = false): Sfx
     if (made?.event && prev.position && made.ply > prev.position.ply)
         sounds.push(made.event === "move" ? "place" : made.event);
     sounds.push(...strike(prev, next));
-    const puzzle = next.memory?.last ?? next.mines?.last;
-    if (puzzle && puzzle.seq !== (prev.memory?.last ?? prev.mines?.last)?.seq)
+    if (next.draw && prev.draw) sounds.push(...drawing(prev.draw, next.draw, next.you.playerId));
+    const lastOf = (view: MatchView) =>
+        view.memory?.last ??
+        view.mines?.last ??
+        view.word?.last ??
+        view.reaction?.last ??
+        view.bingo?.last ??
+        view.dominoes?.last;
+    const puzzle = lastOf(next);
+    if (puzzle && puzzle.seq !== lastOf(prev)?.seq)
         sounds.push(PUZZLE_SOUNDS[puzzle.event]!);
-    if (next.race && prev.race && next.race.ply > prev.race.ply)
+    if (next.race && prev.race && next.race.ply > prev.race.ply) {
+        // Squares newly won to count
+        if (next.race.bonus.length > prev.race.bonus.length) sounds.push("bonus");
         for (const event of next.race.events) {
             const sound = RACE_SOUNDS[event];
             if (sound) sounds.push(sound);
         }
+    }
     if (next.shed && prev.shed && next.shed.ply > prev.shed.ply)
         for (const event of next.shed.events) {
             const sound = CARD_SOUNDS[event];
+            if (sound) sounds.push(sound);
+        }
+    const table = next.brisca ?? next.chinchon;
+    const before = prev.brisca ?? prev.chinchon;
+    if (table && before && table.ply > before.ply)
+        for (const event of table.events) {
+            const sound = SPANISH_SOUNDS[event];
             if (sound) sounds.push(sound);
         }
     const notation = next.chess?.san;

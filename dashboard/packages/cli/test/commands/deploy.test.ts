@@ -67,7 +67,7 @@ function deployServer() {
             Response.json({ restarted: true }),
         [`GET /api/v1/deploy/services/${SERVICE.id}/logs`]: () =>
             Response.json({ log: "2026-10-04T10:00:00Z ready\n" }),
-        "GET /api/v1/deploy/deployments/d2": () => new Response("step 1\nstep 2\ndone\n")
+        "GET /api/v1/deploy/deployments/d2": () => new Response("step 1\nstep 2\ndone\n\n[polaris] deployment running\n")
     });
 }
 
@@ -110,6 +110,22 @@ describe("changing", () => {
         expect(stdout()).toContain("Deploying shop/production/web: deployment d2.");
         expect(stdout()).toContain("step 2\ndone");
         expect(seen.at(-1)?.url).toBe(`${URL}/api/v1/deploy/deployments/d2?follow=1`);
+    });
+
+    it("fails when the deployment it followed did, and when the log is cut short", async () => {
+        for (const [log, said] of [
+            ["step 1\n\n[polaris] deployment failed\n", /not put in service: failed/],
+            ["step 1\n", /ended before the deployment did/]
+        ] as const) {
+            const { fetch } = scriptedFetch({
+                "GET /api/v1/deploy/services": () => Response.json({ service: SERVICE }),
+                [`POST /api/v1/deploy/services/${SERVICE.id}/deploy`]: () =>
+                    Response.json({ deploymentId: "d2" }, { status: 202 }),
+                "GET /api/v1/deploy/deployments/d2": () => new Response(log)
+            });
+            const { context } = await testContext({ fetch, env });
+            await expect(run(["service", "deploy", "shop/web", "--follow"], context, clean)).rejects.toThrow(said);
+        }
     });
 
     it("stops following a build when the server speaks a newer API", async () => {

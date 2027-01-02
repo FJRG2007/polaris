@@ -46,6 +46,9 @@ export type CueSound = Extract<
     | "shareOff"
     | "viewerJoin"
     | "viewerLeave"
+    | "activityStart"
+    | "activityJoin"
+    | "activityLeave"
     | "handUp"
 >;
 
@@ -64,6 +67,11 @@ export const CUE_SWITCH: Readonly<Record<CueSound, CallCue>> = {
     shareOff: "streamEnd",
     viewerJoin: "viewerJoin",
     viewerLeave: "viewerLeave",
+    // A game answers to the switches of a stream: what is put up, and who comes
+    // to it
+    activityStart: "streamStart",
+    activityJoin: "viewerJoin",
+    activityLeave: "viewerLeave",
     handUp: "handUp"
 };
 
@@ -77,7 +85,10 @@ const BEAT: Partial<Record<CueSound, { group: string; ms: number }>> = {
     viewerJoin: { group: "viewer", ms: PRESENCE_SPACING_MS },
     viewerLeave: { group: "viewer", ms: PRESENCE_SPACING_MS },
     shareOn: { group: "share", ms: 500 },
-    shareOff: { group: "share", ms: 500 }
+    shareOff: { group: "share", ms: 500 },
+    activityStart: { group: "activity", ms: 500 },
+    activityJoin: { group: "activity", ms: 500 },
+    activityLeave: { group: "activity", ms: 500 }
 };
 
 /** What the gate knows about the call this device is in. */
@@ -169,6 +180,21 @@ export function viewerChange(
     for (const seat of now) if (!was.has(seat)) joined += 1;
     for (const seat of was) if (!now.has(seat)) left += 1;
     return { joined, left };
+}
+
+/** The sound for what one seat's game changed to, between two reads of who
+ *  plays what (seat to game), or null for no change. */
+export function activityCue(
+    before: ReadonlyMap<string, string>,
+    after: ReadonlyMap<string, string>,
+    seat: string
+): "activityStart" | "activityJoin" | "activityLeave" | null {
+    const was = before.get(seat);
+    const now = after.get(seat);
+    if (was === now) return null;
+    if (now === undefined) return "activityLeave";
+    const running = [...before].some(([other, game]) => other !== seat && game === now);
+    return running ? "activityJoin" : "activityStart";
 }
 
 /** The `watching` attribute: the seats whose screens this browser watches. */

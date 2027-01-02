@@ -18,7 +18,7 @@
 
 import { HomeError } from "../home-error";
 import { deviceHost } from "../integrations/lan-http";
-import { dynetExchange } from "../integrations/dynet-link";
+import { dynetExchange, holdDynet, type DynetHold } from "../integrations/dynet-link";
 import { presetOf, requestPreset, selectPreset } from "../integrations/dynet";
 import { DEFAULT_DYNALITE_PORT, dynaliteAreas, portOf } from "../device-connections";
 import {
@@ -59,8 +59,37 @@ function gatewayOf(credentials: Credentials): Gateway {
     return { host, port, areas };
 }
 
+/** How long a held link's presets stand before the areas are asked again: a
+ *  little under the account's reconciliation. */
+const ASK_AGAIN_MS = 4 * 60 * 1000;
+
+/** A listened-to gateway: its one link, and what was heard on it. */
+interface Held {
+    readonly link: DynetHold;
+    readonly presets: Map<number, number>;
+    askedAt: number;
+}
+
+const held = new Map<string, Held>();
+
+function keyOf(gateway: Gateway): string {
+    return `${gateway.host}:${gateway.port}`;
+}
+
+/** Ask every area over the held link and give the answers time to arrive. */
+async function askHeld(entry: Held, areas: readonly number[]): Promise<void> {
+    entry.askedAt = Date.now();
+    await entry.link.send(areas.map((area) => requestPreset(area)));
+    await new Promise((resolve) => setTimeout(resolve, LISTEN_MS));
+}
+
 /** The preset each area last said it is in, from what was heard. */
 async function presets(gateway: Gateway): Promise<Map<number, number>> {
+    const entry = held.get(keyOf(gateway));
+    if (entry) {
+        if (Date.now() - entry.askedAt >= ASK_AGAIN_MS) await askHeld(entry, gateway.areas);
+        return new Map(entry.presets);
+    }
     const heard = await dynetExchange(
         gateway.host,
         gateway.port,
@@ -91,6 +120,42 @@ function areaOf(externalId: string): number {
 
 export const philipsDynaliteDriver: DeviceDriver = {
     connection: PHILIPS_DYNALITE,
+    /** Hear the network over one held link: a panel's preset is broadcast on
+     *  it. Reads and commands go over the same one. */
+    async listen(credentials, changed, signal, live) {
+        const gateway = gatewayOf(credentials);
+        const key = keyOf(gateway);
+        const presets = new Map<number, number>();
+        let lost = () => {};
+        const closed = new Promise<void>((resolve) => (lost = resolve));
+        const link = await holdDynet(
+            gateway.host,
+            gateway.port,
+            (message) => {
+                const preset = presetOf(message);
+                if (preset === null || !gateway.areas.includes(message.area)) return;
+                if (presets.get(message.area) === preset) return;
+                presets.set(message.area, preset);
+                changed([areaId(message.area)]);
+            },
+            () => lost()
+        );
+        const entry: Held = { link, presets, askedAt: 0 };
+        const abort = () => link.close();
+        signal.addEventListener("abort", abort, { once: true });
+        try {
+            if (signal.aborted) return;
+            held.set(key, entry);
+            await askHeld(entry, gateway.areas);
+            live(true);
+            changed([]);
+            await closed;
+        } finally {
+            if (held.get(key) === entry) held.delete(key);
+            signal.removeEventListener("abort", abort);
+            link.close();
+        }
+    },
 
     /** The gateway answers on its port. Areas are not required to answer: an
      *  area with nothing programmed on it is silent, and still switchable. */
@@ -156,13 +221,13 @@ async function selectAreas(
         }
     });
     if (presets.size === 0) return results;
-    const [sent] = await asOne(1, () =>
-        dynetExchange(
-            gateway.host,
-            gateway.port,
-            [...presets].map(([area, preset]) => selectPreset(area, preset)),
-            COMMAND_MS
-        )
-    );
+    const messages = [...presets].map(([area, preset]) => selectPreset(area, preset));
+    const entry = held.get(keyOf(gateway));
+    const [sent] = await asOne(1, async () => {
+        if (!entry) return void (await dynetExchange(gateway.host, gateway.port, messages, COMMAND_MS));
+        await entry.link.send(messages);
+        // The gateway does not echo to the sender: what was sent is the state.
+        for (const [area, preset] of presets) entry.presets.set(area, preset);
+    });
     return results.map((result) => (result.status === "fulfilled" ? sent! : result));
 }

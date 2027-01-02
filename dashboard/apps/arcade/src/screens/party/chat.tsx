@@ -187,7 +187,8 @@ export function ChatDock({
     lines,
     fresh,
     playerId,
-    say
+    say,
+    inline
 }: {
     code: string;
     room: Room | null;
@@ -196,6 +197,8 @@ export function ChatDock({
     playerId: string | null;
     /** Null on a screen without a seat, which only reads. */
     say: Say | null;
+    /** Under the game on a narrow screen, rather than behind a button. */
+    inline?: boolean;
 }) {
     const t = useArcadeT();
     const [open, setOpen] = useState(false);
@@ -217,8 +220,13 @@ export function ChatDock({
                     </div>
                 </div>
             )}
+            {inline && !column && (
+                <div className="h-72 w-full shrink-0 xl:hidden">
+                    <Panel code={code} room={room} lines={lines} playerId={playerId} say={say} />
+                </div>
+            )}
             {/* Above the table, where it never lies over a cell to fire at */}
-            <div className="order-first flex justify-end xl:hidden">
+            <div className={cn("order-first flex justify-end xl:hidden", inline && "hidden")}>
                 <Button
                     variant="outline"
                     size="sm"

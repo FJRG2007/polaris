@@ -146,6 +146,7 @@ export async function cloneEnvironment(
             // Its own network when the original has one: a preview of an isolated
             // environment that could reach every other project would not be a copy.
             networkMode: source.networkMode,
+            outgoingHosts: source.outgoingHosts,
             branch,
             pullRequest: input.preview?.pullRequest ?? null,
             previewRepo: input.preview?.repo ?? null,
@@ -300,6 +301,7 @@ export async function copyApplicationInto(
         data: {
             buildConfig: application.buildConfig,
             healthcheck: application.healthcheck,
+            hardening: application.hardening,
             replicas: application.replicas,
             cpuLimit: application.cpuLimit,
             memoryLimitMb: application.memoryLimitMb,

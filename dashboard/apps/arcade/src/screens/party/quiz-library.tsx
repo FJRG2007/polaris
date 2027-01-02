@@ -1,10 +1,13 @@
 "use client";
 
-/** The reader's quizzes: run one any way, edit it or delete it. */
+/** Ready-made quizzes by category, and the reader's own: run one any way, edit
+ *  it or delete it. */
 
 import { useArcadeT } from "../i18n";
 import { call, type Failure } from "./api";
 import { QuizEditor } from "./quiz-editor";
+import { ReadyQuizzes } from "./ready-quizzes";
+import type { ReadyQuiz } from "../../lib/party/trivia/ready-options";
 import { LocalPlayers } from "./local-players";
 import { hostUi } from "@polaris/app-host/client";
 import type { Quiz } from "../../lib/party/schema";
@@ -22,12 +25,13 @@ export function QuizLibrary({
 }: {
     together: boolean;
     busy: boolean;
-    onOpen: (play: boolean, quizId: string) => void;
+    onOpen: (play: boolean, source: { quizId: string } | { ready: ReadyQuiz }) => void;
     onLocal: (quiz: Quiz, names: string[]) => void;
     /** Whether a screen with its own way back is open in place of the list. */
     onInside: (inside: boolean) => void;
 }) {
     const t = useArcadeT();
+    const locale = hostUi.i18nProvider.useLocale();
     const [confirm, confirmNode] = hostUi.confirmDialog.useConfirm();
     const [quizzes, setQuizzes] = useState<QuizSummary[] | null>(null);
     const [error, setError] = useState<Failure | null>(null);
@@ -55,6 +59,19 @@ export function QuizLibrary({
         if (answer.ok) return answer.data.quiz;
         setError(answer.error);
         return null;
+    };
+
+    const fetchReady = async (ready: ReadyQuiz) => {
+        setError(null);
+        const query = new URLSearchParams({
+            ready: ready.categories.join(","),
+            count: String(ready.count),
+            title: ready.title,
+            locale: ready.language ?? locale
+        });
+        const answer = await call<{ quiz: Quiz }>(`quizzes?${query}`);
+        if (answer.ok) setSeating(answer.data.quiz);
+        else setError(answer.error);
     };
 
     const remove = async (summary: QuizSummary) => {
@@ -94,6 +111,13 @@ export function QuizLibrary({
             />
         );
     return (
+        <div className="flex min-w-0 flex-col gap-6">
+        <ReadyQuizzes
+            together={together}
+            busy={busy}
+            onOpen={(play, ready) => onOpen(play, { ready })}
+            onLocal={(ready) => void fetchReady(ready)}
+        />
         <section className="flex min-w-0 flex-col gap-3">
             {confirmNode}
             <div className="flex flex-wrap items-center gap-3">
@@ -125,7 +149,7 @@ export function QuizLibrary({
                                     size="sm"
                                     disabled={!together || busy}
                                     title={t("party.modes.screen.body")}
-                                    onClick={() => onOpen(false, summary.id)}
+                                    onClick={() => onOpen(false, { quizId: summary.id })}
                                 >
                                     <Tv className="h-4 w-4" aria-hidden />
                                     {t("party.modes.screen.title")}
@@ -135,7 +159,7 @@ export function QuizLibrary({
                                     variant="outline"
                                     disabled={!together || busy}
                                     title={t("party.modes.online.body")}
-                                    onClick={() => onOpen(true, summary.id)}
+                                    onClick={() => onOpen(true, { quizId: summary.id })}
                                 >
                                     <MonitorSmartphone className="h-4 w-4" aria-hidden />
                                     {t("party.modes.online.title")}
@@ -181,5 +205,6 @@ export function QuizLibrary({
                 ))}
             </ul>
         </section>
+        </div>
     );
 }

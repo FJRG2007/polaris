@@ -128,7 +128,7 @@
         "downloads": "Downloads"
     },
     "errors": {
-        "checkProfile": "Pick a client profile from the list.",
+        "checkProfile": "Pick an app from the list.",
         "unsupportedChoice": "Unsupported choice.",
         "unsupportedSize": "Not a size Polaris offers",
         "notAPresence": "That is not a status",
@@ -533,8 +533,8 @@
             "auth": "Authentication",
             "authBody": "Send the key in the Authorization header as a bearer token. The examples use a placeholder; put your own key in its place.",
             "address": "Base URL",
-            "addressOwn": "The API's own address. {dashboard} serves the same paths for existing integrations.",
-            "addressShared": "The API answers on the dashboard's address. An admin can give it one of its own in Domains.",
+            "addressOwn": "The API's own address; each app adds its name, as in /polar/v1. Older addresses on {dashboard} keep working.",
+            "addressShared": "Each app adds its name, as in /polar/v1. An admin can give the API its own hostname in Domains.",
             "changes": "Changes data",
             "parameters": "Parameters",
             "body": "Request body",
@@ -555,7 +555,8 @@
                 "MCP": "MCP",
                 "Polar": "Polar",
                 "Alerts": "Alerts",
-                "Analytics": "Analytics"
+                "Analytics": "Analytics",
+                "Email": "Email"
             },
             "statuses": {
                 "200": "OK",
@@ -573,6 +574,8 @@
             "params": {
                 "format": "text answers in plain text instead of JSON",
                 "id": "A service id, or project/service, or project/environment/service",
+                "x-polaris-name": "The folder's name, URI-encoded",
+                "idempotency-key": "Any text of yours that names this deployment",
                 "x-polaris-commit": "The commit the image was built from",
                 "x-polaris-message": "The commit message, URI-encoded",
                 "token": "A Polar URL token, made in Polar settings > API",
@@ -670,6 +673,10 @@
                     "summary": "Deploy an uploaded image",
                     "description": "The body is a gzipped image archive of at most 16 GB."
                 },
+                "postDeployServicesByIdSource": {
+                    "summary": "Deploy a folder",
+                    "description": "The body is a zip of the folder, at most 200 MB. For a service that is built from uploaded folders. Every request that changes something here takes an Idempotency-Key header: sent again with the same one within a day, it is answered the same and not carried out twice."
+                },
                 "getDeployServicesByIdLogs": {
                     "summary": "Read a service's logs"
                 },
@@ -730,11 +737,11 @@
                 },
                 "postChatCompletions": {
                     "summary": "OpenAI Chat Completions, answered by Polar",
-                    "description": "For OpenAI-compatible clients: base URL is the origin plus /api/v1. Needs polar.use."
+                    "description": "For OpenAI-compatible clients: base URL is the origin plus /api/polar/v1. Needs polar.use."
                 },
                 "postResponses": {
                     "summary": "OpenAI Responses API, answered by Polar",
-                    "description": "What Codex speaks: base URL is the origin plus /api/v1. Needs polar.use. Responses are not stored."
+                    "description": "What Codex speaks: base URL is the origin plus /api/polar/v1. Needs polar.use. Responses are not stored."
                 },
                 "getModels": {
                     "summary": "The models this key can address"
@@ -975,6 +982,142 @@
                 },
                 "getOllamaTByToken": {
                     "summary": "Ollama with a URL token: is it running"
+                },
+                "postEmail": {
+                    "summary": "Send an email",
+                    "description": "Through a mail server Polaris runs, as an address at one of its domains. Send an Idempotency-Key header to be able to repeat the request safely. An address that bounced or complained before is skipped and listed. Needs mailserver.send, or the project's own key."
+                },
+                "getEmailById": {
+                    "summary": "Read what became of an email",
+                    "description": "Kept for 90 days. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "id": "The id sending it answered"
+                    }
+                },
+                "postEmailCheck": {
+                    "summary": "Check an email address",
+                    "description": "Whether it is written correctly, its domain takes mail and it has not bounced or complained before. Nothing is sent to it; deliverable is null when its domain could not be looked up. Needs mailserver.send, or the project's own key."
+                },
+                "postSessionsByIdExec": {
+                    "summary": "Run a command on a session's machine",
+                    "description": "Answers when it ends or after waitSeconds, whichever is first; one still running goes on and is read by its id. Needs agents.manage.",
+                    "params": {
+                        "id": "A session id"
+                    }
+                },
+                "getSessionsByIdExecByExec": {
+                    "summary": "Read a running command",
+                    "description": "stdout and stderr are where to read from: pass the offsets of the last answer. Up to 1 MB of each at a time.",
+                    "params": {
+                        "id": "A session id",
+                        "exec": "A command's id"
+                    }
+                },
+                "deleteSessionsByIdExecByExec": {
+                    "summary": "End a running command",
+                    "description": "Everything it started ends with it.",
+                    "params": {
+                        "id": "A session id",
+                        "exec": "A command's id"
+                    }
+                },
+                "getSessionsByIdFiles": {
+                    "summary": "List a folder on a session's machine",
+                    "description": "A full path, or one from the checkout. 10,000 entries at most.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    }
+                },
+                "deleteSessionsByIdFiles": {
+                    "summary": "Remove a file or folder",
+                    "description": "A folder goes with everything in it.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    }
+                },
+                "getSessionsByIdFilesContent": {
+                    "summary": "Read a file",
+                    "description": "Answers the file's bytes.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    },
+                    "responses": {
+                        "200": "The file"
+                    }
+                },
+                "putSessionsByIdFilesContent": {
+                    "summary": "Write a file",
+                    "description": "The body is the file as it is, 512 MB at most. Folders on the way are made, and a file already there is replaced once all of it arrived.",
+                    "params": {
+                        "id": "A session id",
+                        "path": "A full path, or one from the checkout"
+                    }
+                },
+                "postStoreValues": {
+                    "summary": "Read and write values",
+                    "description": "Values an environment's apps keep by name: get, set, delete, increment, expire and list. Send one operation, or up to 100 to run in order. A value is any JSON up to 1 MB. Uses the environment's own key, from Project > Settings > Storage for your apps."
+                },
+                "getStoreFiles": {
+                    "summary": "List stored files",
+                    "description": "By name. next is the after of the following page. Uses the environment's own key."
+                },
+                "postStoreFiles": {
+                    "summary": "Copy, publish or link a file",
+                    "description": "copy makes another with the same bytes, visibility decides whether anybody with its address may read it, and link makes an address that stops working. Uses the environment's own key."
+                },
+                "deleteStoreFiles": {
+                    "summary": "Remove a stored file",
+                    "description": "removed is false when there was none. Uses the environment's own key."
+                },
+                "getStoreFilesContent": {
+                    "summary": "Read a stored file",
+                    "description": "Answers its bytes, or the range asked for. Uses the environment's own key.",
+                    "responses": {
+                        "200": "The file"
+                    }
+                },
+                "putStoreFilesContent": {
+                    "summary": "Write a stored file",
+                    "description": "The body is the file as it is, and Content-Type is kept with it. One already there is replaced once all of the new one has arrived. Uses the environment's own key."
+                },
+                "getEmailReceived": {
+                    "summary": "List received emails",
+                    "description": "Emails that arrived at the project's own addresses, oldest first, kept for 30 days. Pass the last id as after to ask only for newer ones. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "after": "Only the ones that arrived after this id"
+                    }
+                },
+                "getEmailReceivedById": {
+                    "summary": "Read a received email",
+                    "description": "Its text, HTML and attachments in base64. The HTML is as its writer sent it: clean it before showing it. Needs mailserver.send, or the project's own key.",
+                    "params": {
+                        "id": "The id the webhook or the list gave"
+                    }
+                },
+                "postDeployCiToken": {
+                    "summary": "Exchange a pipeline's identity for a key",
+                    "description": "The identity GitHub Actions or GitLab CI signed for the job, addressed to polaris-deploy: and the project's id. The repository has to be trusted in the project's tokens. The key deploys that project for half an hour. No API key is needed."
+                },
+                "getApps": {
+                    "summary": "List AI apps",
+                    "description": "This account's apps with their rules and limits. Needs polar.apps; a key that belongs to an app is refused."
+                },
+                "postApps": {
+                    "summary": "Create an AI app",
+                    "description": "rules sets which connections and models the app may use, in what order, its model names and limits. Connection ids come from /api/v1/apps/connections. Needs polar.apps."
+                },
+                "putAppsById": {
+                    "summary": "Change an AI app",
+                    "description": "A field left out keeps what is stored. Needs polar.apps.",
+                    "params": {
+                        "id": "An app id"
+                    }
+                },
+                "getAppsConnections": {
+                    "summary": "List what an AI app may use"
                 }
             }
         },
@@ -1059,14 +1202,14 @@
                 "revokeHint": "Every address with this token stops working at once."
             },
             "profiles": {
-                "title": "Client profiles",
-                "intro": "Rules a key or URL token is held to, whatever the client sends.",
-                "new": "New profile",
-                "editTitle": "Edit profile",
-                "editHint": "Changes apply to every key and URL token that follows this profile.",
-                "empty": "No profiles. A key without one is held only to your own routing.",
-                "label": "Profile",
-                "none": "No profile",
+                "title": "Apps",
+                "intro": "Your own programs, and what each one may use through its key or URL token.",
+                "new": "New app",
+                "editTitle": "Edit app",
+                "editHint": "Changes apply to every key and URL token of this app.",
+                "empty": "No apps. A key without one is held only to your own routing.",
+                "label": "App",
+                "none": "No app",
                 "noRules": "No rules yet",
                 "hasPrompt": "Enforced prompt",
                 "pinned": "Always {model}",
@@ -1081,7 +1224,10 @@
                 "monthlyRequests": "Requests a month",
                 "noCap": "No limit",
                 "deleteTitle": "Delete {name}?",
-                "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing."
+                "deleteHint": "Keys and URL tokens that follow it are revoked, so no client loses its rules without noticing.",
+                "moneyCap": "{amount} a month",
+                "monthlyUsd": "US dollars a month",
+                "monthlyUsdHint": "Counted at each model's price. A model with no known price does not count."
             },
             "secret": {
                 "title": "Copy it now",
@@ -1102,15 +1248,129 @@
             "done": "Done",
             "errors": {
                 "wholeNumber": "Limits are whole numbers above zero, or empty for none.",
-                "invalid": "Check the form and try again."
+                "invalid": "Check the form and try again.",
+                "amount": "Enter an amount like 20 or 12.50, or leave it empty for no limit."
             },
             "title": "Polar as an API",
-            "hint": "URL tokens and client profiles for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
+            "hint": "URL tokens and apps for programs that call Polar. Keys are the ones above: give a key the Polar permission to use it.",
             "keyProfile": {
-                "title": "Polar client profile",
-                "hint": "The rules this key is held to when a program calls Polar with it. Profiles are made at the bottom of the keys page."
+                "title": "Polar app",
+                "hint": "What this key may use when a program calls Polar with it. Apps are made at the bottom of the keys page."
             },
-            "madeFor": "For {org}"
+            "madeFor": "For {org}",
+            "app": {
+                "purpose": "What it is for",
+                "access": "Providers it may use",
+                "accessAll": "All my providers",
+                "accessChosen": "Only the ones I choose",
+                "allModels": "All its models",
+                "findModel": "Find a model",
+                "gone": "No longer available",
+                "moveUp": "Move up",
+                "moveDown": "Move down",
+                "remove": "Remove",
+                "addConnection": "Add a connection",
+                "addModel": "Add a model",
+                "callsADay": "Calls a day",
+                "maxPercent": "At most % of calls",
+                "share": "Share %",
+                "strategy": "How to choose",
+                "strategies": {
+                    "order": "In my order",
+                    "cheap": "Cheapest",
+                    "fast": "Fastest",
+                    "balanced": "Balanced",
+                    "share": "Spread by share"
+                },
+                "codeChooses": "The code may choose the model",
+                "aliases": "Your own model names",
+                "aliasesHint": "Code sends the name; the app tries its models in order.",
+                "aliasName": "Name, such as fast",
+                "addAlias": "Add name",
+                "limits": {
+                    "dayTokens": "Tokens a day",
+                    "dayRequests": "Requests a day",
+                    "dayUsd": "US dollars a day",
+                    "minuteRequests": "Requests a minute",
+                    "minuteTokens": "Tokens a minute",
+                    "maxOutputTokens": "Longest answer, tokens"
+                },
+                "atLimit": "When a connection reaches its limit",
+                "atLimitNext": "Use the next one",
+                "atLimitStop": "Stop",
+                "planChatgpt": "Subscription: answers chat only, not embeddings, images or audio.",
+                "planClaude": "Subscription: answers chat only, through your own computer while it is connected."
+            },
+            "appPage": {
+                "newAppHint": "Give it a name. Its keys, providers and limits are set on its page.",
+                "keys": "Keys",
+                "newKey": "New key",
+                "newKeyHint": "The key works only for this app and is shown once.",
+                "noKeys": "No keys yet. Create one to call this app.",
+                "rotate": "Rotate",
+                "rotateTitle": "Rotate {name}?",
+                "rotateHint": "A new key is shown once and the old one stops at once.",
+                "revokeHint": "Every program using it stops working at once.",
+                "connect": "Connect",
+                "copy": "Copy",
+                "snippets": {
+                    "env": "Environment variables",
+                    "curl": "curl",
+                    "node": "JavaScript",
+                    "openai": "Python"
+                },
+                "tryIt": "Try it",
+                "tryModel": "Model to ask for",
+                "tryPrompt": "Write a message",
+                "send": "Send",
+                "sending": "Sending...",
+                "answeredBy": "{model} from {provider} answered",
+                "whyFirst": "First choice by: {strategy}",
+                "whyFallback": "{count, plural, one {# model refused first} other {# models refused first}}: {trail}",
+                "spent": "{tokens} tokens, {ms} ms",
+                "spentTokens": "{tokens} tokens",
+                "ms": "{ms} ms",
+                "usage": "Usage",
+                "window": "Last 30 days",
+                "noUsage": "No calls yet.",
+                "figures": {
+                    "requests": "Requests",
+                    "tokens": "Tokens",
+                    "money": "Cost",
+                    "errors": "Errors",
+                    "answerTime": "Answer time",
+                    "firstToken": "First word"
+                },
+                "none": "None yet",
+                "share": "Share per connection",
+                "shareOf": "{percent}% - {count, plural, one {# call} other {# calls}}, {amount}",
+                "tags": "By tag",
+                "tagSpend": "{count, plural, one {# call} other {# calls}}, {amount}",
+                "recent": "Last calls",
+                "errorKinds": {
+                    "rate_limit_error": "Over a limit",
+                    "permission_error": "Not allowed",
+                    "invalid_request_error": "Badly formed request",
+                    "not_found_error": "Not found",
+                    "api_error": "Provider failed",
+                    "overloaded_error": "Provider busy",
+                    "authentication_error": "Key refused",
+                    "request_too_large": "Request too large",
+                    "model_not_allowed": "Model not allowed",
+                    "model_not_found": "Unknown model",
+                    "app_no_connections": "No connection available",
+                    "no_capable_model": "No model can take it",
+                    "connection_limit": "Connection limit reached",
+                    "insufficient_quota": "Quota used up",
+                    "other": "Other"
+                },
+                "settings": "Settings",
+                "saved": "Saved",
+                "logo": "Logo",
+                "logoPick": "Choose image",
+                "logoBad": "That image could not be used.",
+                "deleteApp": "Delete app"
+            }
         }
     },
     "connections": {
@@ -2144,6 +2404,35 @@
             "all": "See all {count} assistants"
         },
         "mobile": {
+            "paidProfileName": "Enroll this iPhone in Polaris",
+            "paidProfileDescription": "Sends this iPhone's identifier to your Polaris, so the app can be signed for it.",
+            "paidStepEnroll": "Enroll this iPhone",
+            "paidEnroll": "Download the enrollment profile",
+            "paidEnrollHint": "In Safari, tap Allow. Then open Settings, tap Profile Downloaded and Install.",
+            "paidDevices": "Your enrolled devices: {devices}",
+            "paidStepInstall": "Install Polaris",
+            "paidInstall": "Install the app",
+            "paidOpenOnPhone": "Do both steps in Safari on the iPhone, signed in to this Polaris at:",
+            "paidSlots": "Places Apple has used this year: {iphones} of {limit} iPhones, {ipads} of {limit} iPads.",
+            "paidUnreachable": "Could not ask where the install stands.",
+            "paidRetry": "Try again",
+            "paidState": {
+                "off": "Not switched on yet: an administrator has to add an Apple Developer account first.",
+                "insecure": "iOS only installs apps from an HTTPS address with a trusted certificate, and this Polaris has none here.",
+                "unpublished": "The iPhone app has not been published yet.",
+                "enroll": "Enroll your iPhone first.",
+                "processing": "Apple is still registering your device. On a new account this can take up to 72 hours; this page updates by itself.",
+                "preparing": "Signing the app for your device...",
+                "failed": "The app could not be prepared. An administrator can see why in Management > iPhone install."
+            },
+            "paidFix": {
+                "off": "Add the account",
+                "insecure": "Set up an address"
+            },
+            "paidReturn": {
+                "failed": "The iPhone could not be enrolled. Download the profile again.",
+                "full": "You already have as many devices enrolled as one person may."
+            },
             "title": "Polaris for phones",
             "description": "Chat, calls and everything else on your phone.",
             "elsewhere": "The Android app is listed with its files on the Downloads page of your Polaris.",
@@ -2158,7 +2447,7 @@
             "recommended": "Recommended",
             "sidestore": "Free; 3 apps, SideStore included. Renews every 7 days on the iPhone. Needs a computer to set up, or if its pairing file expires.",
             "altstore": "Free; 3 apps. Each renewal, every 7 days, needs AltServer running on a computer on the same Wi-Fi or by cable.",
-            "paid": "99 USD a year. One-year signature, push and VPN entitlements, no App Store review. The app has no VPN tunnel of its own yet.",
+            "paid": "Paid Apple account: your Polaris signs the app with its own Apple Developer account and installs it from Safari, with no computer. The signature lasts a year.",
             "freeTitle": "Limits with a free Apple ID",
             "freeExpiry": "Expires every 7 days unless renewed",
             "freeApps": "3 sideloaded apps, 10 app IDs every 7 days",
@@ -2776,7 +3065,6 @@
         "page": {
             "title": "Your terminals",
             "intro": "Every Polaris Terminal you signed in, and the ones shared with you. Open one to watch it or type into it from here.",
-            "noAccess": "Your role does not include reaching terminals. An administrator can add it to your role.",
             "linkTitle": "Shared terminal"
         },
         "list": {
@@ -2804,8 +3092,7 @@
             "sharedOfflineHintNoName": "It shows up here once its owner opens Polaris Terminal on that computer."
         },
         "open": {
-            "button": "Open",
-            "offline": "Open (not connected)"
+            "button": "Open"
         },
         "share": "Share access",
         "rename": {
@@ -2840,13 +3127,16 @@
             "offline": "The terminal went offline. It comes back here once it reconnects.",
             "busy": "Too many people are watching this right now. Try again in a moment.",
             "notFound": "You can no longer reach this terminal.",
-            "closed": "The connection closed. Close this and open the terminal again.",
+            "closed": "The connection closed.",
             "failed": "Could not reach the terminal. Try again.",
             "timeout": "That terminal did not answer in time. Check it is open on that computer, then try again.",
             "notReady": "Polaris Terminal on that computer is still starting or has no window open. Open it, then try again.",
             "refused": "That terminal said no: {reason}",
             "linkIntro": "Shared with you through a link. You can watch it, not type.",
-            "retry": "Try again"
+            "retry": "Try again",
+            "waiting": "Reconnecting on its own.",
+            "typeHere": "Type here",
+            "back": "All terminals"
         },
         "errors": {
             "gone": "That terminal is no longer here.",

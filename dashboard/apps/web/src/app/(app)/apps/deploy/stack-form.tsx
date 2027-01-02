@@ -7,6 +7,7 @@
  */
 
 import { Field } from "./form-field";
+import { SaveTemplateButton } from "./own-templates";
 import { ServerField, useDeployServers } from "./service-form";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import type { ForgeKind } from "@/lib/forges/address";
@@ -31,6 +32,8 @@ export interface StackRepository {
     readonly fullName: string;
     readonly host?: ForgeKind;
     readonly branch: string;
+    /** The Compose file in it, when one was already chosen. */
+    readonly path?: string;
 }
 
 interface Choice {
@@ -44,22 +47,25 @@ const SETTLE_MS = 500;
 export function NewStackForm({
     environmentId,
     initial,
+    initialText,
     onDone
 }: {
     environmentId: string;
     initial: StackRepository | null;
+    /** Opens on this file, as if it had been pasted. */
+    initialText?: string | null;
     onDone: () => void;
 }) {
     const t = useTranslations("deploy");
-    const [pasting, setPasting] = useState(false);
+    const [pasting, setPasting] = useState(Boolean(initialText));
     const fileId = useId();
     // Asked to paste it: the next key goes into the box.
     useEffect(() => {
         if (pasting) document.getElementById(fileId)?.focus();
     }, [pasting, fileId]);
     const [repository, setRepository] = useState<StackRepository | null>(initial);
-    const [path, setPath] = useState<string | undefined>();
-    const [text, setText] = useState("");
+    const [path, setPath] = useState<string | undefined>(initial?.path);
+    const [text, setText] = useState(initialText ?? "");
     const [values, setValues] = useState<Record<string, string>>({});
     // Every name the file ever asked for: one that has been answered is no longer
     // missing, and its field has to stay to be corrected.
@@ -90,6 +96,7 @@ export function NewStackForm({
         : {
               kind: "repository" as const,
               url: repository?.url ?? "",
+              host: repository?.host,
               branch: repository?.branch.trim() ?? "",
               path
           };
@@ -318,6 +325,14 @@ export function NewStackForm({
             )}
             {stack && (
                 <div className="flex flex-wrap items-center justify-end gap-3">
+                    <SaveTemplateButton
+                        environmentId={environmentId}
+                        source={
+                            source.kind === "text"
+                                ? source
+                                : { ...source, path: stack.path ?? path }
+                        }
+                    />
                     {waiting > 0 && (
                         <span className="text-xs text-muted-foreground">
                             {t("view.stack.fillIn", { count: waiting })}

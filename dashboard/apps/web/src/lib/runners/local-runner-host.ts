@@ -14,11 +14,13 @@
  * about a container name Polaris chose.
  */
 
+import { readFile } from "node:fs/promises";
 import type { OutputSink } from "@polaris/deploy";
 import { HostdClient } from "@polaris/hostd-client";
 import { HostdPorts } from "@/lib/deploy/ports-hostd";
 import type { RunnerRelease } from "./runner-release";
-import { factsFromLog, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { parseLoad1, parseMemAvailable } from "./host-load";
+import { factsFromLog, RUNNER_FENCE_WAIT, RUNNER_LOW_PRIORITY, type MachineResources, type RunnerIsolation } from "@polaris/core";
 import {
     CONTAINER_RUNNER_ROOT,
     type RunnerHandle,
@@ -79,20 +81,28 @@ export class LocalRunnerHost implements RunnerMachine {
         const empty: MachineResources = { cpus: 0, memoryBytes: 0, diskFreeBytes: null };
         try {
             const info = await this.info();
+            // /proc here is the host's own: a container does not get one of its
+            // own for load and memory.
+            const [loadavg, meminfo] = await Promise.all(
+                ["/proc/loadavg", "/proc/meminfo"].map((path) => readFile(path, "utf8").catch(() => ""))
+            );
             return {
                 platform: typeof info.OSType === "string" ? info.OSType.toLowerCase() : "",
                 arch: typeof info.Architecture === "string" ? info.Architecture.toLowerCase() : "",
                 containerEngine: true,
+                vm: "local",
                 resources: {
                     cpus: typeof info.NCPU === "number" ? info.NCPU : 0,
                     memoryBytes: typeof info.MemTotal === "number" ? info.MemTotal : 0,
                     // The engine does not report free disk and the daemon's proxy
                     // allowlist has nothing that does; unmeasured, not zero.
-                    diskFreeBytes: null
+                    diskFreeBytes: null,
+                    load1: parseLoad1(loadavg ?? ""),
+                    memoryAvailableBytes: parseMemAvailable(meminfo ?? "")
                 }
             };
         } catch {
-            return { platform: "", arch: "", containerEngine: false, resources: empty };
+            return { platform: "", arch: "", containerEngine: false, vm: "local", resources: empty };
         }
     }
 
@@ -119,7 +129,16 @@ export class LocalRunnerHost implements RunnerMachine {
     public async start(input: RunnerStart): Promise<RunnerHandle> {
         assertContained(input.isolation);
         const output = collect();
-        await this.startProject(input, output).catch((caught: unknown) => {
+        const weights = input.priority === "low" ? RUNNER_LOW_PRIORITY : {};
+        await this.startProject(input, output, weights)
+            .catch((caught: unknown) => {
+                // A host service from before the weights refuses the whole request,
+                // and a kernel without disk weights the container. Neither is worth
+                // a runner that never starts.
+                if (input.priority !== "low") throw caught;
+                return this.startProject(input, output, {});
+            })
+            .catch((caught: unknown) => {
             throw new Error(failure("The machine did not start the runner", caught, output.tail()));
         });
         return { isolation: "container", handle: input.name };
@@ -136,10 +155,13 @@ export class LocalRunnerHost implements RunnerMachine {
      */
     private async startProject(
         input: RunnerStart,
-        output: { write: OutputSink; tail: () => string }
+        output: { write: OutputSink; tail: () => string },
+        weights: Partial<typeof RUNNER_LOW_PRIORITY>
     ): Promise<void> {
         const guardPath = `${CONTAINER_RUNNER_ROOT}/polaris-guard.sh`;
         const boot = [
+            // Nothing of the job's can start until the fence is up.
+            RUNNER_FENCE_WAIT,
             `printf '%s' "$POLARIS_JOB_GUARD" | base64 -d > ${guardPath}`,
             `chmod 700 ${guardPath}`,
             "unset POLARIS_JOB_GUARD",
@@ -164,6 +186,14 @@ export class LocalRunnerHost implements RunnerMachine {
                         labels: { [RUNNER_LABEL_KEY]: "1" },
                         command: ["sh", "-c", boot],
                         networks: [],
+                        cpus: input.limits.cpus,
+                        memoryMb: input.limits.memoryMb,
+                        ...weights,
+                        // The daemon adds the sidecar that cuts it off from the
+                        // private network.
+                        fenced: true,
+                        fenceAllow: input.callback.allow,
+                        extraHosts: input.callback.hosts,
                         // Never restarted: this runner exists to take one job and go.
                         // A restart policy would bring back a runner whose registration
                         // is already spent, to sit there failing to connect.
@@ -187,6 +217,19 @@ export class LocalRunnerHost implements RunnerMachine {
             return state?.Running === true;
         } catch {
             return false;
+        }
+    }
+
+    public async diskBytes(runner: RunnerHandle): Promise<number | null> {
+        const response = await this.client
+            .dockerRequest("GET", `/containers/${encodeURIComponent(runner.handle)}/json?size=1`)
+            .catch(() => null);
+        if (!response || response.status !== 200) return null;
+        try {
+            const size = (JSON.parse(response.body) as { SizeRw?: unknown }).SizeRw;
+            return typeof size === "number" ? size : null;
+        } catch {
+            return null;
         }
     }
 

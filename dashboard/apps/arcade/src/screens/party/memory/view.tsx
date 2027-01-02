@@ -5,7 +5,8 @@
 import { Face } from "./art";
 import { useArcadeT } from "../../i18n";
 import { Button, cn } from "@polaris/ui";
-import { useEffect, useState } from "react";
+import { LevelNav, Stars } from "./levels";
+import { useContext, useEffect, useRef, useState } from "react";
 import { BoardBox } from "../../kit/board-box";
 import type { MatchProps } from "../match-view";
 import { Eye, Shuffle, Snowflake } from "lucide-react";
@@ -15,6 +16,7 @@ import {
     type MemoryPower,
     type MemoryView as Table
 } from "../../../lib/party/memory/rules";
+import { LEVEL_COUNT, levelRules, levelStars } from "../../../lib/party/memory/levels";
 
 /** A pair that did not match is shown this long, then turned back. */
 const SHOWN_MS = 1400;
@@ -58,9 +60,35 @@ export function MemoryView(props: MatchProps) {
     const over = view.phase === "over";
     const mayPlay = !over && seat >= 0 && (race || table.turn === seat);
     const config = `memory.${table.cols}x${table.rows}`;
-    const done = over && solo && !coach;
+    const path = table.level === null ? null : levelRules(table.level);
+    const nav = useContext(LevelNav);
+    const cleared = over && (table.winners?.length ?? 0) > 0;
+    // Free play keeps its bests apart from the levels, whose rules differ
+    const done = over && solo && !coach && !path;
     const bestMoves = useBest(`${config}.moves`, done ? table.moves : null);
     const bestTime = useBest(`${config}.time`, done ? table.elapsedMs : null);
+
+    // The server settles the time: turning one more card is what tells it
+    const timeUp = !over && !!path?.timeLimitMs && elapsed > path.timeLimitMs;
+    const settled = useRef(false);
+    useEffect(() => {
+        if (!timeUp) {
+            settled.current = false;
+            return;
+        }
+        const card = table.cards.findIndex(
+            (_, at) => table.taken[at] === null && !table.open.includes(at)
+        );
+        if (card < 0 || settled.current) return;
+        settled.current = true;
+        send({ type: "flip", card });
+    }, [timeUp, table.cards, table.taken, table.open, send]);
+    const shuffled =
+        !over &&
+        !!path?.shuffleEvery &&
+        !table.open.length &&
+        (table.pairs[0] ?? 0) > 0 &&
+        table.pairs[0]! % path.shuffleEvery === 0;
 
     const name = (face: number) => t(`party.memory.faces.${table.theme}.${face}` as never);
     const press = (card: number) => {
@@ -82,17 +110,40 @@ export function MemoryView(props: MatchProps) {
                 {...props}
                 turn={race || solo ? -1 : table.turn}
                 winners={table.winners}
-                line={solo ? (over ? t("party.puzzle.cleared") : t("party.memory.find")) : undefined}
+                line={
+                    !solo
+                        ? undefined
+                        : !over
+                          ? t("party.memory.find")
+                          : path && !cleared
+                            ? t("party.memory.levels.failed")
+                            : t("party.puzzle.cleared")
+                }
             />
             <p className="flex max-w-full flex-wrap justify-center gap-x-4 text-sm text-muted-foreground">
+                {path && <span>{t("party.memory.levels.level", { level: path.level })}</span>}
                 <span className="tabular-nums" role="timer">
                     {t("party.puzzle.time", { time: timeText(elapsed) })}
                 </span>
                 <span>{t("party.memory.moves", { count: table.moves })}</span>
-                {solo && bestMoves !== null && (
+                {path?.moveLimit && (
+                    <span>
+                        {t("party.memory.levels.movesLeft", {
+                            count: Math.max(0, path.moveLimit - table.moves)
+                        })}
+                    </span>
+                )}
+                {path?.timeLimitMs && (
+                    <span className="tabular-nums">
+                        {t("party.memory.levels.timeLeft", {
+                            time: timeText(Math.max(0, path.timeLimitMs - elapsed))
+                        })}
+                    </span>
+                )}
+                {!path && solo && bestMoves !== null && (
                     <span>{t("party.memory.bestMoves", { count: bestMoves })}</span>
                 )}
-                {solo && bestTime !== null && (
+                {!path && solo && bestTime !== null && (
                     <span>{t("party.puzzle.best", { time: timeText(bestTime) })}</span>
                 )}
             </p>
@@ -170,6 +221,29 @@ export function MemoryView(props: MatchProps) {
                 <p className="max-w-full break-words text-center text-muted-foreground">
                     {t("party.puzzle.watching")}
                 </p>
+            )}
+            {shuffled && <p role="status">{t("party.memory.levels.shuffled")}</p>}
+            {path && over && (
+                <div className="flex max-w-full shrink-0 flex-col items-center gap-2">
+                    {cleared && (
+                        <Stars
+                            count={levelStars(path, table.moves, table.elapsedMs)}
+                            className="h-8 w-8"
+                        />
+                    )}
+                    {nav && (
+                        <div className="flex max-w-full flex-wrap justify-center gap-2">
+                            {cleared && path.level < LEVEL_COUNT && (
+                                <Button size="lg" onClick={() => nav.play(path.level + 1)}>
+                                    {t("party.memory.levels.next")}
+                                </Button>
+                            )}
+                            <Button size="lg" variant="outline" onClick={nav.map}>
+                                {t("party.memory.levels.map")}
+                            </Button>
+                        </div>
+                    )}
+                </div>
             )}
             {frozen && !over && (
                 <p role="status" className="font-medium">

@@ -12,6 +12,8 @@
  * - `links` gives each service a network of its own, and a service joins the
  *   networks of the ones its canvas links point at - so only linked services can
  *   reach each other, and a link drawn on the board is a connection made.
+ * - `limited` is `environment` with no way out of the server but the environment's
+ *   outgoing proxy, which lets through the addresses its owner listed.
  *
  * In both private modes a service never joins the shared proxy network, routed
  * or not: a routed service on it was reachable by address from every other
@@ -34,7 +36,7 @@
 
 import { shortHash } from "./naming.js";
 
-export const NETWORK_MODES = ["shared", "environment", "links"] as const;
+export const NETWORK_MODES = ["shared", "environment", "links", "limited"] as const;
 export type NetworkMode = (typeof NETWORK_MODES)[number];
 
 /** The prefix every private network carries - the only names the daemon creates. */
@@ -65,15 +67,31 @@ export function crossLinkNetwork(linkId: string): string {
     return `${PRIVATE_NETWORK_PREFIX}x${shortHash(`link:${linkId}`, 10)}`;
 }
 
+/** The network the services of an environment that limits its outgoing
+ *  connections share: created with no route off the server. */
+export function limitedNetwork(environmentId: string): string {
+    return `${PRIVATE_NETWORK_PREFIX}c${shortHash(`limited:${environmentId}`, 10)}`;
+}
+
+/** The same environment's names network, with no route off the server either. */
+export function limitedNamesNetwork(environmentId: string): string {
+    return `${PRIVATE_NETWORK_PREFIX}m${shortHash(`limited-names:${environmentId}`, 10)}`;
+}
+
+/** Whether a network is created with no route off the server. */
+export function isRoutelessNetwork(name: string): boolean {
+    return /^polaris-net-[icm][a-f0-9]{10}$/.test(name);
+}
+
 /** Whether a name is one of these, in exactly the shape the daemon accepts. */
 export function isPrivateNetwork(name: string): boolean {
-    return /^polaris-net-[esnpx][a-f0-9]{10}$/.test(name);
+    return /^polaris-net-[esnpxcm][a-f0-9]{10}$/.test(name);
 }
 
 /** Whether a private network carries names a service's owner chose - the kind
  *  Polaris's own containers never join. */
 export function isNamesNetwork(name: string): boolean {
-    return /^polaris-net-[npx][a-f0-9]{10}$/.test(name);
+    return /^polaris-net-[npxm][a-f0-9]{10}$/.test(name);
 }
 
 /** A link on an environment's canvas, from one service to another. */
@@ -123,6 +141,12 @@ export interface NetworkPlanInput {
  * edge's routing is exactly as it was for every service that still needs it.
  */
 export function serviceNetworks(input: NetworkPlanInput): string[] {
+    // Nothing with a route out, a link to another project included.
+    if (input.mode === "limited")
+        return [
+            limitedNetwork(input.environmentId),
+            ...(input.names ? [limitedNamesNetwork(input.environmentId)] : [])
+        ];
     // The names networks go last, so the edge - which takes a service's first
     // network as the one it dials it on - never picks one it is not on.
     const names = input.names ? [...namesNetworksOf(input), ...(input.crossLinks ?? [])] : [];
@@ -166,6 +190,7 @@ function namesNetworksOf(
 export function ownNamesNetwork(
     input: Pick<NetworkPlanInput, "mode" | "environmentId" | "serviceId">
 ): string {
+    if (input.mode === "limited") return limitedNamesNetwork(input.environmentId);
     return input.mode === "links"
         ? serviceNamesNetwork(input.serviceId)
         : namesNetwork(input.environmentId);
@@ -195,11 +220,11 @@ export const PRIVATE_NETWORK_LABEL = "polaris.network=private";
  *  domain added after a deploy is then reachable without redeploying the service. */
 export const REMOTE_EDGE_CONTAINERS = ["polaris-traefik", "polaris-edge-guard"] as const;
 
-/** How many fallback ranges are tried when a server has no address pool left. */
-const FALLBACK_ATTEMPTS = 32;
+/** How many subnets are tried before giving up. */
+const SUBNET_ATTEMPTS = 32;
 
 /** FNV-1a over the name, the daemon's own hash, so a network asks for the same
- *  fallback range on every server and every attempt order matches. */
+ *  range on every server and every attempt order matches. */
 function nameHash(name: string): number {
     let hash = 0x811c9dc5;
     for (const byte of Buffer.from(name, "utf8")) {
@@ -209,9 +234,14 @@ function nameHash(name: string): number {
     return hash >>> 0;
 }
 
-/** The `/24` a network tries on its `attempt`th go once Docker's pools are used up. */
-export function fallbackSubnet(name: string, attempt: number): string {
-    return `10.211.${(nameHash(name) + attempt) % 256}.0/24`;
+/**
+ * The `/24` a network tries on its `attempt`th go, out of Polaris's own range
+ * (10.208.0.0/12, the daemon's `subnets.rs`). Never left to the engine, whose
+ * default pools include 192.168.0.0/16 and with it a Starlink dish's address.
+ */
+export function privateSubnet(name: string, attempt: number): string {
+    const slot = ((nameHash(name) + attempt) >>> 0) % 4096;
+    return `10.${208 + (slot >> 8)}.${slot % 256}.0/24`;
 }
 
 /**
@@ -219,28 +249,35 @@ export function fallbackSubnet(name: string, attempt: number): string {
  * server before compose is asked to join it, and that its edge is on it.
  *
  * The same thing the daemon does on this machine, in a form an SSH session can
- * run: create the network when it is missing, falling back to explicit ranges
- * when Docker has none left, and fail with a sentence when none of them works.
+ * run: create the network when it is missing, on a subnet of Polaris's own range
+ * that the server has no route into, and fail with a sentence when none works.
  * Only names in the private shape are ever acted on.
  */
 export function ensurePrivateNetworksScript(names: readonly string[], swarm: boolean): string[] {
     const driver = swarm ? "--driver overlay --attachable" : "--driver bridge";
     const statements: string[] = [];
     for (const name of [...new Set(names)].filter(isPrivateNetwork)) {
-        const create = `docker network create --label ${PRIVATE_NETWORK_LABEL} ${driver}`;
-        const ranges = Array.from({ length: FALLBACK_ATTEMPTS }, (_, attempt) =>
-            fallbackSubnet(name, attempt)
+        const routeless = isRoutelessNetwork(name);
+        const create = `docker network create --label ${PRIVATE_NETWORK_LABEL} ${routeless ? "--internal " : ""}${driver}`;
+        const ranges = Array.from({ length: SUBNET_ATTEMPTS }, (_, attempt) =>
+            privateSubnet(name, attempt)
         );
+        // A range the server already routes (its LAN, a VPN) is passed over.
+        const routed = `ip -4 route show root "$s" 2>/dev/null; ip -4 route show match "$s" 2>/dev/null | grep -v '^default'`;
         // A bridge is asked for dual stack first, as the daemon does; an engine
         // that cannot give it one refuses and the network is made IPv4-only.
-        const dual = swarm ? "" : `${create} --ipv6 ${name} >/dev/null 2>&1 || `;
+        const dual = swarm ? "" : `${create} --ipv6 --subnet "$s" ${name} >/dev/null 2>&1 || `;
         const missing = [
-            `${dual}${create} ${name} >/dev/null 2>&1 || { for s in ${ranges.join(" ")}; do ${create} --subnet "$s" ${name} >/dev/null 2>&1 && break; done; true; }`,
+            `for s in ${ranges.join(" ")}; do [ -z "$( { ${routed}; } )" ] || continue; { ${dual}${create} --subnet "$s" ${name} >/dev/null 2>&1; } && break; done`,
             `docker network inspect ${name} >/dev/null 2>&1 || { echo "could not create network ${name}: this server has no address range left for another network" >&2; exit 1; }`
         ];
         statements.push(
             `if ! docker network inspect ${name} >/dev/null 2>&1; then ${missing.join("; ")}; fi`
         );
+        if (routeless)
+            statements.push(
+                `test "$(docker network inspect --format '{{.Internal}}' ${name})" = true || { echo "network ${name} has a route out of this server" >&2; exit 1; }`
+            );
         // The edge dials containers by the names Polaris gave them, so it never
         // joins a network that carries names somebody chose.
         if (!isNamesNetwork(name)) {

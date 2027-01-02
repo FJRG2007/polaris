@@ -6,6 +6,7 @@
  */
 
 import { compatCaller } from "@/lib/polar/compat/auth";
+import { withResponsesFormat } from "@/lib/polar/compat/json-format";
 import { compatError, errorResponse, isCompatError, type CompatErrorType } from "@/lib/polar/compat/errors";
 import {
     customToolNames,
@@ -33,7 +34,7 @@ import { streamBody } from "@/lib/polar/compat/stream-body";
 export async function createResponse(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, responsesRequestSchema);
+    const body = await readJsonBody(request, responsesRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     if (body.previous_response_id) {
         return errorResponse(
@@ -48,8 +49,9 @@ export async function createResponse(request: Request): Promise<Response> {
     const call: CompatCall = {
         caller,
         model: body.model,
+        models: body.models,
         reasoning: responsesReasoning(body),
-        messages: responsesToModelMessages(body),
+        messages: withResponsesFormat(body.text, responsesToModelMessages(body)),
         tools: responsesToolsOf(body.tools),
         toolChoice: responsesToolChoiceOf(body.tool_choice),
         maxOutputTokens: body.max_output_tokens ?? undefined,

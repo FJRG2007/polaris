@@ -197,7 +197,8 @@ const hubEvent = z.object({
 export async function listenHub(
     hub: DirigeraHub,
     changed: (deviceId: string | null) => void,
-    signal: AbortSignal
+    signal: AbortSignal,
+    ready: () => void = () => {}
 ): Promise<void> {
     const { openLanSocket, eachMessage } = await import("./lan-socket");
     const ws = await openLanSocket({
@@ -206,6 +207,7 @@ export async function listenHub(
         trust: { pin: hub.fingerprint },
         signInRefused: HUB_REFUSED
     });
+    ready();
     await eachMessage(
         ws,
         (text) => {

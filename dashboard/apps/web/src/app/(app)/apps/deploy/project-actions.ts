@@ -12,6 +12,8 @@
  * role gates the project.
  */
 
+import { applyOutgoingHosts, outgoingBlockers } from "@/lib/deploy/outgoing";
+import { outgoingHostsSchema } from "@/lib/deploy/outgoing-schema";
 import * as recycleBin from "@/lib/deploy/recycle-bin";
 import { firstIssue, reply } from "./reply";
 import { z } from "zod";
@@ -26,6 +28,7 @@ import * as promotion from "@/lib/deploy/promotion";
 import type { PromotionPreview } from "@/lib/deploy/promotion";
 import * as envSync from "@/lib/deploy/environment-sync";
 import * as projectService from "@/lib/deploy-project-service";
+import * as signedHooks from "@/lib/notifications/outbound-hooks";
 import { readMonthToDate, type StatementView } from "@/lib/billing/statement";
 import {
     deleteVolume,
@@ -36,6 +39,7 @@ import {
 } from "@/lib/deploy-volume-service";
 import {
     accessCan,
+    accessCanChangeByApi,
     accessInEnvironment,
     requireApplicationAccess,
     requireEnvironmentAccess,
@@ -68,13 +72,6 @@ import {
 } from "@polaris/core";
 
 const DEPLOY_PATH = "/apps/deploy";
-
-/** What a token that may change things can do through the Deploy API. */
-const TOKEN_CHANGE_CAPABILITIES: readonly ProjectCapability[] = [
-    "deploy.run",
-    "variables.write",
-    "domains.manage"
-];
 
 /** The one shape every action here answers with, so a caller never has to guess
  *  whether a missing `error` means success or a field it forgot to read. */
@@ -238,12 +235,16 @@ export async function setDefaultEnvironmentAction(environmentId: string): Promis
 export async function setEnvironmentNetworkModeAction(input: {
     environmentId: string;
     networkMode: EnvironmentNetworkMode;
+    /** The addresses a "limited" environment may connect to. */
+    outgoingHosts?: string[];
     apply?: boolean;
-}): Promise<Result<{ started: number; failed: string[] }>> {
+}): Promise<Result<{ started: number; failed: string[]; stale: string[] }>> {
     return attempt("environment.networkFailed", async () => {
         const user = await requirePermission("deploy.manage");
         const parsed = environmentNetworkModeSchema.safeParse(input);
         if (!parsed.success) return { error: await reply("common.pickOption") };
+        const hosts = outgoingHostsSchema.optional().safeParse(input.outgoingHosts);
+        if (!hosts.success) return { error: await reply("environment.outgoingInvalid") };
         const access = await requireEnvironmentAccess(
             parsed.data.environmentId,
             user.id,
@@ -252,23 +253,45 @@ export async function setEnvironmentNetworkModeAction(input: {
         if (parsed.data.apply && !accessCan(access, "deploy.run")) {
             return { error: await reply("environment.networkCannotDeploy") };
         }
+        if (parsed.data.networkMode === "limited") {
+            const blockers = await outgoingBlockers(parsed.data.environmentId);
+            if (blockers.length > 0) {
+                const reasons = await Promise.all(
+                    blockers
+                        .slice(0, 5)
+                        .map((one) => reply(`environment.outgoing.${one.obstacle}`, { name: one.name }))
+                );
+                return { error: [await reply("environment.outgoing.blocked"), ...reasons].join(" ") };
+            }
+        }
         const { previous } = await deployService.setEnvironmentNetworkMode(
             parsed.data.environmentId,
             access.ownerId,
-            parsed.data.networkMode
+            parsed.data.networkMode,
+            hosts.data
         );
+        // A list alone reaches what runs at once: only the proxy starts again.
+        const stale =
+            hosts.data && previous === "limited" && parsed.data.networkMode === "limited"
+                ? await applyOutgoingHosts(parsed.data.environmentId)
+                : [];
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.env.network",
             targetType: "environment",
             targetId: parsed.data.environmentId,
-            metadata: { from: previous, to: parsed.data.networkMode, applied: parsed.data.apply }
+            metadata: {
+                from: previous,
+                to: parsed.data.networkMode,
+                applied: parsed.data.apply,
+                ...(hosts.data ? { addresses: hosts.data.length } : {})
+            }
         });
         refresh(access.projectId);
-        if (!parsed.data.apply) return {};
+        if (!parsed.data.apply) return { stale };
         const { deployEnvironment } = await import("@/lib/deploy/environments");
         const result = await deployEnvironment(parsed.data.environmentId, access.ownerId, user.id);
-        return { started: result.started, failed: result.failed };
+        return { started: result.started, failed: result.failed, stale };
     });
 }
 
@@ -394,14 +417,8 @@ export async function createProjectTokenAction(
         );
         // A token acts with its minter's access and never more, so one that may
         // change things is only minted by somebody who can change something here.
-        if (
-            parsed.data.canManage &&
-            !TOKEN_CHANGE_CAPABILITIES.some((can) => accessCan(access, can))
-        ) {
-            return {
-                error: await reply("tokens.beyondYourAccess")
-            };
-        }
+        if (parsed.data.canManage && !accessCanChangeByApi(access))
+            return { error: await reply("tokens.beyondYourAccess") };
         const created = await projectService.createProjectToken({
             ...parsed.data,
             minterId: user.id
@@ -488,7 +505,9 @@ export async function projectWebhookTakenAction(
     }
 }
 
-export async function createProjectWebhookAction(input: ProjectWebhookInput): Promise<Result> {
+export async function createProjectWebhookAction(
+    input: ProjectWebhookInput
+): Promise<Result<{ secret: string | null }>> {
     return attempt("webhooks.addFailed", async () => {
         const user = await requirePermission("deploy.manage");
         const parsed = projectWebhookInputSchema.safeParse(input);
@@ -499,14 +518,65 @@ export async function createProjectWebhookAction(input: ProjectWebhookInput): Pr
             parsed.data.url
         );
         if (taken !== null) return { error: await reply("webhooks.taken", { name: taken.name }) };
-        await projectService.createProjectWebhook(parsed.data);
+        const { secret } = await projectService.createProjectWebhook(parsed.data);
         await recordDeployAudit({
             actorId: user.id,
             action: "deploy.project.webhook.add",
             targetType: "project",
             targetId: parsed.data.projectId
         });
-        return {};
+        return { secret };
+    });
+}
+
+const webhookRef = z.object({ projectId: z.string().uuid(), id: z.string().uuid() });
+
+/** A new signing secret for one endpoint, answered this once. */
+export async function rotateProjectWebhookSecretAction(
+    input: z.infer<typeof webhookRef>
+): Promise<Result<{ secret: string }>> {
+    return attempt("webhooks.updateFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const { projectId, id } = webhookRef.parse(input);
+        await requireProjectAccess(projectId, user.id, "project.settings");
+        const secret = await projectService.rotateProjectWebhookSecret(projectId, id);
+        if (!secret) return { error: await reply("webhooks.updateFailed") };
+        await recordDeployAudit({
+            actorId: user.id,
+            action: "deploy.project.webhook.secret",
+            targetType: "project",
+            targetId: projectId
+        });
+        return { secret };
+    });
+}
+
+const webhookPage = webhookRef.extend({ cursor: z.string().uuid().nullable() });
+
+/** One page of an endpoint's delivery log. */
+export async function listProjectWebhookDeliveriesAction(
+    input: z.infer<typeof webhookPage>
+): Promise<Result<{ page: signedHooks.DeliveryPage }>> {
+    return attempt("webhooks.loadFailed", async () => {
+        const user = await requirePermission("deploy.manage");
+        const { projectId, id, cursor } = webhookPage.parse(input);
+        await requireProjectAccess(projectId, user.id, "project.settings");
+        const subject = signedHooks.projectSubject(projectId);
+        return { page: await signedHooks.listSubjectDeliveries(subject, id, cursor) };
+    });
+}
+
+/** Sends one logged delivery again. */
+export async function redeliverProjectWebhookAction(
+    input: z.infer<typeof webhookRef>
+): Promise<Result<{ delivery: signedHooks.OutboundDeliveryView; status: "sent" | "failed" }>> {
+    return attempt("webhooks.unreachable", async () => {
+        const user = await requirePermission("deploy.manage");
+        const { projectId, id } = webhookRef.parse(input);
+        await requireProjectAccess(projectId, user.id, "project.settings");
+        const subject = signedHooks.projectSubject(projectId);
+        const result = await signedHooks.redeliverSubject(subject, user.id, id);
+        return "error" in result ? { error: await reply("webhooks.unreachable") } : result;
     });
 }
 

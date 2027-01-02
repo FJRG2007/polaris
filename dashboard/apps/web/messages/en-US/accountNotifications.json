@@ -203,7 +203,12 @@
             "info": "Everything",
             "warning": "Warnings and up",
             "danger": "Errors only"
-        }
+        },
+        "allProjects": "Alerts from all projects",
+        "projectsFor": "Projects sent to {name}",
+        "searchProjects": "Search projects",
+        "noProjects": "No projects",
+        "projectGone": "Unavailable project"
     },
     "deliveries": {
         "title": "Recent deliveries",
@@ -323,6 +328,10 @@
             "label": "Resolved issue came back",
             "description": "An alert rule saw a fault marked resolved happen again."
         },
+        "telemetryMetricLimit": {
+            "label": "Metric past its limit",
+            "description": "A number one of your applications counts went past the limit set on its chart."
+        },
         "watchOk": {
             "label": "Alarm cleared",
             "description": "A watched target came back within its condition."
@@ -426,6 +435,10 @@
         "securitySsh": {
             "label": "A server that takes passwords",
             "description": "A server still lets anyone try a password over SSH, and turning that off waits on you."
+        },
+        "firewallPageLoad": {
+            "label": "A page loads something new",
+            "description": "Pages of a service you watch started loading a script, or talking to a site, that they did not before."
         },
         "serverSpace": {
             "label": "A server is running out of room",
@@ -560,8 +573,8 @@
             "description": "A Polar answer finished, stopped or needs you while you were elsewhere."
         },
         "polarKeyBudget": {
-            "label": "An AI key is near or at its own limit",
-            "description": "A provider key reached 80% or all of a daily or monthly cap you set on it."
+            "label": "An AI key or app is near its limit",
+            "description": "A provider key or an app reached 80% of a cap set on it."
         },
         "storageUnreachable": {
             "label": "Upload storage is not reachable",
@@ -730,6 +743,22 @@
         "networkStarlinkOutage": {
             "label": "The Starlink dish records an outage",
             "description": "The dish lost the satellites for a minute or more, with the cause it gives."
+        },
+        "deployRegistry": {
+            "label": "A registry login needs you",
+            "description": "A container registry refused a saved login, or its token is about to expire."
+        },
+        "deploySecrets": {
+            "label": "A secret manager needs you",
+            "description": "A variable group could not get its values from where they are kept."
+        },
+        "deployWeekly": {
+            "label": "Your services' week",
+            "description": "On Mondays, last week's deploys and what went wrong. Not sent for a quiet week."
+        },
+        "adminChangeApproval": {
+            "label": "A change needs a second administrator",
+            "description": "Another administrator asked for a change that needs your approval, or answered one of yours. Only reaches administrators."
         }
     },
     "groups": {

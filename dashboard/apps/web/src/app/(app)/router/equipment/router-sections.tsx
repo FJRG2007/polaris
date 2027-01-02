@@ -73,7 +73,8 @@ export function InternetSection() {
                         wan.set((current) => ({
                             pppoeKept: current?.pppoeKept ?? [],
                             wan: applied,
-                            outages: current?.outages ?? []
+                            outages: current?.outages ?? [],
+                            starlink: current?.starlink ?? []
                         }))
                     }
                 />

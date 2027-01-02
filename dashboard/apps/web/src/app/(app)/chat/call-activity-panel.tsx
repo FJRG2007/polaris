@@ -27,11 +27,16 @@ import {
     Shrink,
     UserPlus
 } from "lucide-react";
+import { GameLogo } from "./call-stage-layout";
 import { CallGamesPicker } from "./call-games-picker";
 import { onActivityJoin, takeActivityJoin } from "./activity-join";
 import * as actions from "./call-activity-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { CallActivityControls, CallActivityHost } from "@/lib/app-extensions/types";
+import type {
+    CallActivityControls,
+    CallActivityHost,
+    MatchPick
+} from "@/lib/app-extensions/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSlotView } from "@/components/app-extensions/installed-client";
 import { Avatar } from "@/components/avatar";
@@ -47,7 +52,10 @@ import {
 import * as callGame from "@/lib/chat/call-activity";
 
 export interface CallActivity {
+    /** The game the reader is in, else the first one running. */
     readonly session: callGame.ActivitySession | null;
+    /** Every game running in the call, earliest first. */
+    readonly sessions: readonly callGame.ActivitySession[];
     readonly mine: callGame.ActivityClaim | null;
     readonly playing: boolean;
     readonly answer: actions.CallGamesAnswer | null;
@@ -94,6 +102,8 @@ export type ActivityApi = Pick<
 /** How long a claim the server did not vouch for waits to be asked about
  *  again, and how many times: one that is really forged is not asked forever. */
 const VOUCH_RETRY_MS = 3000;
+/** How long a player's game may be silent before its last position is sent again. */
+const POSE_REPEAT_MS = 1000;
 const VOUCH_RETRIES = 5;
 /** A request that got no answer says nothing about the claim, so it is not
  *  counted against it: it waits longer each time, up to this. */
@@ -209,15 +219,16 @@ export function useCallActivity(
             });
     }, [claims, meetingId, api, askAgain, askLater, vouchRound]);
 
-    const session = useMemo(() => {
+    const sessions = useMemo(() => {
         const people = [...claims].map(([seat, claim]) => ({ seat, claim }));
         const trusted = new Set(vouched);
         if (mine && self) {
             people.push({ seat: self, claim: mine });
             trusted.add(self);
         }
-        return callGame.activitySession(people, trusted, clock);
+        return callGame.activitySessions(people, trusted, clock);
     }, [claims, vouched, mine, self, clock]);
+    const session = (mine ? sessions.find((each) => each.game === mine.game) : sessions[0]) ?? null;
     const playing = Boolean(session && mine && session.players.includes(self));
 
     // Renew the pass while playing. The server asks everything again, so a
@@ -275,7 +286,7 @@ export function useCallActivity(
     }, [meetingId, enabled, api]);
     // As the reader takes their seat, so the button shows only to whoever may
     // use it, and when somebody starts a game, so the line can offer it.
-    const running = session !== null;
+    const running = sessions.length;
     useEffect(() => {
         if (self) ask();
     }, [self, ask]);
@@ -315,12 +326,6 @@ export function useCallActivity(
         [meetingId, setActivity, api]
     );
 
-    // Started a game at the same moment as somebody else and lost: the call
-    // plays theirs, so this claim is taken back and the line offers theirs.
-    useEffect(() => {
-        if (mine && session && session.game !== mine.game) leave();
-    }, [mine, session, leave]);
-
     // Leaving the call, or closing it, ends taking part.
     useEffect(
         () => () => {
@@ -341,7 +346,8 @@ export function useCallActivity(
                 return;
             }
             const game = takeActivityJoin(meetingId);
-            if (game && !held.current) play(game);
+            // Asked for while playing another: that one is left for this one
+            if (game) play(game);
         };
         take();
         return onActivityJoin(take);
@@ -384,6 +390,7 @@ export function useCallActivity(
 
     return {
         session,
+        sessions,
         mine,
         playing,
         answer,
@@ -463,14 +470,65 @@ function usePoseSync({
         []
     );
 
+    // The match everybody plays: the first player's pick, said again with the
+    // position so whoever joins later hears it.
+    const picked = useRef<{ mode: string; difficulty: string } | null>(null);
+    const matchListeners = useRef(new Set<(match: MatchPick) => void>());
+    const matchNow = useCallback((): MatchPick => {
+        const { session: now, self: me } = live.current;
+        return { lead: now?.startedBy === me, ...picked.current };
+    }, []);
+    const tellMatch = useCallback(() => {
+        for (const listener of matchListeners.current) listener(matchNow());
+    }, [matchNow]);
+    const onMatch = useCallback(
+        (listener: (match: MatchPick) => void) => {
+            matchListeners.current.add(listener);
+            listener(matchNow());
+            return () => {
+                matchListeners.current.delete(listener);
+            };
+        },
+        [matchNow]
+    );
+    const leads = session?.startedBy === self;
+    useEffect(() => tellMatch(), [leads, tellMatch]);
+
     // From the other players.
     const { listenActivity, sendActivity } = call;
+    const sendMatch = useCallback(() => {
+        const { session: now, self: me, playing: inGame } = live.current;
+        if (!now || !inGame || now.startedBy !== me || !picked.current) return;
+        sendActivity(
+            now.players.filter((seat) => seat !== me),
+            { kind: "match", game: now.game, ...picked.current }
+        );
+    }, [sendActivity]);
+    const setMatch = useCallback(
+        (choice: { readonly mode: string; readonly difficulty: string }) => {
+            picked.current = { mode: choice.mode, difficulty: choice.difficulty };
+            sendMatch();
+        },
+        [sendMatch]
+    );
     useEffect(
         () =>
             listenActivity((from, raw) => {
                 const message = callGame.readActivityMessage(raw);
                 if (!message) return;
                 const { session: now, self: me } = live.current;
+                if (message.kind === "match") {
+                    // Only the first player's pick counts
+                    if (now && from === now.startedBy && from !== me && message.game === now.game) {
+                        const { mode, difficulty } = message;
+                        const was = picked.current;
+                        if (was?.mode !== mode || was.difficulty !== difficulty) {
+                            picked.current = { mode, difficulty };
+                            tellMatch();
+                        }
+                    }
+                    return;
+                }
                 const at = Date.now();
                 const heard =
                     message.kind === "pose"
@@ -507,7 +565,7 @@ function usePoseSync({
                 });
                 pushPlayers();
             }),
-        [listenActivity, pushPlayers]
+        [listenActivity, pushPlayers, tellMatch]
     );
 
     // Forget whoever left the game.
@@ -538,11 +596,12 @@ function usePoseSync({
     );
 
     // To the other players: only a position that fits, and only while playing.
-    const onState = useCallback(
-        (state: unknown) => {
-            const pose = callGame.readFramePose(state);
+    const lastPose = useRef<{ pose: callGame.Pose; at: number } | null>(null);
+    const sendPose = useCallback(
+        (pose: callGame.Pose) => {
             const { session: now, self: me, playing: inGame } = live.current;
-            if (!pose || !now || !inGame) return;
+            if (!now || !inGame) return;
+            lastPose.current = { pose, at: Date.now() };
             const others = now.players.filter((seat) => seat !== me);
             const wire = callGame.wireMessages(
                 now.game,
@@ -556,11 +615,36 @@ function usePoseSync({
         },
         [sendActivity]
     );
+    const onState = useCallback(
+        (state: unknown) => {
+            const pose = callGame.readFramePose(state);
+            if (pose) sendPose(pose);
+        },
+        [sendPose]
+    );
+    // A game paused or in a hidden tab reports nothing, and whoever joins then
+    // would never see its player: the last position is said again.
+    useEffect(() => {
+        if (!playing) return;
+        const timer = window.setInterval(() => {
+            const last = lastPose.current;
+            if (last && Date.now() - last.at >= POSE_REPEAT_MS) sendPose(last.pose);
+            sendMatch();
+        }, POSE_REPEAT_MS);
+        return () => {
+            window.clearInterval(timer);
+            lastPose.current = null;
+            picked.current = null;
+        };
+    }, [playing, session?.game, sendPose, sendMatch]);
 
     const name = nameOf(self).trim().slice(0, 64) || "?";
     return useMemo(
-        () => (playing && self ? { self: { id: self, name }, onPlayers, onState } : null),
-        [playing, self, name, onPlayers, onState]
+        () =>
+            playing && self
+                ? { self: { id: self, name }, onPlayers, onState, onMatch, setMatch }
+                : null,
+        [playing, self, name, onPlayers, onState, onMatch, setMatch]
     );
 }
 
@@ -570,7 +654,7 @@ function usePoseSync({
 export function CallGamesButton({ activity }: { activity: CallActivity }) {
     const t = useTranslations("chat");
     const [open, setOpen] = useState(false);
-    const { answer, session, playing } = activity;
+    const { answer, sessions, playing } = activity;
     if (!answer || (!answer.ok && answer.reason === "missing")) return null;
     const refused = answer.ok ? null : refusal(t, answer.reason);
     return (
@@ -612,8 +696,8 @@ export function CallGamesButton({ activity }: { activity: CallActivity }) {
                         ) : (
                             <CallGamesPicker
                                 games={answer.games}
-                                session={session}
-                                playing={playing}
+                                sessions={sessions}
+                                playing={playing ? (activity.session?.game ?? null) : null}
                                 busy={activity.busy}
                                 onPick={(id) => {
                                     activity.play(id);
@@ -683,7 +767,13 @@ export function CallGameOffer({ activity }: { activity: CallActivity }) {
     const starter = activity.nameOf(session.startedBy) || t("callGames.someone");
     return (
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-            <Joystick className="size-4 shrink-0 text-muted-foreground" />
+            <GameLogo
+                slot={
+                    answer?.ok
+                        ? answer.games.find((offered) => offered.id === session.game)?.cover
+                        : undefined
+                }
+            />
             <span
                 className="min-w-0 flex-[1_1_16rem] truncate"
                 title={t("callGames.started", { name: starter, game })}
@@ -822,7 +912,7 @@ export function CallGameView({
                 </Button>
             </div>
             <div className="relative min-h-0 flex-1 bg-black">
-                <div className="absolute inset-0">
+                <div key={session.game} className="absolute inset-0">
                     <AppSlotView slot={offer.slot} host={host} />
                 </div>
             </div>

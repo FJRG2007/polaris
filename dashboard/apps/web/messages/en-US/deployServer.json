@@ -2,7 +2,8 @@
     "project": {
         "nameRequired": "A project name is required",
         "createFailed": "Could not create the project",
-        "deleteFailed": "Could not delete the project"
+        "deleteFailed": "Could not delete the project",
+        "sampleName": "Sample app"
     },
     "environment": {
         "checkDetails": "Check the environment's details",
@@ -26,7 +27,17 @@
         "syncFailed": "Could not sync the environment",
         "syncNotAllowed": "You are not allowed to apply any of the picked changes.",
         "syncNothing": "There is nothing left to sync. The environments already match.",
-        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it."
+        "syncCannotDeploy": "You cannot deploy to that environment, so you cannot sync into it.",
+        "outgoingInvalid": "One of the addresses is not valid.",
+        "outgoing": {
+            "blocked": "Some services have another way out.",
+            "cluster": "{name} runs on a cluster.",
+            "compose": "{name} is a Compose file with networks of its own.",
+            "port": "{name} publishes a port on the server.",
+            "networks": "{name} joins networks of your own.",
+            "links": "{name} is linked to another project.",
+            "paths": "{name} is used from another server."
+        }
     },
     "service": {
         "templateUnknown": "That template is not in the list",
@@ -49,7 +60,8 @@
         "pathsFailed": "Could not update the source paths",
         "serverFailed": "Could not change the server",
         "deleteFailed": "Could not delete the service",
-        "duplicateFailed": "Could not duplicate the service"
+        "duplicateFailed": "Could not duplicate the service",
+        "nameTaken": "{name} is already the name of a service in this environment."
     },
     "files": {
         "gone": "That file no longer exists",
@@ -81,7 +93,8 @@
         "revealAllFailed": "Could not show the values",
         "sealFailed": "Could not seal the variable",
         "generatorInvalid": "That generator cannot be read",
-        "generatorFailed": "Could not save the generator"
+        "generatorFailed": "Could not save the generator",
+        "checkFailed": "The variable could not be checked. Try again in a minute."
     },
     "notes": {
         "invalid": "That note cannot be posted",
@@ -330,7 +343,8 @@
     },
     "behaviour": {
         "loadFailed": "Could not read how this service deploys",
-        "saveFailed": "Could not save how this service deploys"
+        "saveFailed": "Could not save how this service deploys",
+        "imageVersions": "Enter the versions to follow, such as 17.*"
     },
     "publicNet": {
         "notFound": "That service or domain is not there any more.",
@@ -442,5 +456,86 @@
         "loadFailed": "Could not read the password settings",
         "saveFailed": "Could not save it. Try again.",
         "invalid": "Check the password and the paths"
+    },
+    "appFlags": {
+        "loadFailed": "Could not read the feature flags",
+        "saveFailed": "Could not save it",
+        "removeFailed": "Could not remove it",
+        "checkDetails": "Check what you typed",
+        "notFound": "That is not in this project anymore, or you cannot change it.",
+        "limit": "A project can have at most {limit} flags.",
+        "taken": "This project already has a flag with that name.",
+        "changed": "Somebody else changed it meanwhile. Open it again."
+    },
+    "appStore": {
+        "loadFailed": "Could not read what is stored",
+        "saveFailed": "Could not save it",
+        "removeFailed": "Could not delete it",
+        "checkDetails": "Check what you typed",
+        "notFound": "That is not here anymore, or you cannot change it."
+    },
+    "platform": {
+        "failed": "That could not be read. Try again in a moment.",
+        "busy": "Another import is still running. Wait for it to finish, then try again.",
+        "none": "Choose at least one thing to import.",
+        "notAllowed": "You cannot create projects in this organization.",
+        "changed": "Something there has changed. Read it again.",
+        "missing": "Fill in the missing values first.",
+        "copyFrom": "The connection string of {name} is not one for that database.",
+        "field": {
+            "address": "Enter the address you open it at.",
+            "key": "Enter the key.",
+            "file": "Choose a file under 512 KB.",
+            "repository": "Enter the repository's address.",
+            "branch": "Enter the branch."
+        },
+        "refusal": {
+            "address": "That is not an address Polaris can open.",
+            "privateAddress": "That address is on a private network. Only an administrator can import from there.",
+            "unreachable": "Nothing answered at that address. Check it is right and that this server can reach it.",
+            "certificate": "Its certificate is not valid for that address, so nothing was sent.",
+            "unauthorized": "It did not accept that key or password.",
+            "codeNeeded": "It asks for a second-factor code. Enter one and try again.",
+            "forbidden": "That key is not allowed to read what runs there. Use one that is.",
+            "otherServer": "Something answered, but it is not the platform you chose. Check the address.",
+            "moved": "That address sends elsewhere. Use the one you end up at in your browser.",
+            "tooMuch": "There is too much there to read at once.",
+            "clusterFile": "That is not a complete kubeconfig file. It has to hold the cluster's address and its own credentials.",
+            "clusterProgram": "That file signs in by running a program on your computer. Use one with a token or a certificate inside.",
+            "configFile": "Its deploy.yml cannot be read.",
+            "configMissing": "That repository has no config/deploy.yml on that branch.",
+            "repository": "That repository cannot be read with your connected accounts.",
+            "empty": "There is nothing running there to import.",
+            "serverOwner": "Only an administrator can bring what runs on this server.",
+            "serverSilent": "That server did not say what runs on it. Check it is on and connected, then try again."
+        },
+        "loose": "Containers"
+    },
+    "ownTemplates": {
+        "nameRequired": "Give the template a name.",
+        "nameLong": "Use a name of up to 80 characters.",
+        "descriptionLong": "Use a description of up to 300 characters.",
+        "taken": "Somebody else's template already has that name.",
+        "tooMany": "There is room for {max} templates. Delete one first.",
+        "missing": "That template is no longer there.",
+        "notYours": "Only who saved it or the project's owner can delete it.",
+        "failed": "That did not work. Try again."
+    },
+    "ci": {
+        "loadFailed": "Could not read the trusted repositories",
+        "saveFailed": "Could not add the repository",
+        "removeFailed": "Could not remove the repository",
+        "checkDetails": "Check what you typed",
+        "exists": "That repository is already trusted with the same branch and environment."
+    },
+    "secretSources": {
+        "denied": "It refused these credentials, or they may not read this.",
+        "missing": "Nothing was found there. Check the names.",
+        "unreachable": "It did not answer. Check the address and try again.",
+        "private": "That address is on a private network. An administrator has to connect it.",
+        "empty": "There are no values there.",
+        "failed": "Its answer could not be read. Check the address.",
+        "invalid": "Check the fields: something is missing or not valid.",
+        "again": "Enter its secret again: it was saved for something else."
     }
 }

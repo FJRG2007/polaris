@@ -21,11 +21,13 @@
 import Link from "next/link";
 import { Notice } from "./notice";
 import { PoolDialog } from "./pool-dialog";
+import { ResourcesDialog } from "./resources-dialog";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { RunsOnSnippet } from "./runs-on-snippet";
+import { useEffect, useState, useTransition } from "react";
 import type { LocalServer } from "./pool-dialog";
-import { Badge, Button, Card, CardBody, CardHeader, CardTitle, cn, removingRow } from "@polaris/ui";
+import { RunsOnSnippet } from "./runs-on-snippet";
+import { Slots, StatusStrip } from "./overview";
+import { Badge, Button, Card, CardBody, CardHeader, CardTitle, EmptyState, cn, pollWhileVisible, removingRow } from "@polaris/ui";
 import { Box, FolderOpen, Github, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import type { RunnerJobView, RunnerPoolView, RunnerTargetView } from "@/lib/runners/runner-service";
 import {
@@ -43,12 +45,15 @@ type Words = NamespaceTranslator<"runners">;
 export function RunnersView({
     pools,
     local,
-    accessNotice
+    accessNotice,
+    repositories
 }: {
     pools: RunnerPoolView[];
     local: LocalServer;
     /** What the GitHub connection is missing, streamed in after the page paints. */
     accessNotice: React.ReactNode;
+    /** Where each repository's CI runs, asked of GitHub after the paint. */
+    repositories: React.ReactNode;
 }) {
     const t = useTranslations("runners");
     const router = useRouter();
@@ -62,6 +67,9 @@ export function RunnersView({
     const [removed, setRemoved] = useState<Set<string>>(new Set());
     const [leavingId, setLeavingId] = useState<string | null>(null);
     const [paused, setPaused] = useState<Map<string, boolean>>(new Map());
+
+    // What runners are doing changes without anybody here doing anything.
+    useEffect(() => pollWhileVisible(() => router.refresh(), 15_000), [router]);
 
     function remove(pool: RunnerPoolView) {
         setConfirmId(null);
@@ -114,7 +122,7 @@ export function RunnersView({
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-medium text-muted-foreground">{t("pools.title")}</h2>
+                <h2 className="text-sm font-medium">{t("pools.title")}</h2>
                 <div className="flex items-center gap-1">
                     {visible.length > 0 ? (
                         <Button
@@ -133,25 +141,32 @@ export function RunnersView({
                             <RefreshCw className="size-4" />
                         </Button>
                     ) : null}
-                    <PoolDialog local={local} />
+                    {visible.length > 0 ? (
+                        <>
+                            <PoolDialog local={local} vm />
+                            <PoolDialog local={local} />
+                        </>
+                    ) : null}
                 </div>
             </div>
 
             {accessNotice}
 
+            {visible.length > 0 ? <StatusStrip pools={visible} /> : null}
+
             {error ? <p className="text-sm text-danger">{error}</p> : null}
 
             {visible.length === 0 ? (
-                <div className="flex max-w-lg flex-col gap-2">
-                    <p className="text-xs text-muted-foreground">{t("pools.intro")}</p>
-                    <RunsOnSnippet labels={["self-hosted"]} label={t("pools.snippet")} />
-                    <Link
-                        href="/apps/runners/guide"
-                        className="text-xs text-muted-foreground underline"
-                    >
-                        {t("pools.guideLink")}
-                    </Link>
-                </div>
+                <EmptyState
+                    title={t("pools.stateNone")}
+                    description={t("pools.intro")}
+                    action={
+                        <div className="flex flex-wrap justify-center gap-2">
+                            <PoolDialog local={local} first />
+                            <PoolDialog local={local} vm />
+                        </div>
+                    }
+                />
             ) : (
                 visible.map((pool) => (
                     <PoolCard
@@ -169,6 +184,15 @@ export function RunnersView({
                     />
                 ))
             )}
+
+            {visible.length > 0 ? repositories : null}
+
+            <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <h2 className="text-sm font-medium text-foreground">{t("how.title")}</h2>
+                <p>{t("how.job")}</p>
+                <p>{t("how.trust")}</p>
+                <p>{t("how.limits")}</p>
+            </div>
         </div>
     );
 }
@@ -206,7 +230,7 @@ function PoolCard({
 
     return (
         <Card inert={leaving || undefined} className={cn(leaving && removingRow)}>
-            <CardHeader className="flex items-start justify-between gap-3">
+            <CardHeader className="flex flex-row items-start justify-between gap-3">
                 <div className="flex flex-col gap-1">
                     <CardTitle className="flex items-center gap-2">
                         {pool.name}
@@ -218,7 +242,11 @@ function PoolCard({
                             {scopeSummaryText(t, pool)}
                         </span>
                         <span className="flex items-center gap-1">
-                            {pool.isolation === "container" ? (
+                            {pool.isolation === "vm" ? (
+                                <>
+                                    <Box className="size-3.5" /> {t("pools.virtualMachines")}
+                                </>
+                            ) : pool.isolation === "container" ? (
                                 <>
                                     <Box className="size-3.5" /> {t("pools.contained")}
                                 </>
@@ -252,6 +280,7 @@ function PoolCard({
                         </>
                     ) : (
                         <>
+                            <ResourcesDialog pool={pool} />
                             {many ? (
                                 <Button
                                     size="icon"
@@ -296,6 +325,7 @@ function PoolCard({
             </CardHeader>
 
             <CardBody className="flex flex-col gap-3">
+                <Slots pool={pool} />
                 <RunsOnSnippet labels={pool.labels} label="" />
 
                 {pool.error ? <Notice>{runnerText(t, pool.error)}</Notice> : null}

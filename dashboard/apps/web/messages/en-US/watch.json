@@ -550,7 +550,10 @@
             "edit": "Edit check",
             "delete": "Delete check",
             "waiting": "Waiting for the first run",
-            "icmpHint": "Some firewalls drop pings; use a port then."
+            "icmpHint": "Some firewalls drop pings; use a port then.",
+            "running": "Running since {at}",
+            "late": "Late, expected {at}",
+            "nextAt": "Next expected {at}"
         },
         "checkError": {
             "timeout": "no answer in time",
@@ -569,8 +572,9 @@
             "slow": "answered too slowly",
             "redirects": "too many redirects",
             "pingUnavailable": "ping not available here; use a port check",
-            "noBeat": "no report in time",
-            "reportedDown": "the job reported a failure"
+            "noBeat": "missed run",
+            "reportedDown": "the job reported a failure",
+            "noFinish": "a run started and never finished"
         },
         "monitor": {
             "newTitle": "What do you want to watch?",
@@ -618,8 +622,15 @@
             "beatEvery": "Expected every (seconds)",
             "beatEveryHint": "How often your job reports.",
             "grace": "Grace (seconds)",
-            "graceHint": "Extra wait before down.",
-            "pushAfterSave": "Save it to get the address your job calls."
+            "graceHint": "Extra wait, or longest run.",
+            "pushAfterSave": "Save it to get the address your job calls.",
+            "schedule": "Expected",
+            "scheduleInterval": "Every so often",
+            "scheduleCron": "On a schedule",
+            "cron": "Cron schedule",
+            "cronHint": "Five fields, like 0 3 * * *",
+            "cronNext": "Next: {at}",
+            "timeZone": "Time zone"
         },
         "detail": {
             "checkNow": "Check now",
@@ -650,7 +661,34 @@
             "outages": "Outages",
             "noOutages": "No outages recorded.",
             "ongoing": "ongoing",
-            "noData": "No data"
+            "noData": "No data",
+            "pushTimed": "To time each run and catch one that hangs:",
+            "schedule": "Schedule: {cron} ({zone}).",
+            "runs": "Job runs",
+            "run": {
+                "ok": "Succeeded",
+                "failed": "Failed",
+                "missed": "Missed",
+                "unfinished": "Never finished",
+                "running": "Running",
+                "late": "Late"
+            },
+            "service": "Service: {name}",
+            "serviceHint": "As Deploy sees it.",
+            "address": "Public address",
+            "answering": "Answering",
+            "notAnswering": "Not answering",
+            "fromServer": "Checked from this server.",
+            "fromServerLocal": "A local address, checked from this server.",
+            "runState": {
+                "never": "Never deployed",
+                "deploying": "Deploying",
+                "running": "Running",
+                "stopped": "Stopped",
+                "sleeping": "Asleep",
+                "crashed": "Not running",
+                "failed": "Deploy failed"
+            }
         },
         "notify": {
             "downTitle": "{name} is down",

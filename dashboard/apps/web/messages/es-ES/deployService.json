@@ -184,6 +184,29 @@
         "title": "Parar despliegue",
         "question": "¿Detener <strong>este despliegue</strong>?"
     },
+    "impact": {
+        "title": "Desde esta versión",
+        "span": "{minutes, plural, one {# minuto} other {# minutos}} a cada lado",
+        "early": "Se compara con la versión anterior cuando esta lleve 5 minutos en marcha.",
+        "fine": "Nada ha empeorado.",
+        "measure": "Medida",
+        "before": "Antes",
+        "after": "Ahora",
+        "row": {
+            "requests": "Peticiones/min",
+            "errors": "Errores",
+            "slowest": "5% más lento",
+            "cpu": "CPU",
+            "memory": "Memoria"
+        },
+        "concern": {
+            "errors": "Fallan más visitas.",
+            "slower": "Responde más lento.",
+            "memory": "Usa más memoria.",
+            "cpu": "Usa más CPU."
+        },
+        "newErrors": "{count, plural, one {# error nuevo en Telemetría} other {# errores nuevos en Telemetría}}"
+    },
     "details": {
         "status": "Estado",
         "commit": "Commit",
@@ -371,11 +394,11 @@
         "ciGapLink": "Abrir en GitHub"
     },
     "exposureHint": {
-        "zoneBase": "Un nombre directamente en {host}, con un certificado de Let's Encrypt. Este no está cubierto por un comodín, así que necesita su propio registro DNS - Polaris lo crea si el dominio está en tu cuenta de Cloudflare conectada y, si no, te dice qué registro añadir. Para un nombre en otro dominio, elige Dominio personalizado.",
+        "zoneBase": "Un nombre directamente en {host}, con un certificado de Let's Encrypt. Este no está cubierto por un comodín, así que necesita su propio registro DNS - Polaris lo crea si el dominio está en una cuenta de DNS conectada y, si no, te dice qué registro añadir. Para un nombre en otro dominio, elige Dominio personalizado.",
         "zone": "Un nombre en tu propio dominio, cubierto por el registro comodín de la zona - sin DNS que añadir y con un certificado de Let's Encrypt. Elige el subdominio o usa uno aleatorio para una URL imposible de adivinar. Cada compilación recibe también este nombre con su commit añadido. Para un nombre en un dominio que no aparece, elige Dominio personalizado.",
         "subdomain": "Siempre accesible: un subdominio gratuito de sslip.io que resuelve en cualquier dispositivo (un nombre público de Let's Encrypt en un equipo accesible). Detrás de NAT, Polaris también inicia un enlace rápido gratuito de Cloudflare para que funcione desde fuera. Conecta una cuenta de Cloudflare o un dominio personalizado para tener una URL pública estable.",
         "local": "Una dirección {example} fácil de recordar, solo LOCAL - resuelve en tu LAN por mDNS (funciona en macOS/iOS y en la mayoría de dispositivos modernos; Windows puede no resolverla, usa ahí el subdominio gratuito). HTTPS de confianza cuando instales la CA raíz (Administración - Dominios).",
-        "custom": "Cualquier nombre en cualquier dominio - {hostname} en el tuyo o en otro dominio distinto. Polaris crea el registro DNS si el dominio está en tu cuenta de Cloudflare conectada; si no, haz que apunte a este servidor. El certificado se emite automáticamente en ambos casos.",
+        "custom": "Cualquier nombre en cualquier dominio - {hostname} en el tuyo o en otro dominio distinto. Polaris crea el registro DNS si el dominio está en una cuenta de DNS conectada; si no, haz que apunte a este servidor. El certificado se emite automáticamente en ambos casos.",
         "duckdnsMissing": "Configura primero DuckDNS en Integraciones y luego elige aquí un subdominio.",
         "duckdns": "Solo el subdominio - la base es tu dominio de DuckDNS. Resuelve a través de DuckDNS con un certificado de Let's Encrypt automático.",
         "proxy": "Para un dominio tras un proxy externo que termina el TLS.",
@@ -506,7 +529,13 @@
         "balancingShort": "Cómo reparte el borde a los visitantes entre las copias.",
         "autoscaleShort": "Añade y quita copias según la CPU o el tráfico.",
         "sleepShort": "Lo para cuando nadie lo visita y lo despierta en la siguiente visita.",
-        "asleepNow": "Dormido"
+        "asleepNow": "Dormido",
+        "patience": "Tiempo límite",
+        "patienceShort": "Cuánto esperar a este servicio.",
+        "startSeconds": "Segundos de arranque",
+        "startSecondsHint": "Lo que puede tardar una versión nueva en estar lista. Si lo supera, el despliegue falla y la versión actual sigue atendiendo. Se aplica desde el próximo despliegue.",
+        "answerSeconds": "Segundos de respuesta",
+        "answerSecondsHint": "Lo que espera un visitante a que empiece la respuesta. Si se supera, ve que el servicio no respondió. No corta descargas ni conexiones en directo ya empezadas."
     },
     "cdn": {
         "emptiedPath": "Se vació {path}.",
@@ -589,6 +618,8 @@
         }
     },
     "failure": {
+        "askPolar": "Usar Polar",
+        "polarQuestion": "Este despliegue ha fallado. Averigua por qué y dime cómo arreglarlo.",
         "failedTitle": "Por qué falló",
         "stoppedTitle": "Por qué se detuvo",
         "restarted": "La compilación se cortó porque Polaris se reinició, por ejemplo durante una actualización. El servicio no tiene la culpa: vuelve a desplegarlo para compilarlo de nuevo.",
@@ -621,10 +652,17 @@
             "build": "Compilar",
             "keep": "Guardar",
             "start": "Iniciar",
-            "live": "Activo"
+            "live": "Activo",
+            "check": "Revisar"
         },
         "progress": "Progreso",
-        "aria": "{step}: {state}"
+        "aria": "{step}: {state}",
+        "show": "Ver el registro de {step}",
+        "showing": "Solo el registro de {step}",
+        "whole": "Ver entero",
+        "live": "Está en línea",
+        "liveIn": "En línea en {time}",
+        "open": "Abrir app"
     },
     "behaviour": {
         "title": "Despliegue",
@@ -662,10 +700,19 @@
         },
         "image": "Actualizarse solo",
         "imageShort": "Vuelve a desplegar cuando sale una versión nueva de su imagen.",
-        "imageHint": "Se busca cada media hora en la etiqueta que usa, como latest o 17. Si la versión nueva no arranca, se queda la que está en marcha y se prueba con la siguiente.",
+        "imageHint": "Se busca cada media hora, en la etiqueta que usa o en las versiones que indiques. Si la versión nueva no arranca, se queda la que está en marcha y se prueba con la siguiente.",
         "networksShort": "Redes Docker del servidor a las que se une en el próximo despliegue.",
         "nameMissing": "Cada red necesita un nombre.",
-        "noNetworks": "Solo la red de su proyecto."
+        "noNetworks": "Solo la red de su proyecto.",
+        "imageVersions": "Versiones a seguir",
+        "imageVersionsPlaceholder": "Solo {tag}",
+        "imageVersionsHint": "17.* la pasa a cada 17 que salga, y * !*-* a cualquier versión normal. Vacío: se queda en su etiqueta.",
+        "imageVersionsInvalid": "Escribe las versiones a seguir, como 17.*",
+        "imageVersionsSave": "Guardar",
+        "imageVersionsFailed": "No se pudieron guardar las versiones. Prueba otra vez.",
+        "imageVersionsNewest": "Guardado. La más nueva ahora es {version}.",
+        "imageVersionsNone": "Guardado, pero esta imagen aún no tiene esa versión.",
+        "imageVersionsUnread": "Guardado, pero su registro no dio la lista de versiones. Revisa el acceso con el que se descarga."
     },
     "publicNet": {
         "title": "Red pública",
@@ -701,7 +748,7 @@
         "recordOr": "O apúntalo directamente al servidor.",
         "propagationHint": "Un registro nuevo puede tardar de minutos a unas horas en verse en todas partes. Se comprueba de nuevo cada vez que abres el panel.",
         "apexHint": "Es la raíz de su dominio, donde el DNS no admite CNAME. Un registro A funciona con cualquier proveedor; un ALIAS o un CNAME aplanado también, si tu proveedor lo ofrece.",
-        "wildcardHint": "Un comodín cubre todos los nombres bajo él. Su certificado se emite por DNS con una cuenta de Cloudflare conectada (el registro _acme-challenge se escribe solo); con otro proveedor de DNS, sube un certificado con el botón del escudo.",
+        "wildcardHint": "Un comodín cubre todos los nombres bajo él. Su certificado se emite por DNS con una cuenta de DNS conectada (el registro _acme-challenge se escribe solo); sin ella, sube un certificado con el botón del escudo.",
         "cloudflareHint": "Deja el modo SSL/TLS de Cloudflare en Completo o Completo (estricto). Flexible envía HTTP sin cifrar, este servidor lo redirige a HTTPS y el visitante entra en un bucle.",
         "certSupplied": "Sirviendo el certificado que subiste.",
         "certPending": "Certificado aún sin emitir. Let's Encrypt lo emite cuando el DNS apunte aquí.",
@@ -721,7 +768,20 @@
         "tcpApply": "El cambio se aplica la próxima vez que arranque el servicio.",
         "tcpApplyNow": "Redesplegar ya",
         "privateLink": "Red privada entre servicios",
-        "certUnknown": "No se pudo leer el certificado desde aquí. Se mostrará cuando la dirección responda a este servidor."
+        "certUnknown": "No se pudo leer el certificado desde aquí. Se mostrará cuando la dirección responda a este servidor.",
+        "reachCheck": "Probar desde fuera",
+        "reachChecking": "Probando...",
+        "reachCheckOn": "Probar {hostname} desde fuera",
+        "reachFailed": "No se pudo probar. Reintenta.",
+        "reach": {
+            "reached": "Cualquiera puede abrirlo desde internet. Respondió en {ms, number} ms.",
+            "failing": "Desde internet se llega a {address}, pero respondió con el error {status}. Mira los registros de este servicio.",
+            "closed": "Desde internet no responde nada en {address}. Abre los puertos 80 y 443 hacia este servidor en tu router, o usa un túnel.",
+            "unresolved": "Este nombre aún no existe en el DNS, así que nadie puede encontrarlo.",
+            "private": "Apunta a {address}, que solo funciona dentro de tu red.",
+            "noServer": "Para probar desde fuera hace falta un segundo servidor en otro sitio. Añade uno en Servidores.",
+            "unclear": "Tu otro servidor no pudo hacer la prueba. Inténtalo en un momento."
+        }
     },
     "login": {
         "title": "Exigir sesión en Polaris",
@@ -845,9 +905,9 @@
             "noAddress": "El servidor de {target} no tiene dirección pública. Ponle una en sus ajustes y vuelve a intentarlo.",
             "noWayIn": "Las visitas no llegan directamente a esta máquina ahora. Un administrador puede elegir Relé propio en Acceso de reserva para darle una dirección.",
             "addressUnknown": "Polaris no pudo averiguar la dirección pública de esta máquina. Reintenta en un momento.",
-            "recordWrite": "Cloudflare rechazó el cambio del registro. Comprueba que la conexión DNS aún puede editar esta zona y vuelve a cambiar.",
+            "recordWrite": "El proveedor de DNS rechazó el cambio del registro. Comprueba que la conexión DNS aún puede editar esta zona y vuelve a cambiar.",
             "routeMove": "No se pudo mover la ruta a {target}. Vuelve a cambiar; si se repite, vuelve a desplegar {target}.",
-            "rollbackWrite": "Cloudflare rechazó restaurar el registro, así que el cambio sigue abierto. Comprueba que la conexión DNS aún puede editar esta zona y vuelve a revertir.",
+            "rollbackWrite": "El proveedor de DNS rechazó restaurar el registro, así que el cambio sigue abierto. Comprueba que la conexión DNS aún puede editar esta zona y vuelve a revertir.",
             "rollbackRoute": "No se pudo devolver la ruta, así que el cambio sigue abierto. Vuelve a revertir en un minuto.",
             "timeout": "Tras 48 horas, no todos los resolutores públicos ven la nueva dirección. Revierte, o revisa el registro en tu proveedor DNS."
         },
@@ -1018,6 +1078,46 @@
         "other": "Fijado al crearlo",
         "otherShort": "Se construye como se configuró al crear el servicio."
     },
+    "servers": {
+        "title": "Servidores donde corre",
+        "short": "En varios servidores a la vez, para que siga si uno se para.",
+        "hint": "Todos ejecutan la misma versión y responden en las mismas direcciones. Polaris pregunta a cada uno cada pocos segundos y deja de enviar visitas al que no responde. Cada despliegue llega a todos. Los datos que guarde el servicio deben estar en una base de datos o almacenamiento al que lleguen todos.",
+        "add": "Añadir servidor",
+        "addTitle": "Añadir servidor",
+        "addHint": "Arranca allí la versión en marcha y recibe visitas en cuanto responde.",
+        "remove": "Quitarlo de {server}",
+        "failed": "No se pudo guardar. Prueba otra vez.",
+        "state": {
+            "running": "En marcha",
+            "starting": "Arrancando",
+            "updating": "Cambiando",
+            "waiting": "Preparándose",
+            "leaving": "Saliendo",
+            "down": "No responde",
+            "problem": "Parado"
+        },
+        "about": {
+            "waiting": "Está en marcha. Recibe visitas al tener los certificados de sus direcciones.",
+            "leaving": "Se para en un par de minutos, cuando ya no le lleguen visitas."
+        },
+        "onlyOne": "Estas direcciones llevan a un solo servidor: {names}. Conecta la cuenta de Cloudflare de su dominio en Dominios para que lleven a todos.",
+        "tookOver": "{from} dejó de responder y los demás siguieron ({when}).",
+        "problem": {
+            "files": "Este servicio guarda archivos en su servidor, así que solo puede estar en uno.",
+            "swarm": "Los servicios de un clúster ya corren en varios servidores.",
+            "compose-file": "Un servicio con su propio archivo compose solo puede estar en un servidor.",
+            "sleeps": "Se duerme cuando no hay visitas. Desactívalo para tenerlo en varios servidores.",
+            "releases": "Mantiene en marcha sus versiones anteriores. Desactívalo para tenerlo en varios.",
+            "neighbors": "Usa algo de su servidor a lo que otros servidores no llegan.",
+            "limited": "Su entorno limita a dónde se conecta, y eso solo funciona en un servidor.",
+            "same-server": "Ya está en ese servidor.",
+            "no-image": "La versión en marcha no se guardó. Despliégala una vez y arrancará allí.",
+            "server-away": "Ese servidor no responde. Polaris sigue intentándolo.",
+            "not-started": "No arrancó allí. Polaris sigue intentándolo."
+        },
+        "onlyOneFree": "Las direcciones gratuitas llevan a un solo servidor: {names}. Ponle un dominio tuyo para que lleve a todos.",
+        "here": "Este servidor"
+    },
     "standby": {
         "title": "Servidor de relevo",
         "short": "Dónde arranca solo el servicio si su servidor se cae.",
@@ -1040,6 +1140,27 @@
             "not-started": "Su servidor se cayó y no arrancó en el de relevo. Polaris lo sigue intentando."
         }
     },
+    "repoFile": {
+        "title": "Ajustes en el repositorio",
+        "short": "Añade {path} y cada despliegue toma de ahí sus comandos y tareas.",
+        "read": "Leído en el último despliegue. Decide:",
+        "readAt": "Leído en el commit {sha}. Decide:",
+        "show": "Ver el fichero",
+        "create": "Crear el fichero",
+        "dialog": "Tus ajustes de ahora. Lo que el fichero no diga se queda como está aquí.",
+        "copy": "El fichero",
+        "addOnGithub": "Añadir en GitHub",
+        "setting": {
+            "install": "Instalar",
+            "command": "Compilar",
+            "start": "Arrancar",
+            "output": "Carpeta final",
+            "dockerfile": "Dockerfile",
+            "before": "Antes de desplegar",
+            "health": "Comprobación",
+            "jobs": "Tareas"
+        }
+    },
     "releaseSteps": {
         "title": "En cada despliegue",
         "short": "Qué se ejecuta antes de la versión nueva y cómo se retira la anterior.",
@@ -1048,6 +1169,17 @@
         "drain": "Segundos que sigue la anterior",
         "drainHint": "No recibe visitas nuevas y termina las que tiene.",
         "drainInvalid": "Entre {min} y {max} segundos."
+    },
+    "hardening": {
+        "title": "Contenedor cerrado",
+        "short": "Deja menos margen a quien consiga entrar en el servicio.",
+        "readOnly": "Solo lectura",
+        "readOnlyHint": "Solo escribe en sus volúmenes y en carpetas temporales.",
+        "writable": "Otras carpetas temporales",
+        "writableHint": "Además de /tmp y /run. Se vacían en cada arranque.",
+        "invalid": "Hasta {max} rutas completas, como /var/cache",
+        "refuseRoot": "Rechazar imágenes que van como root",
+        "refuseRootHint": "Esa versión falla antes de arrancar y la actual sigue en marcha."
     },
     "restart": {
         "title": "Reinicios",
@@ -1097,5 +1229,35 @@
             "count": "Hasta {count} argumentos.",
             "duplicate": "Cada nombre una sola vez."
         }
+    },
+    "httpRoutes": {
+        "view": "Cómo mostrar el tráfico",
+        "viewRequests": "Peticiones",
+        "viewRoutes": "Por ruta",
+        "search": "Filtrar por ruta",
+        "sort": "Orden",
+        "sorts": {
+            "requests": "Más pedidas",
+            "p95": "Más lentas",
+            "failed": "Más errores"
+        },
+        "range": "Periodo",
+        "ranges": {
+            "1h": "1 h",
+            "6h": "6 h",
+            "1d": "1 día",
+            "7d": "7 días"
+        },
+        "route": "Ruta",
+        "requests": "Peticiones",
+        "callers": "Visitantes",
+        "failed": "Fallos",
+        "refused": "Rechazos",
+        "p50Hint": "La mitad de las peticiones tardan esto o menos",
+        "p95Hint": "95 de cada 100 peticiones tardan esto o menos",
+        "p99Hint": "99 de cada 100 peticiones tardan esto o menos",
+        "noMatch": "Ninguna ruta coincide.",
+        "empty": "No hay peticiones en este periodo.",
+        "note": "Los identificadores de una ruta se cuentan juntos como :id. Las webs con mucho tráfico guardan menos días."
     }
 }

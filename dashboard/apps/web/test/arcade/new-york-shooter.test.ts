@@ -56,10 +56,10 @@ describe("weapons", () => {
     it("kicks the view up per shot and recovers it back to zero", () => {
         const s = weapons.createWeaponState(WEAPONS.rifle);
         weapons.pullTrigger(s, 0, { down: true, random: fixed });
-        expect(s.recoilPitch).toBeCloseTo(0.018);
+        expect(s.recoilPitch).toBeCloseTo(0.012);
         const back = weapons.recoverRecoil(s, 0.05);
-        expect(back.pitch).toBeCloseTo(0.01);
-        expect(s.recoilPitch).toBeCloseTo(0.008);
+        expect(back.pitch).toBeCloseTo(0.011, 3);
+        expect(s.recoilPitch).toBeCloseTo(0.001);
         weapons.recoverRecoil(s, 1);
         expect(s.recoilPitch).toBe(0);
         expect(s.bloom).toBe(0);
@@ -99,11 +99,10 @@ describe("hit resolution", () => {
         expect(hit.distance).toBeCloseTo(10);
     });
 
-    it("hits a target in front of the wall, the head with its multiplier", () => {
+    it("hits a target in front of the wall, and says it was the head", () => {
         const hit = hits.resolveShot(origin, east, 100, [wall], [target(5)]);
         expect(hit.kind).toBe("target");
         expect(hit.part).toBe("head");
-        expect(hit.multiplier).toBe(2.5);
     });
 
     it("ignores the dead and misses past the range", () => {
@@ -117,11 +116,9 @@ describe("hit resolution", () => {
         expect(hits.raySphere(0, 0, 0, 1, 0, 0, 5, 0, 0, 1)).toBeCloseTo(4);
     });
 
-    it("reports line of sight and damage falloff", () => {
+    it("reports line of sight", () => {
         expect(hits.lineOfSight({ x: 0, y: 1, z: 0 }, { x: 20, y: 1, z: 0 }, [wall])).toBe(false);
         expect(hits.lineOfSight({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 20 }, [wall])).toBe(true);
-        expect(hits.falloff(10, 100)).toBe(1);
-        expect(hits.falloff(100, 100)).toBeCloseTo(0.4);
     });
 });
 
@@ -161,6 +158,46 @@ describe("crew state machine", () => {
         expect(ai.damageMember(m, 150)).toBe(true);
         expect(m.alive).toBe(false);
         expect(ai.damageMember(m, 10)).toBe(false);
+    });
+});
+
+describe("crew temperaments", () => {
+    const player = { x: 0, z: 0 };
+    const seen = { seesPlayer: true, player, heardShotAt: null };
+
+    it("sends the timid running and brings them back to patrol", () => {
+        const m = ai.createCrewMember(1, 10, 0, { temperament: "timid" });
+        ai.think(m, seen, 0.2);
+        expect(m.state).toBe("flee");
+        ai.think(m, { seesPlayer: false, player, heardShotAt: null }, ai.AI.fleeTime + 0.1);
+        expect(m.state).toBe("patrol");
+    });
+
+    it("ducks the careful out of sight now and then, and never the bold", () => {
+        const careful = ai.createCrewMember(1, 10, 0, { temperament: "careful" });
+        const bold = ai.createCrewMember(2, 10, 0, { temperament: "bold" });
+        for (const m of [careful, bold]) {
+            ai.think(m, seen, 0.2);
+            ai.think(m, seen, 3.1);
+        }
+        expect([careful.state, bold.state]).toEqual(["cover", "engage"]);
+    });
+
+    it("picks every temperament in its share", () => {
+        expect([0, 0.5, 0.7, 0.9].map((roll) => ai.pickTemperament(() => roll))).toEqual([
+            "steady",
+            "bold",
+            "careful",
+            "timid"
+        ]);
+    });
+
+    it("finds a spot the foe cannot see, or none in the open", () => {
+        const member = { x: 10, z: 0 };
+        // A wall hides everything more than a meter to one side
+        const spot = ai.findCover(member, player, () => false, (p: { z: number }) => Math.abs(p.z) < 1)!;
+        expect(Math.abs(spot.z)).toBeGreaterThanOrEqual(1);
+        expect(ai.findCover(member, player, () => false, () => true)).toBeNull();
     });
 });
 

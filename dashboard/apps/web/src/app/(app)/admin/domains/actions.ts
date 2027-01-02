@@ -16,6 +16,7 @@ import { recordAudit } from "@/lib/audit-service";
 import { runScheduledJob } from "@/lib/cron/scheduler";
 import { repairCallAddress } from "@/lib/chat/call-address-watch";
 import { acmeEmailSchema } from "@/lib/tls/acme-contact";
+import * as certificateOrders from "@/lib/tls/certificate-orders";
 import { baseDomainSchema, duckSubdomainSchema, siteAddressSchema } from "@/lib/domain-fields";
 import {
     ensureWildcardCertificate,
@@ -588,6 +589,14 @@ export async function issueWildcardCertificateAction(): Promise<WildcardCertView
     });
     await ensureWildcardCertificate();
     return wildcardCertView();
+}
+
+/** The history of wildcard certificates, a page at a time. */
+export async function certificateOrdersAction(
+    input: unknown
+): Promise<Awaited<ReturnType<typeof certificateOrders.listCertificateOrders>>> {
+    await requireAdmin();
+    return certificateOrders.listCertificateOrders(certificateOrders.ordersPageSchema.parse(input));
 }
 
 /**

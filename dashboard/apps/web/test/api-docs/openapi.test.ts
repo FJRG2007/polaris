@@ -1,3 +1,4 @@
+import { publicApiPath } from "@/lib/api-addresses";
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -14,7 +15,7 @@ const APP = join(__dirname, "../../src/app");
 /** What a route file does to accept a key: authenticate one itself, or go through a wrapper that does. */
 // The compatible Polar routes hand the request to `lib/polar/compat`, whose
 // every handler starts with `compatCaller` (an API key with polar.use).
-const KEYED = /requireApiKey\(|authorizeAnalyticsWrite\(|authenticateApiKey\(|deployRoute\(|variableRoutes\(|importRoute\(|sessionApiRoute\(|@\/lib\/polar\/compat\/|@\/lib\/alerts\/http/;
+const KEYED = /requireApiKey\(|authorizeAnalyticsWrite\(|authenticateApiKey\(|deployRoute\(|emailRoute\(|storeRoute\(|exchangeCiIdentity\(|variableRoutes\(|importRoute\(|sessionApiRoute\(|appApiRoute\(|sessionMachineRoute\(|@\/lib\/polar\/compat\/|@\/lib\/alerts\/http/;
 
 function routeFiles(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -33,6 +34,7 @@ describe("the API reference", () => {
         const paths = doc.paths as Record<string, Record<string, { summary?: string }>>;
         for (const [path, item] of Object.entries(paths)) {
             for (const [method, op] of Object.entries(item)) {
+                if (method === "servers") continue;
                 const summary = (op.summary ?? "").trim().toLowerCase();
                 const call = `${method.toUpperCase()} ${path}`;
                 expect(summary, call).not.toBe("");
@@ -81,24 +83,26 @@ describe("the API reference", () => {
             >
         >;
         for (const route of DOCUMENTED_ROUTES) {
-            const op = paths[route.path]![route.method.toLowerCase()]!;
+            const op = paths[publicApiPath(route.path, true)]![route.method.toLowerCase()]!;
             const declared = op.parameters.filter((p) => p.in === "path").map((p) => p.name);
             expect(declared).toEqual(pathParams(route.path));
             expect(Object.keys(op.responses)).toContain("401");
-            expect(op.security).toEqual([route.topicSecret ? { topicSecret: [] } : { apiKey: [] }]);
+            expect(op.security).toEqual(
+                route.ownIdentity ? [] : [route.topicSecret ? { topicSecret: [] } : { apiKey: [] }]
+            );
         }
     });
 
     it("carries the request schemas the routes parse with", () => {
         const paths = doc.paths as Record<string, Record<string, any>>;
         const body =
-            paths["/api/v1/deploy/services/{id}/variables"]!.post.requestBody.content[
+            paths["/deploy/v1/services/{id}/variables"]!.post.requestBody.content[
                 "application/json"
             ].schema;
         expect(body.required).toEqual(["key", "value"]);
         expect(body.properties.secret).toMatchObject({ type: "boolean", default: true });
         expect(body.properties.key.pattern).toBe("^[A-Za-z_][A-Za-z0-9_]*$");
-        const tail = paths["/api/v1/deploy/services/{id}/logs"]!.get.parameters.find(
+        const tail = paths["/deploy/v1/services/{id}/logs"]!.get.parameters.find(
             (p: any) => p.name === "tail"
         );
         expect(tail).toMatchObject({

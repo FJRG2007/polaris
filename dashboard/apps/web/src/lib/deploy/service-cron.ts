@@ -50,6 +50,8 @@ export interface ServiceCronView {
     readonly nextRunAt: string | null;
     readonly lastRunAt: string | null;
     readonly lastStatus: string | null;
+    /** Declared in the repository's `polaris.yaml`. */
+    readonly fromFile: boolean;
 }
 
 export interface ServiceCronRunView {
@@ -80,6 +82,7 @@ function toView(row: {
     nextRunAt: Date | null;
     lastRunAt: Date | null;
     lastStatus: string | null;
+    fromFile: boolean;
 }): ServiceCronView {
     return {
         id: row.id,
@@ -94,7 +97,8 @@ function toView(row: {
         enabled: row.enabled,
         nextRunAt: row.nextRunAt?.toISOString() ?? null,
         lastRunAt: row.lastRunAt?.toISOString() ?? null,
-        lastStatus: row.lastStatus
+        lastStatus: row.lastStatus,
+        fromFile: row.fromFile
     };
 }
 
@@ -148,9 +152,19 @@ export async function saveServiceCron(
     if (input.id) {
         const existing = await prisma.serviceCron.findFirst({
             where: { id: input.id, applicationId },
-            select: { id: true }
         });
         if (!existing) throw new Error("Scheduled job not found");
+        if (existing.fromFile) {
+            // The repository decides what it is; here it is only paused or resumed.
+            const { enabled } = input;
+            const nextRunAt = nextFiring(existing.schedule, existing.timezone, enabled);
+            return toView(
+                await prisma.serviceCron.update({
+                    where: { id: existing.id },
+                    data: { enabled, nextRunAt, retryAt: null, retryAttempt: 0 }
+                })
+            );
+        }
         return toView(await prisma.serviceCron.update({ where: { id: input.id }, data }));
     }
     return toView(
@@ -161,8 +175,57 @@ export async function saveServiceCron(
 /** Remove one of this service's jobs and its run history. */
 export async function deleteServiceCron(applicationId: string, cronId: string): Promise<void> {
     await restorePoints.capture("cron", restorePoints.restoreKeys.cron(applicationId));
-    const removed = await prisma.serviceCron.deleteMany({ where: { id: cronId, applicationId } });
+    const removed = await prisma.serviceCron.deleteMany({
+        where: { id: cronId, applicationId, fromFile: false }
+    });
     if (removed.count === 0) throw new Error("Scheduled job not found");
+}
+
+/** Make the service's jobs the ones its repository declares. One of the same name is taken
+ *  over, keeping its runs and whether somebody paused it; one the file no longer has goes. */
+export async function syncFileJobs(
+    applicationId: string,
+    jobs: readonly ServiceCronInput[]
+): Promise<void> {
+    const held = await prisma.serviceCron.findMany({
+        where: { applicationId },
+        orderBy: { createdAt: "asc" }
+    });
+    const names = new Set(jobs.map((job) => job.name));
+    const gone = held.filter((one) => one.fromFile && !names.has(one.name));
+    const writes = jobs.flatMap((job) => {
+        const same =
+            held.find((one) => one.fromFile && one.name === job.name) ??
+            held.find((one) => one.name === job.name);
+        const enabled = same?.enabled ?? true;
+        const data = {
+            schedule: job.schedule,
+            timezone: job.timezone,
+            command: job.command,
+            timeoutSeconds: job.timeoutSeconds,
+            maxAttempts: job.maxAttempts
+        };
+        const as = { ...data, fromFile: true };
+        if (same && Object.entries(as).every(([key, value]) => same[key as keyof typeof as] === value))
+            return [];
+        const fresh = {
+            ...as,
+            nextRunAt: nextFiring(job.schedule, job.timezone, enabled),
+            retryAt: null,
+            retryAttempt: 0
+        };
+        return [
+            same
+                ? prisma.serviceCron.update({ where: { id: same.id }, data: fresh })
+                : prisma.serviceCron.create({ data: { ...fresh, name: job.name, applicationId } })
+        ];
+    });
+    if (gone.length === 0 && writes.length === 0) return;
+    await restorePoints.capture("cron", restorePoints.restoreKeys.cron(applicationId));
+    await prisma.$transaction([
+        prisma.serviceCron.deleteMany({ where: { id: { in: gone.map((one) => one.id) } } }),
+        ...writes
+    ]);
 }
 
 /** A job's recent runs, newest first. */
@@ -485,6 +548,7 @@ async function execute(runId: string): Promise<void> {
             body: error ?? t("cron.didNotFinish"),
             href: `/apps/deploy/${project.id}?service=${app.id}`,
             shelf: { orgId: project.orgId },
+            projectId: project.id,
             actionRequired: true,
             metadata: { cronId: cron.id, runId, applicationId: app.id }
         }).catch(() => undefined);

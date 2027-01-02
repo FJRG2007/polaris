@@ -21,6 +21,7 @@ import { loadEnv } from "@polaris/config";
 import { slugify } from "@polaris/deploy";
 import * as quotas from "@/lib/orgs/quotas";
 import { decryptedValue } from "./env-values";
+import { storedHardening } from "./hardening-schema";
 import { FILE_SCOPE } from "./service-files";
 import { redactSource } from "./redact-source";
 import { encryptSecret } from "@polaris/storage";
@@ -124,6 +125,18 @@ function sourceDisplay(application: SyncedApplication): string {
     return `${application.sourceType} ${where}${branch ? ` @ ${branch}` : ""}`;
 }
 
+/** How closed a container is, in the short form a diff has room for. */
+function hardeningDisplay(stored: string | null): string | null {
+    if (stored === null) return null;
+    const { readOnly, writable, refuseRoot } = storedHardening(stored);
+    return [
+        readOnly ? ["read-only", ...writable].join(" ") : null,
+        refuseRoot ? "no root" : null
+    ]
+        .filter(Boolean)
+        .join(", ");
+}
+
 function settingsOf(application: SyncedApplication): Record<core.SyncSettingField, core.SyncField> {
     const onOff = (value: boolean) => field(value ? "on" : "off");
     const groups = application.variableGroupLinks;
@@ -166,6 +179,7 @@ function settingsOf(application: SyncedApplication): Record<core.SyncSettingFiel
                 .filter(Boolean)
                 .join(", ") || null
         ),
+        hardening: field(application.hardening, hardeningDisplay(application.hardening)),
         privateNetwork: field(canonical(application.privateNetwork)),
         variableGroups: field(
             groups.map((link) => link.groupId).join(",") || null,
@@ -378,6 +392,7 @@ async function applySetting(
             preDeployCommand: from.preDeployCommand,
             drainSeconds: from.drainSeconds
         },
+        hardening: { hardening: from.hardening },
         privateNetwork: { privateNetwork: from.privateNetwork }
     }[setting];
     await prisma.application.update({ where: { id: into.id }, data });
@@ -473,7 +488,7 @@ export async function applySync(input: {
                     // What a copy does not carry over by itself, so the two
                     // compare equal afterwards and a second sync finds nothing.
                     const fresh = { ...from, id: copied.id };
-                    for (const setting of ["restart", "releaseSteps", "privateNetwork", "replicas", "resources"] as const)
+                    for (const setting of ["restart", "releaseSteps", "hardening", "privateNetwork", "replicas", "resources"] as const)
                         await applySetting(from, fresh, setting, target.environment.id);
                     break;
                 }
@@ -559,7 +574,15 @@ export async function applySync(input: {
                     const mode = core.environmentNetworkModeSchema.shape.networkMode.parse(
                         source.environment.networkMode
                     );
-                    await setEnvironmentNetworkMode(target.environment.id, input.ownerId, mode);
+                    const { storedOutgoing } = await import("@/lib/deploy/outgoing-schema");
+                    await setEnvironmentNetworkMode(
+                        target.environment.id,
+                        input.ownerId,
+                        mode,
+                        mode === "limited"
+                            ? storedOutgoing(source.environment.outgoingHosts)
+                            : undefined
+                    );
                     break;
                 }
             }

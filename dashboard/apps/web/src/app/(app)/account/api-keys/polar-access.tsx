@@ -10,13 +10,18 @@
  * back.
  */
 
+import Link from "next/link";
 import * as actions from "./polar-actions";
+import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
+import { apiRoot } from "@/lib/api-addresses";
 import { useAppUrl } from "@/components/app-url";
+import { gatewayBases, type GatewayBases } from "@/lib/polar/gateway/snippets";
 import { useConfirm } from "@/components/confirm-dialog";
 import { RelativeTime } from "@/components/relative-time";
+import { useDisplayFormat } from "@/components/display-format";
 import { useTranslations } from "@/components/i18n/i18n-provider";
-import type { GatewayProfile, GatewayView, UrlTokenView } from "@/lib/polar/gateway/profiles";
+import type { GatewayView, UrlTokenView } from "@/lib/polar/gateway/profiles";
 import {
     Button,
     CopyButton,
@@ -28,7 +33,6 @@ import {
     DialogTitle,
     Input,
     Select,
-    Textarea,
     cn,
     settingType,
     useToast,
@@ -39,22 +43,24 @@ const NONE = "none";
 
 export function PolarKeyAccess({
     initial,
-    models,
+    apiHost,
     readOnly
 }: {
     initial: GatewayView;
-    /** The model ids a profile may pin, at most a thousand. */
-    models: string[];
+    /** The API's own hostname as a base URL, when it has a working one. */
+    apiHost: string | null;
     readOnly: boolean;
 }) {
+    const format = useDisplayFormat();
     const t = useTranslations("account");
     const toast = useToast();
-    const origin = useAppUrl();
+    const bases = gatewayBases(apiRoot(apiHost, useAppUrl()));
     const [view, setView] = useState(initial);
     const [pending, startTransition] = useTransition();
     const [confirm, confirmElement] = useConfirm();
     const [made, setMade] = useState<string | null>(null);
-    const [editing, setEditing] = useState<GatewayProfile | "new" | null>(null);
+    const [adding, setAdding] = useState(false);
+    const router = useRouter();
     const [creating, setCreating] = useState(false);
 
     const refresh = async () => {
@@ -146,7 +152,7 @@ export function PolarKeyAccess({
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() => setEditing("new")}
+                            onClick={() => setAdding(true)}
                         >
                             {t("apiKeys.polar.profiles.new")}
                         </Button>
@@ -168,12 +174,19 @@ export function PolarKeyAccess({
                             )}
                         >
                             <div className="flex min-w-0 flex-1 basis-48 flex-col">
-                                <p
-                                    className={cn(settingType.body, "truncate text-foreground")}
+                                <Link
+                                    href={`/account/api-keys/apps/${profile.id}`}
+                                    className={cn(
+                                        settingType.body,
+                                        "flex min-h-6 min-w-0 items-center gap-2 text-foreground pointer-coarse:min-h-11"
+                                    )}
                                     title={profile.name}
                                 >
-                                    {profile.name}
-                                </p>
+                                    {profile.logo ? (
+                                        <img src={profile.logo} alt="" className="size-5 shrink-0 rounded" />
+                                    ) : null}
+                                    <span className="truncate">{profile.name}</span>
+                                </Link>
                                 <p
                                     className={cn(
                                         settingType.small,
@@ -198,6 +211,11 @@ export function PolarKeyAccess({
                                             ? t("apiKeys.polar.profiles.requestCap", {
                                                   count: profile.monthlyRequests
                                               })
+                                            : null,
+                                        profile.monthlyUsd !== null
+                                            ? t("apiKeys.polar.profiles.moneyCap", {
+                                                  amount: format.currency(profile.monthlyUsd)
+                                              })
                                             : null
                                     ]
                                         .filter(Boolean)
@@ -206,14 +224,6 @@ export function PolarKeyAccess({
                             </div>
                             {!readOnly ? (
                                 <div className="flex shrink-0 gap-1">
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => setEditing(profile)}
-                                    >
-                                        {t("apiKeys.polar.edit")}
-                                    </Button>
                                     <Button
                                         type="button"
                                         size="sm"
@@ -252,17 +262,12 @@ export function PolarKeyAccess({
                 />
             ) : null}
             {made ? (
-                <SecretDialog secret={made} origin={origin} onClose={() => setMade(null)} />
+                <SecretDialog secret={made} bases={bases} onClose={() => setMade(null)} />
             ) : null}
-            {editing ? (
-                <ProfileDialog
-                    profile={editing === "new" ? null : editing}
-                    models={models}
-                    onClose={() => setEditing(null)}
-                    onSaved={() => {
-                        setEditing(null);
-                        void refresh();
-                    }}
+            {adding ? (
+                <NewAppDialog
+                    onClose={() => setAdding(false)}
+                    onMade={(id) => router.push(`/account/api-keys/apps/${id}`)}
                 />
             ) : null}
             {confirmElement}
@@ -418,25 +423,24 @@ function TokenDialog({
 /** The URL token's secret, once, as the addresses it goes in. */
 function SecretDialog({
     secret,
-    origin,
+    bases,
     onClose
 }: {
     secret: string;
-    origin: string;
+    bases: GatewayBases;
     onClose: () => void;
 }) {
     const t = useTranslations("account");
-    const base = origin.replace(/\/+$/, "");
     const values = [
         {
             id: "openai",
             label: t("apiKeys.polar.secret.tokenOpenai"),
-            value: `${base}/api/v1/t/${secret}`
+            value: `${bases.openai}/t/${secret}`
         },
         {
             id: "ollama",
             label: t("apiKeys.polar.secret.tokenOllama"),
-            value: `${base}/api/ollama/t/${secret}`
+            value: `${bases.ollama}/t/${secret}`
         }
     ];
     return (
@@ -473,138 +477,46 @@ function SecretDialog({
         </Dialog>
     );
 }
-/** A whole number from a field, or null when it is empty. */
-function countOf(text: string): number | null | "bad" {
-    const trimmed = text.trim();
-    if (!trimmed) return null;
-    const value = Number(trimmed);
-    return Number.isInteger(value) && value > 0 ? value : "bad";
-}
-
-function ProfileDialog({
-    profile,
-    models,
+/** Names a new app; everything else is set on its page. */
+function NewAppDialog({
     onClose,
-    onSaved
+    onMade
 }: {
-    profile: GatewayProfile | null;
-    models: string[];
     onClose: () => void;
-    onSaved: () => void;
+    onMade: (id: string) => void;
 }) {
     const t = useTranslations("account");
-    const [name, setName] = useState(profile?.name ?? "");
-    const [prompt, setPrompt] = useState(profile?.systemPrompt ?? "");
-    const [model, setModel] = useState(profile?.model ?? NONE);
-    const [tokens, setTokens] = useState(profile?.monthlyTokens?.toString() ?? "");
-    const [requests, setRequests] = useState(profile?.monthlyRequests?.toString() ?? "");
+    const [name, setName] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
-    const modelOptions = [
-        { value: NONE, label: t("apiKeys.polar.profiles.anyModel") },
-        ...[...new Set([...(profile?.model ? [profile.model] : []), ...models])].map((id) => ({
-            value: id,
-            label: id
-        }))
-    ];
-    const submit = () => {
-        const monthlyTokens = countOf(tokens);
-        const monthlyRequests = countOf(requests);
-        if (monthlyTokens === "bad" || monthlyRequests === "bad") {
-            setError(t("apiKeys.polar.errors.wholeNumber"));
-            return;
-        }
+    const submit = () =>
         startTransition(async () => {
-            const result = await actions.saveProfile(profile?.id ?? null, {
-                name,
-                systemPrompt: prompt,
-                model: model === NONE ? null : model,
-                monthlyTokens,
-                monthlyRequests
-            });
+            const result = await actions.saveProfile(null, { name });
             if (!result.ok) setError(result.error);
-            else onSaved();
+            else onMade(result.value.id);
         });
-    };
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>
-                        {profile
-                            ? t("apiKeys.polar.profiles.editTitle")
-                            : t("apiKeys.polar.profiles.new")}
-                    </DialogTitle>
-                    <DialogDescription>{t("apiKeys.polar.profiles.editHint")}</DialogDescription>
+                    <DialogTitle>{t("apiKeys.polar.profiles.new")}</DialogTitle>
+                    <DialogDescription>{t("apiKeys.polar.appPage.newAppHint")}</DialogDescription>
                 </DialogHeader>
-                <div className="flex flex-col gap-3">
-                    <label className={cn(settingType.body, "flex flex-col gap-1.5")}>
-                        <span className="font-medium">{t("apiKeys.polar.name")}</span>
-                        <Input
-                            value={name}
-                            maxLength={60}
-                            onChange={(event) => setName(event.target.value)}
-                        />
-                    </label>
-                    <label className={cn(settingType.body, "flex flex-col gap-1.5")}>
-                        <span className="font-medium">{t("apiKeys.polar.profiles.prompt")}</span>
-                        <Textarea
-                            value={prompt}
-                            maxLength={20_000}
-                            rows={5}
-                            placeholder={t("apiKeys.polar.profiles.promptPlaceholder")}
-                            onChange={(event) => setPrompt(event.target.value)}
-                        />
-                        <span className={settingType.hint}>
-                            {t("apiKeys.polar.profiles.promptHint")}
-                        </span>
-                    </label>
-                    <label className={cn(settingType.body, "flex flex-col gap-1.5")}>
-                        <span className="font-medium">{t("apiKeys.polar.profiles.model")}</span>
-                        <Select value={model} options={modelOptions} onValueChange={setModel} />
-                    </label>
-                    <div className="flex flex-wrap gap-3">
-                        <label
-                            className={cn(
-                                settingType.body,
-                                "flex min-w-0 flex-1 basis-40 flex-col gap-1.5"
-                            )}
-                        >
-                            <span className="font-medium">
-                                {t("apiKeys.polar.profiles.monthlyTokens")}
-                            </span>
-                            <Input
-                                inputMode="numeric"
-                                value={tokens}
-                                placeholder={t("apiKeys.polar.profiles.noCap")}
-                                onChange={(event) => setTokens(event.target.value)}
-                            />
-                        </label>
-                        <label
-                            className={cn(
-                                settingType.body,
-                                "flex min-w-0 flex-1 basis-40 flex-col gap-1.5"
-                            )}
-                        >
-                            <span className="font-medium">
-                                {t("apiKeys.polar.profiles.monthlyRequests")}
-                            </span>
-                            <Input
-                                inputMode="numeric"
-                                value={requests}
-                                placeholder={t("apiKeys.polar.profiles.noCap")}
-                                onChange={(event) => setRequests(event.target.value)}
-                            />
-                        </label>
-                    </div>
-                    {error ? <p className={settingType.error}>{error}</p> : null}
-                </div>
+                <label className={cn(settingType.body, "flex flex-col gap-1.5")}>
+                    <span className="font-medium">{t("apiKeys.polar.name")}</span>
+                    <Input
+                        value={name}
+                        maxLength={60}
+                        onChange={(event) => setName(event.target.value)}
+                    />
+                    {error ? <span className={settingType.error}>{error}</span> : null}
+                </label>
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={onClose}>
                         {t("apiKeys.polar.cancel")}
                     </Button>
                     <Button type="button" disabled={pending || !name.trim()} onClick={submit}>
-                        {t("apiKeys.polar.save")}
+                        {t("apiKeys.polar.create")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

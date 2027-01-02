@@ -15,6 +15,7 @@ mod addresses;
 mod config;
 mod deploy;
 mod deploy_dirs;
+mod dish;
 mod disk_health;
 mod docker;
 mod gpu;
@@ -28,6 +29,7 @@ mod packages;
 mod security;
 mod server;
 mod service_files;
+mod subnets;
 mod ups;
 
 use std::io::Read;
@@ -65,6 +67,12 @@ fn main() {
         if let Err(e) = std::fs::create_dir_all(dir) {
             eprintln!("polaris-hostd: could not create {}: {e}", dir.display());
         }
+    }
+
+    // Build contexts and uploads staged by a daemon that was stopped midway. Nothing
+    // is staged yet in this one, and each has a name of its own, so none is reused.
+    for staging in ["_build", "_fs"] {
+        let _ = std::fs::remove_dir_all(config.deploy_root.join(staging));
     }
 
     // Ensure the shared proxy network deployed apps attach to exists. Their compose

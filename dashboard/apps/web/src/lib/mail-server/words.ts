@@ -77,7 +77,7 @@ const NOTES: Readonly<Record<string, Key>> = {
     "A DMARC policy is already published; it is kept.": "notes.dmarcKept",
     "Mail for this domain goes somewhere else today. It is left there unless you replace it.": "notes.mxElsewhere",
     "Something else is published at this name. It is left there unless you replace it.": "notes.somethingElseKept",
-    "Cloudflare refused it": "notes.cloudflareRefused",
+    "The DNS provider refused it": "notes.cloudflareRefused",
     "There are two SPF records, which makes both invalid. Keep one.": "notes.spfTwo",
     "No SPF record is published.": "notes.spfNone",
     "An SPF record is published with more in it than this server needs. Mail still passes.": "notes.spfMore",

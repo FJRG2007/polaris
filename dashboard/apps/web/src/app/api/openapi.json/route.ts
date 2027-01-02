@@ -13,7 +13,8 @@ import { backgroundUser } from "@/lib/session";
 import { buildOpenApi } from "@/lib/api-docs/openapi";
 import { authenticateApiKey } from "@/lib/api-key-auth";
 import { DOCUMENTED_ROUTES } from "@/lib/api-docs/routes";
-import { apiHostUrl, appBaseUrl } from "@/lib/domain-service";
+import { appBaseUrl } from "@/lib/domain-service";
+import { workingApiUrl } from "@/lib/api-host-status";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request): Promise<Response> {
     // The API's own hostname first when there is one, so a generated client calls
     // it; the dashboard's address after it, since the same paths still answer there.
-    const [api, app] = await Promise.all([apiHostUrl(), appBaseUrl()]);
+    const [api, app] = await Promise.all([workingApiUrl(), appBaseUrl()]);
     const dashboard = app.replace(/\/+$/, "");
     // The installed apps' own routes, only while each is installed - and only to a
     // signed-in reader or an API key: which apps an instance runs is not for a

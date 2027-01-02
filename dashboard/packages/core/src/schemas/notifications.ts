@@ -228,6 +228,33 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "deploy.weekly",
+        group: "deploy",
+        label: "Your services' week",
+        description: "On Mondays, last week's deploys and what went wrong. Not sent for a quiet week.",
+        level: "info",
+        target: "/apps/deploy",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "deploy.registry",
+        group: "deploy",
+        label: "A registry login needs you",
+        description: "A container registry refused a saved login, or its token is about to expire.",
+        level: "warning",
+        target: "/apps/deploy/registries",
+        defaults: { inapp: true, email: true }
+    },
+    {
+        id: "deploy.secrets",
+        group: "deploy",
+        label: "A secret manager needs you",
+        description: "A variable group could not get its values from where they are kept.",
+        level: "warning",
+        target: "/apps/deploy",
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "deploy.automation.failed",
         group: "deploy",
         label: "A project automation failed",
@@ -419,6 +446,15 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         group: "watch",
         label: "Resolved issue came back",
         description: "An alert rule saw a fault marked resolved happen again.",
+        level: "warning",
+        target: "/telemetry/[project]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "telemetry.metricLimit",
+        group: "watch",
+        label: "Metric past its limit",
+        description: "A number one of your applications counts went past the limit set on its chart.",
         level: "warning",
         target: "/telemetry/[project]",
         defaults: { inapp: true, email: false }
@@ -616,6 +652,17 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         defaults: { inapp: true, email: true }
     },
     {
+        id: "admin.change.approval",
+        group: "security",
+        label: "A change needs a second administrator",
+        description:
+            "Another administrator asked for a change that needs your approval, or answered one of yours. Only reaches administrators.",
+        level: "warning",
+        target: "/admin/security",
+        critical: true,
+        defaults: { inapp: true, email: true }
+    },
+    {
         id: "account.link.suggested",
         group: "security",
         label: "Linking an account you already have",
@@ -802,6 +849,16 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
         description: "The scanner did not finish. The file was kept.",
         level: "info",
         target: "/drive/drop-points/[id]",
+        defaults: { inapp: true, email: false }
+    },
+    {
+        id: "firewall.page-load",
+        group: "deploy",
+        label: "A page loads something new",
+        description:
+            "Pages of a service you watch started loading a script, or talking to a site, that they did not before.",
+        level: "warning",
+        target: "/firewall/protections",
         defaults: { inapp: true, email: false }
     },
     {
@@ -1522,8 +1579,8 @@ export const NOTIFICATION_EVENTS: readonly NotificationEventInfo[] = [
     {
         id: "polar.keyBudget",
         group: "polar",
-        label: "An AI key is near or at its own limit",
-        description: "A provider key reached 80% or all of a daily or monthly cap you set on it.",
+        label: "An AI key or app is near its limit",
+        description: "A provider key or an app reached 80% of a cap set on it.",
         // A warning at most: the router already steps over a capped key, so
         // nothing has failed; what is left to decide is whether to raise it.
         level: "warning",

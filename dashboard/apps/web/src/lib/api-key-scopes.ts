@@ -36,6 +36,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "alerts.topics": "Manage alert addresses",
     "status.manage": "Run status pages and their checks",
     "mailserver.manage": "Run mail servers",
+    "mailserver.send": "Send app email",
     "chat.use": "Use chat",
     "chat.spaces": "Create chat servers",
     "chat.groups": "Start group conversations",
@@ -45,6 +46,7 @@ export const SCOPE_LABELS: Readonly<Record<Permission, string>> = {
     "arcade.open": "Open Games",
     "arcade.calls": "Play games in calls",
     "polar.use": "Talk to Polar",
+    "polar.apps": "Manage AI apps",
     "polar.spend": "Spend this deployment's keys on Polar",
     "polar.servers": "Use models on this deployment's servers",
     "terminal.control": "Control your terminals",
@@ -103,6 +105,8 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "status.manage": "Create status pages, run their checks, and post incidents and maintenance.",
     "mailserver.manage":
         "Set up the mail servers the owner runs, and manage their domains, mailboxes and records.",
+    "mailserver.send":
+        "Send email from an application, as any address at the domains of the owner's mail servers.",
     "chat.use": "Read and post in the channels the owner is in.",
     "chat.spaces": "Create servers and the channels inside them.",
     "chat.groups": "Open a conversation with several people at once.",
@@ -111,6 +115,7 @@ export const SCOPE_HINTS: Readonly<Record<Permission, string>> = {
     "arcade.open": "Open the Games library and play on your own.",
     "arcade.calls": "Start a game inside a call, or join one somebody started.",
     "polar.use": "Open Polar and talk to it.",
+    "polar.apps": "List, create and change your AI apps and their limits.",
     "polar.spend": "Run Polar on the deployment's own provider keys instead of your own.",
     "polar.servers": "Pick the models running on this deployment's servers in Polar.",
     "terminal.control":
@@ -182,7 +187,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "VPN", scopes: ["vpn.use"], app: "vpn" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Mail", scopes: ["mail.use", "mailserver.manage"], app: "mail" },
+    { title: "Mail", scopes: ["mail.use", "mailserver.manage", "mailserver.send"], app: "mail" },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
     { title: "Calendar", scopes: ["calendar.use"], app: "calendar" },
     {
@@ -229,7 +234,7 @@ export const SCOPE_GROUPS: readonly ScopeGroup[] = [
         levels: { read: ["agents.read"], write: ["agents.read", "agents.manage"] }
     },
     // i18n-ignore said in the reader's words by account/api-keys/scope-picker
-    { title: "Polar", scopes: ["polar.use", "polar.spend", "polar.servers"], app: "polar" },
+    { title: "Polar", scopes: ["polar.use", "polar.apps", "polar.spend", "polar.servers"], app: "polar" },
     {
         // i18n-ignore said in the reader's words by account/api-keys/scope-picker
         title: "Home",

@@ -1,14 +1,18 @@
 /**
- * The goose board, drawn here: 63 squares spiralling in from the bottom left to
- * the garden in the middle, with a start below the first square.
+ * The goose board, drawn here: a painted path of 63 squares spiralling in from
+ * the bottom left to the goose's garden in the middle, a picture on every one,
+ * with a start below the first square.
  */
 
+import { GOOSE, SCENES, SPECIAL } from "./goose-pictures";
 import type { RaceArt, Spot } from "../../kit/race/track-board";
 import { EFFECTS, FINISH } from "../../../lib/party/race/goose";
 
 const CELL = 100;
 const COLUMNS = 9;
 const ROWS = 8;
+const EDGE = 24;
+const START = 90;
 
 /** The cell of each square from 1: around the edge and inwards. */
 function spiral(): (readonly [number, number])[] {
@@ -33,120 +37,93 @@ function spiral(): (readonly [number, number])[] {
 const CELLS = spiral();
 
 function spot(color: number, _pawn: number, progress: number): Spot {
-    if (progress === 0) return { x: 40 + color * 45, y: ROWS * CELL + 40 };
+    if (progress === 0) return { x: EDGE + 120 + color * 45, y: EDGE + ROWS * CELL + 50 };
+    // The garden is far larger than a square: the winner stands in its middle
+    if (progress === FINISH) return { x: EDGE + 4.5 * CELL, y: EDGE + 4.5 * CELL };
     const [x, y] = CELLS[progress - 1]!;
-    return { x: (x + 0.5) * CELL, y: (y + 0.62) * CELL };
+    return { x: EDGE + (x + 0.5) * CELL, y: EDGE + (y + 0.62) * CELL };
 }
 
-/** A small drawing for what a square does, in a 100x100 box. */
-const ICONS: Readonly<Record<string, React.ReactNode>> = {
-    goose: (
-        <g fill="#ffffff" stroke="#7c2d12" strokeWidth="3">
-            <ellipse cx="44" cy="66" rx="28" ry="18" />
-            <path d="M60 62 C78 52 60 40 66 28 C70 20 82 22 82 32 C82 40 74 42 76 50 C78 62 72 70 62 72" />
-            <path d="M80 28 l14 6 l-13 4 z" fill="#f97316" />
-            <circle cx="73" cy="30" r="2" fill="#0f172a" />
-        </g>
-    ),
-    bridge: (
-        <g fill="none" stroke="#7c2d12" strokeWidth="7" strokeLinecap="round">
-            <path d="M14 76 Q50 26 86 76" />
-            <path d="M14 60 Q50 10 86 60 M30 40 v18 M50 36 v18 M70 40 v18" strokeWidth="4" />
-        </g>
-    ),
-    inn: (
-        <g stroke="#7c2d12" strokeWidth="4">
-            <path d="M22 50 L50 28 L78 50 V82 H22 Z" fill="#fde68a" />
-            <rect x="42" y="60" width="16" height="22" fill="#b45309" />
-        </g>
-    ),
-    well: (
-        <g stroke="#334155" strokeWidth="4">
-            <ellipse cx="50" cy="66" rx="30" ry="14" fill="#1e3a8a" />
-            <path d="M24 66 V34 H76 V66 M20 34 L50 18 L80 34" fill="none" />
-        </g>
-    ),
-    maze: (
-        <path
-            d="M20 24 H80 V80 H32 V40 H66 V66 H46 V54"
-            fill="none"
-            stroke="#166534"
-            strokeWidth="6"
-            strokeLinecap="round"
-        />
-    ),
-    prison: (
-        <g stroke="#334155" strokeWidth="6" strokeLinecap="round">
-            <path d="M22 30 H78 M22 80 H78 M32 30 V80 M50 30 V80 M68 30 V80" />
-        </g>
-    ),
-    dice: (
-        <g fill="#f8fafc" stroke="#0f172a" strokeWidth="4">
-            <rect x="18" y="34" width="34" height="34" rx="7" />
-            <rect x="48" y="50" width="34" height="34" rx="7" />
-            <g fill="#0f172a" stroke="none">
-                <circle cx="35" cy="51" r="5" />
-                <circle cx="57" cy="59" r="4" />
-                <circle cx="73" cy="75" r="4" />
-            </g>
-        </g>
-    ),
-    death: (
-        <g stroke="#0f172a" strokeWidth="4" fill="#f1f5f9">
-            <path d="M24 50 a26 24 0 1 1 52 0 q0 12 -10 16 v12 h-32 v-12 q-10 -4 -10 -16 z" />
-            <circle cx="39" cy="50" r="7" fill="#0f172a" />
-            <circle cx="61" cy="50" r="7" fill="#0f172a" />
-        </g>
-    )
-};
-
+/** The paper behind each kind of square. */
 const FILLS: Readonly<Record<string, string>> = {
-    goose: "#fdba74",
-    bridge: "#a5f3fc",
+    goose: "#fed7aa",
+    bridge: "#cffafe",
     inn: "#fecaca",
-    well: "#bfdbfe",
-    maze: "#bbf7d0",
-    prison: "#cbd5e1",
-    dice: "#e9d5ff",
-    death: "#94a3b8"
+    well: "#dbeafe",
+    maze: "#dcfce7",
+    prison: "#e2e8f0",
+    dice: "#f3e8ff",
+    death: "#cbd5e1"
 };
+/** Plain squares take turns, like an old printed board. */
+const PAPERS = ["#fdf6e3", "#fbeecb", "#f6f3da"];
+
+function Tile({ square, x, y, scene }: { square: number; x: number; y: number; scene: number }) {
+    const kind = EFFECTS.get(square)?.event;
+    return (
+        <g data-square={square} data-picture={kind ?? "scene"} transform={`translate(${EDGE + x * CELL} ${EDGE + y * CELL})`}>
+            <rect x="2" y="2" width="96" height="96" rx="14" fill={kind ? FILLS[kind] : PAPERS[square % PAPERS.length]} stroke="#8b5a2b" strokeWidth="4" />
+            <rect x="8" y="8" width="84" height="84" rx="10" fill="none" stroke="#c99a5b" strokeWidth="1.5" />
+            {kind ? SPECIAL[kind] : SCENES[scene % SCENES.length]}
+            <circle cx="21" cy="21" r="15" fill="#7c2d12" />
+            <text x="21" y="28" textAnchor="middle" fontSize="20" fontWeight="800" fill="#ffffff">
+                {square}
+            </text>
+        </g>
+    );
+}
+
+const WIDTH = COLUMNS * CELL + EDGE * 2;
+const HEIGHT = ROWS * CELL + EDGE * 2 + START;
+
+/** Squares before this one that do nothing, so scenes are dealt out in turn. */
+const plainBefore = (square: number) =>
+    Array.from({ length: square - 1 }, (_, index) => index + 1).filter((each) => !EFFECTS.has(each)).length;
+
+const tuft = (x: number, y: number) => (
+    <path key={`${x}-${y}`} d={`M${x} ${y} q3 -12 7 0 q4 -16 8 0 q3 -10 7 0`} fill="none" stroke="#86b35b" strokeWidth="3" />
+);
 
 const scene = (
     <g>
-        <rect width={COLUMNS * CELL} height={ROWS * CELL + 80} rx="24" fill="#14532d" />
-        <rect x="6" y={ROWS * CELL + 8} width="220" height="64" rx="32" fill="#fef9ee" />
-        {CELLS.map(([x, y], index) => {
-            const square = index + 1;
-            // The end is the goose's own garden
-            const kind = square === FINISH ? "goose" : EFFECTS.get(square)?.event;
-            return (
-                <g key={square} data-square={square} transform={`translate(${x * CELL} ${y * CELL})`}>
-                    <rect
-                        x="3"
-                        y="3"
-                        width={CELL - 6}
-                        height={CELL - 6}
-                        rx="14"
-                        fill={kind ? FILLS[kind] : "#fef9ee"}
-                    />
-                    {kind && ICONS[kind]}
-                    <text x="12" y="28" fontSize="22" fontWeight="800" fill="#0f172a">
-                        {square}
-                    </text>
+        <rect width={WIDTH} height={HEIGHT} rx="30" fill="#5b3716" />
+        <rect x="8" y="8" width={WIDTH - 16} height={HEIGHT - 16} rx="24" fill="#3f6b2a" stroke="#d9a066" strokeWidth="4" />
+        {[60, 330, 420, 520, 640, 760, 860].map((x, index) => tuft(x, HEIGHT - 30 - (index % 3) * 14))}
+        {/* The start: a signpost and room for the four pieces */}
+        <rect x={EDGE + 4} y={EDGE + ROWS * CELL + 14} width="270" height="70" rx="35" fill="#fdf6e3" stroke="#8b5a2b" strokeWidth="4" />
+        <g stroke="#5b3716" strokeWidth="4">
+            <path d={`M${EDGE + 40} ${EDGE + ROWS * CELL + 74} v-48`} />
+            <path d={`M${EDGE + 40} ${EDGE + ROWS * CELL + 28} h32 l-10 10 l10 10 h-32 z`} fill="#dc2626" />
+        </g>
+        {CELLS.slice(0, FINISH - 1).map(([x, y], index) => (
+            <Tile key={index} square={index + 1} x={x} y={y} scene={plainBefore(index + 1)} />
+        ))}
+        {/* The goose's garden, square 63: the whole of what the path leaves free */}
+        <g data-square={FINISH} data-picture="garden" transform={`translate(${EDGE} ${EDGE})`}>
+            <path d="M204 204 H396 V304 H596 V496 H204 Z" fill="#a7d676" stroke="#8b5a2b" strokeWidth="8" strokeLinejoin="round" />
+            <ellipse cx="400" cy="440" rx="160" ry="44" fill="#7dd3fc" stroke="#0369a1" strokeWidth="3" />
+            <path d="M290 440 q18 -8 36 0 M470 450 q18 -8 36 0 M350 466 q14 -6 28 0" fill="none" stroke="#0369a1" strokeWidth="3" />
+            {[
+                [230, 330],
+                [260, 380],
+                [545, 340],
+                [570, 390],
+                [350, 250]
+            ].map(([x, y], index) => (
+                <g key={index} transform={`translate(${x} ${y})`}>
+                    {[0, 72, 144, 216, 288].map((turn) => (
+                        <circle key={turn} cy="-9" r="8" fill={index % 2 ? "#f472b6" : "#ffffff"} transform={`rotate(${turn})`} />
+                    ))}
+                    <circle r="6" fill="#facc15" />
                 </g>
-            );
-        })}
-        <g transform={`translate(${3 * CELL} ${3 * CELL})`}>
-            <rect x="6" y="6" width={3 * CELL - 12} height={2 * CELL - 12} rx="60" fill="#38bdf8" />
-            <g transform="translate(50 -10) scale(2)">{ICONS.goose}</g>
+            ))}
+            <g transform="translate(276 262) scale(2.4)">{GOOSE}</g>
+            <circle cx="243" cy="243" r="28" fill="#7c2d12" stroke="#fbbf24" strokeWidth="4" />
+            <text x="243" y="255" textAnchor="middle" fontSize="32" fontWeight="800" fill="#ffffff">
+                {FINISH}
+            </text>
         </g>
     </g>
 );
 
-export const gooseArt: RaceArt = {
-    width: COLUMNS * CELL,
-    height: ROWS * CELL + 80,
-    pawnSize: 46,
-    scene,
-    spot
-};
+export const gooseArt: RaceArt = { width: WIDTH, height: HEIGHT, pawnSize: 46, scene, spot };

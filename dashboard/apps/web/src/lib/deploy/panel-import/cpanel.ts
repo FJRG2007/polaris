@@ -64,7 +64,13 @@ export const IMPORT_WARNING_CODES = [
     "folderMissing",
     "domainTaken",
     "notDeploying",
-    "databaseUnlinked"
+    "databaseUnlinked",
+    "databaseEmpty",
+    "dataNotCopied",
+    "repositoryClosed",
+    "serviceFailed",
+    "volumesEmpty",
+    "filesNotCopied"
 ] as const;
 export type ImportWarningCode = (typeof IMPORT_WARNING_CODES)[number];
 export interface ImportWarning {

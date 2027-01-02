@@ -29,6 +29,7 @@ import {
     RefreshCw,
     PartyPopper,
     ShieldCheck,
+    Smartphone,
     KeyRound,
     SlidersHorizontal,
     Users,
@@ -81,6 +82,7 @@ const GROUPS = [
         key: "platform",
         sections: [
             { key: "updates", href: "/admin/updates", icon: RefreshCw },
+            { key: "iphone", href: "/admin/iphone", icon: Smartphone },
             { key: "settings", href: "/admin/settings", icon: Settings },
             { key: "apps", href: "/admin/apps", icon: Store },
             { key: "display", href: "/admin/display", icon: SlidersHorizontal },
@@ -93,7 +95,8 @@ const GROUPS = [
         sections: [
             { key: "integrations", href: "/admin/integrations", icon: Blocks },
             { key: "email", href: "/admin/integrations/email", icon: Mail },
-            { key: "messaging", href: "/admin/integrations/messaging", icon: MessageCircle }
+            { key: "messaging", href: "/admin/integrations/messaging", icon: MessageCircle },
+            { key: "outbound", href: "/admin/outbound", icon: Globe }
         ]
     },
     {

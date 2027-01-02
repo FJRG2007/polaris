@@ -36,6 +36,7 @@ vi.mock("@/lib/polar/gateway/profiles", () => ({
     bindingForKey: async () => ({ profile: null, orgId: null }),
     stillOnRoster: async () => true,
     verifyUrlToken: async () => null,
+    isCapped: () => false,
     capReached: () => null,
     profileSpend: async () => ({ requests: 0, tokens: 0 })
 }));

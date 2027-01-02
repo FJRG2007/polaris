@@ -70,6 +70,8 @@ export interface CompatCaller {
     /** The organization the credential acts for, confirmed on its roster;
      *  null or absent for the person's own. */
     orgId?: string | null;
+    /** The request's own tags, for its usage row (`gateway/tags.ts`). */
+    tags?: string[];
     /** The scopes this call is under, widest first (`scopesFor`). */
     scope?: PolarScope[];
 }
@@ -103,7 +105,7 @@ export function urlTokenOf(url: string): string | null {
     } catch {
         return null;
     }
-    const found = /^\/api\/(?:v1|ollama)\/t\/([^/]+)(?:\/|$)/.exec(path);
+    const found = /^(?:\/api\/(?:v1|ollama)|(?:\/api)?\/polar\/(?:v1|ollama))\/t\/([^/]+)(?:\/|$)/.exec(path);
     if (!found) return null;
     try {
         return decodeURIComponent(found[1]!);
@@ -178,7 +180,8 @@ async function runCaller(token: string, request: Request, cache: CacheHint): Pro
             systemPrompt: "",
             model: holder.model,
             monthlyTokens: null,
-            monthlyRequests: null
+            monthlyRequests: null,
+            monthlyUsd: null
         },
         urlTokenId: null,
         cache,

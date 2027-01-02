@@ -14,6 +14,7 @@ const actions = vi.hoisted(() => {
         "cutoverPanelAction",
         "refreshExternalServiceAction",
         "projectGlanceAction",
+        "attentionOverviewAction",
         "deployFreshnessAction",
         "imageUpdateAction",
         "crashAction",
@@ -150,6 +151,7 @@ const actions = vi.hoisted(() => {
         "listTransfersAction",
         "listTunnelServersAction",
         "getWafAddressActivityAction",
+        "getEdgeRequestsAction",
         "getWafRuleAction",
         "redeployStrategyAction",
         "planDnsAction",
@@ -202,6 +204,7 @@ vi.mock("@/app/(app)/apps/deploy/external-actions", () => ({
 }));
 vi.mock("@/app/(app)/apps/deploy/glance-actions", () => ({
     projectGlanceAction: actions.projectGlanceAction,
+    attentionOverviewAction: actions.attentionOverviewAction,
     deployFreshnessAction: actions.deployFreshnessAction,
     imageUpdateAction: actions.imageUpdateAction,
     crashAction: actions.crashAction
@@ -475,6 +478,9 @@ vi.mock("@/app/(app)/firewall/actions", () => ({
     getWafAddressActivityAction: actions.getWafAddressActivityAction,
     getWafRuleAction: actions.getWafRuleAction
 }));
+vi.mock("@/app/(app)/firewall/request-actions", () => ({
+    getEdgeRequestsAction: actions.getEdgeRequestsAction
+}));
 vi.mock("@/app/(app)/apps/installed/[id]/actions", () => ({
     redeployStrategyAction: actions.redeployStrategyAction
 }));
@@ -522,6 +528,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/deploy/cutover": () => import("@/app/api/deploy/cutover/route"),
     "/api/deploy/external-services/status": () =>
         import("@/app/api/deploy/external-services/status/route"),
+    "/api/deploy/attention": () => import("@/app/api/deploy/attention/route"),
     "/api/deploy/projects/glance": () => import("@/app/api/deploy/projects/glance/route"),
     "/api/deploy/freshness": () => import("@/app/api/deploy/freshness/route"),
     "/api/deploy/crash": () => import("@/app/api/deploy/crash/route"),
@@ -673,6 +680,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/databases/transfers": () => import("@/app/api/databases/transfers/route"),
     "/api/databases/tunnel-servers": () => import("@/app/api/databases/tunnel-servers/route"),
     "/api/firewall/address-activity": () => import("@/app/api/firewall/address-activity/route"),
+    "/api/firewall/requests": () => import("@/app/api/firewall/requests/route"),
     "/api/firewall/rule": () => import("@/app/api/firewall/rule/route"),
     "/api/apps/installed/redeploy-strategy": () =>
         import("@/app/api/apps/installed/redeploy-strategy/route"),
@@ -769,6 +777,13 @@ const CASES: Case[] = [
         ask: async () => (await deploy()).externalServiceStatus("project-1", ID),
         action: "refreshExternalServiceAction",
         args: ["project-1", ID]
+    },
+    {
+        name: "what needs a look across projects",
+        path: "/api/deploy/attention",
+        ask: async () => (await deploy()).attentionOverview(),
+        action: "attentionOverviewAction",
+        args: []
     },
     {
         name: "a project's glance",
@@ -2438,6 +2453,24 @@ const CASES: Case[] = [
             ).addressActivity("ip-1", 24),
         action: "getWafAddressActivityAction",
         args: ["ip-1", 24]
+    },
+    {
+        name: "a page of every request the edge answered",
+        path: "/api/firewall/requests",
+        ask: async () =>
+            (
+                await actual<typeof import("@/app/(app)/firewall/firewall-polls")>(
+                    "@/app/(app)/firewall/firewall-polls"
+                )
+            ).edgeRequests({
+                hours: 24,
+                text: "a b",
+                method: "GET",
+                outcome: "slow",
+                cursor: null
+            }),
+        action: "getEdgeRequestsAction",
+        args: [{ hours: 24, text: "a b", method: "GET", outcome: "slow", cursor: null }]
     },
     {
         name: "a scope's firewall rule and what it inherits",

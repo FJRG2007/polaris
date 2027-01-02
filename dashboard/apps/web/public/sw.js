@@ -69,6 +69,7 @@ const KEPT_SECTIONS = [
     "hospitality",
     "tasks",
     "telemetry",
+    "terminals",
     "tools",
     "translate",
     "vpn",

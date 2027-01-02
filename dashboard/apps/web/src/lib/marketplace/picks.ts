@@ -13,6 +13,7 @@ import { modelProviderName } from "@/lib/agents/model-key-providers";
 import { modelProviders } from "@/lib/agents/agent-providers";
 import { orgIdsWhere, requireOrgPermission } from "@/lib/orgs/org-service";
 import { takesTypedModels } from "@/lib/polar/models";
+import { readyWhere } from "@/lib/marketplace/ready";
 import { picksFor } from "@/lib/marketplace/picks-read";
 import { ownerKeyOf, type PickScope } from "@/lib/marketplace/pick-scope";
 import { pickTarget, type PickTarget } from "@/lib/marketplace/pick-provider";
@@ -26,6 +27,8 @@ export const ORG_MODELS_PERMISSION = "settings.manage";
 const providers = {
     slugForPrefix: (prefix: string) =>
         modelProviders().find((entry) => entry.modelPrefix === prefix)?.slug ?? null,
+    prefixForSlug: (slug: string) =>
+        modelProviders().find((entry) => entry.slug === slug)?.modelPrefix ?? null,
     takesTypedModels
 };
 
@@ -35,6 +38,11 @@ export function targetOf(entry: {
     modelId: string;
 }): PickTarget | null {
     return pickTarget(entry, providers);
+}
+
+/** The catalog rows the providers a person holds serve (`ready.ts`). */
+export function readyRows(held: Iterable<string>) {
+    return readyWhere(held, providers);
 }
 
 /** Refuses a caller the scope does not belong to; otherwise the row owner. */

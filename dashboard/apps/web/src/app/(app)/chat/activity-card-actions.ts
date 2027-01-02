@@ -28,6 +28,8 @@ import { createNotification } from "@/lib/notification-service";
 import { callActivityGames } from "@/lib/app-extensions/registry";
 import { openDirect, listChannels } from "@/lib/chat/chat-service";
 import { lockState } from "@/lib/chat/chat-lock";
+import { friendIds } from "@/lib/friends-service";
+import { searchForConversation } from "@/lib/chat/access";
 import { onShelf } from "./lock-shelf";
 import * as conversationList from "@/lib/chat/conversation-list";
 
@@ -129,6 +131,9 @@ export interface InviteTarget {
     readonly id: string;
     readonly name: string;
     readonly kind: "text" | "voice" | "dm" | "group";
+    /** Whose faces the row draws: the people of a direct or group chat, none
+     *  for a server's channel. */
+    readonly people: readonly { id: string; name: string }[];
 }
 
 export async function gameInviteTargets(): Promise<readonly InviteTarget[]> {
@@ -150,8 +155,30 @@ export async function gameInviteTargets(): Promise<readonly InviteTarget[]> {
         .map((channel) => ({
             id: channel.id,
             name: channel.name,
-            kind: channel.kind as InviteTarget["kind"]
+            kind: channel.kind as InviteTarget["kind"],
+            people: channel.others.map(({ id, name }) => ({ id, name }))
         }));
+}
+
+/** The people the invite dialog offers for a name typed, friends first: the
+ *  same search a new conversation uses, so nobody who hid from it is listed. */
+export async function searchGameInvitees(
+    query: unknown
+): Promise<{ results: { id: string; name: string }[]; withheld: number }> {
+    const user = await requireUser();
+    if (!(await sessionCan(user, "arcade.calls"))) return { results: [], withheld: 0 };
+    const typed = z.string().max(100).safeParse(query);
+    if (!typed.success) return { results: [], withheld: 0 };
+    const [found, friends] = await Promise.all([
+        searchForConversation({ id: user.id }, typed.data.trim(), 24),
+        friendIds(user.id)
+    ]);
+    const results = [...found.people]
+        .filter((person) => person.id !== user.id)
+        .sort((a, b) => Number(friends.has(b.id)) - Number(friends.has(a.id)))
+        .slice(0, 8)
+        .map(({ id, name }) => ({ id, name }));
+    return { results, withheld: found.withheld };
 }
 
 /** Why an invitation was not sent, in a word the dialog turns into a sentence. */

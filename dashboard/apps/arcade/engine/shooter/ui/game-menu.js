@@ -57,10 +57,19 @@ class GameMenu {
       else if (target.hasAttribute('data-menu-back')) this.show('main');
       else if (target.dataset.menuAction === 'pair') this.pads?.pair();
       else if (target.dataset.menuAction === 'resume') this.close();
+      else if (target.dataset.menuAction === 'lobby') {
+        this.close();
+        this.lobby?.open();
+      }
       else if (target.dataset.menuAction === 'toolbar') {
         // Closing takes the mouse back, so it is given up after
         this.close();
         this.freeMouse();
+      }
+      else if (target.dataset.menuAction === 'hud') {
+        this.close();
+        this.freeMouse();
+        this.hudLayout?.edit();
       }
       else if (target.dataset.menuAction === 'exit') exitGame();
       else if (target.dataset.callAction) {

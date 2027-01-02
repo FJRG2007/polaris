@@ -20,6 +20,7 @@ import { DRIVE_SEARCH, DRIVE_TOOLS } from "./drive";
 import { DOCUMENT_TOOLS } from "./documents";
 import { DEPLOY_SEARCH, DEPLOY_TOOLS } from "./deploy";
 import { SESSION_TOOLS } from "./sessions";
+import { APP_TOOLS } from "./apps";
 import { ENVIRONMENT_TOOLS } from "./environments";
 import { SESSION_LIFECYCLE_TOOLS } from "./session-lifecycle";
 import { ORCHESTRATION_TOOLS } from "./orchestration";
@@ -29,6 +30,9 @@ import { MAIL_SEARCH, MAIL_TOOLS } from "./mail";
 import { DATABASE_SEARCH, DATABASE_TOOLS } from "./databases";
 import { DISCOVERY_TOOLS } from "./discovery";
 import { WATCH_SEARCH, WATCH_TOOLS } from "./watch";
+import { TELEMETRY_TOOLS } from "./telemetry";
+import { ANALYTICS_TOOLS } from "./analytics";
+import { FIREWALL_TOOLS } from "./firewall";
 import { AUTOMATION_TOOLS } from "./automations";
 import { GATEWAY_TOOLS } from "./gateway";
 import { REVIEW_BOARD_TOOLS } from "./review-boards";
@@ -80,11 +84,15 @@ export const MCP_TOOLS: readonly McpTool<never>[] = [
     ...TASK_TOOLS,
     ...SESSION_TOOLS,
     ...ENVIRONMENT_TOOLS,
+    ...APP_TOOLS,
     ...SESSION_LIFECYCLE_TOOLS,
     ...ORCHESTRATION_TOOLS,
     ...COORDINATOR_TOOLS,
     ...DEPLOY_TOOLS,
     ...WATCH_TOOLS,
+    ...TELEMETRY_TOOLS,
+    ...ANALYTICS_TOOLS,
+    ...FIREWALL_TOOLS,
     ...AUTOMATION_TOOLS,
     ...NOTE_TOOLS,
     ...CHAT_TOOLS,

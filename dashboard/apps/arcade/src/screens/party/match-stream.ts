@@ -7,6 +7,7 @@
 import { call } from "./api";
 import type { MatchView } from "../../lib/party/engine";
 import type { ChatMessage, PartyEvent } from "../../lib/party/match-store";
+import type { InkChange, InkOp } from "../../lib/party/draw/ink";
 
 /** How long to wait before the next try: doubling, up to eight seconds. */
 export function retryDelay(tries: number): number {
@@ -22,6 +23,8 @@ export function followMatch(
         /** The lines sent before this stream opened. */
         history?: (messages: readonly ChatMessage[]) => void;
         room?: (room: { guests: boolean; channelId: string | null }) => void;
+        canvas?: (turn: number, ops: readonly InkOp[]) => void;
+        ink?: (turn: number, change: InkChange) => void;
         lost: () => void;
         closed: () => void;
     }
@@ -50,6 +53,8 @@ export function followMatch(
     function listen() {
         const opened = new EventSource(`/api/arcade/party/${code}/stream?token=${token}`);
         source = opened;
+        // Answered from the event, which a background tab does not slow down
+        opened.addEventListener?.("ping", () => void call(`party/${code}?token=${token}`));
         opened.onmessage = (message) => {
             const event = JSON.parse(message.data) as PartyEvent;
             if (event.type === "closed") return end();
@@ -57,6 +62,8 @@ export function followMatch(
             if (event.type === "room") return on.room?.(event);
             if (event.type === "chat") return on.chat?.(event.message);
             if (event.type === "history") return on.history?.(event.messages);
+            if (event.type === "canvas") return on.canvas?.(event.turn, event.ops);
+            if (event.type === "ink") return on.ink?.(event.turn, event.change);
             on.view(event.view);
         };
         opened.onerror = () => {

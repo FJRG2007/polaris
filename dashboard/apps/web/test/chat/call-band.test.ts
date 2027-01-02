@@ -26,7 +26,7 @@ import { storedPaneSize, writePaneSize } from "@/app/(app)/chat/pane-preferences
 /** The cap as a percentage, so an assertion can read as a size rather than as a
  *  class name. */
 function cap(height: string): number {
-    const found = /max-h-\[(\d+)%\]/.exec(height);
+    const found = /(?:^|\s|max-)h-\[(\d+)%\]/.exec(height);
     if (!found) throw new Error(`Not a capped height: ${height}`);
     return Number(found[1]);
 }

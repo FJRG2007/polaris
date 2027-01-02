@@ -242,6 +242,8 @@ export const serverHost = {
         removePrinter: later(load.receiptPrinters, "removePrinter"),
         printTicket: later(load.receiptPrinters, "printTicket"),
         openDrawer: later(load.receiptPrinters, "openDrawer"),
+        // Host API 1.35: whether a queued paper came out.
+        jobStates: later(load.receiptPrinters, "jobStates"),
         claimDeviceJobs: later(load.receiptDeviceJobs, "claimDeviceJobs"),
         settleDeviceJob: later(load.receiptDeviceJobs, "settleDeviceJob"),
         discoverPrinters: later(load.receiptDiscover, "discoverPrinters")
@@ -637,6 +639,7 @@ export const serverHost = {
     tvControl: {
         tvFound: later(load.tvControl, "tvFound"),
         tvRead: later(load.tvControl, "tvRead"),
+        tvListen: later(load.tvControl, "tvListen"),
         tvPress: later(load.tvControl, "tvPress"),
         tvLaunch: later(load.tvControl, "tvLaunch"),
         tvText: later(load.tvControl, "tvText"),

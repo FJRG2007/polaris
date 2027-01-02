@@ -235,6 +235,7 @@ export const MINOR_FLOOR = [
     "shares.manage",
     "requests.manage",
     "mailserver.manage",
+    "mailserver.send",
     "automations.secrets",
     "status.manage",
     "home.manage",
@@ -325,6 +326,7 @@ export const STAGE_PRESETS: Readonly<Record<PresetCapability, StageLevels>> = {
     "tasks.read": EVERYDAY,
     "tasks.manage": EVERYDAY,
     "polar.use": PUBLIC_ADDRESS,
+    "polar.apps": PUBLIC_ADDRESS,
     // Models on the deployment's own servers: nothing billed, same reach as Polar.
     "polar.servers": PUBLIC_ADDRESS,
     // A shell on the child's own computer, reached from another device.

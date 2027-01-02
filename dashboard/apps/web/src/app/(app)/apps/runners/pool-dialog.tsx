@@ -28,6 +28,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { knownRunnerText, runnerText } from "@/lib/runners/words";
 import type { RunnerHostReadiness } from "@/lib/runners/runner-service";
 import { createRunnerPoolAction } from "./actions";
+import { resourceDraft, ResourceFields, toResources } from "./resources-fields";
 import { EMPTY_SCOPE, ScopeField, toScope, type ScopeState } from "./scope-field";
 import {
     Button,
@@ -43,7 +44,10 @@ import {
 } from "@polaris/ui";
 import {
     createRunnerPoolSchema,
+    runnerContainerLimits,
+    runnerVmLimits,
     DEFAULT_RUNNER_LABELS,
+    VM_DEFAULT_LABEL,
     LOCAL_SERVER_ID,
     MAX_RUNNER_CONCURRENCY,
     normalizeRunnerLabels,
@@ -70,7 +74,27 @@ function optional(value: string): number | null {
     return trimmed === "" ? null : Number(trimmed);
 }
 
-export function PoolDialog({ local }: { local: LocalServer }) {
+/** The label of a first pool. Its own, not `self-hosted`, so only a workflow that
+ *  names this pool reaches it. */
+const CI_POOL_LABEL = "polaris-ci";
+
+/** The labels a form filled in by Polaris may swap as the choice changes; one a
+ *  person typed is left alone. */
+const PROPOSED_LABELS = [CI_POOL_LABEL, VM_DEFAULT_LABEL, DEFAULT_RUNNER_LABELS.join(", ")];
+
+export function PoolDialog({
+    local,
+    first = false,
+    vm = false
+}: {
+    local: LocalServer;
+    /** No pool exists yet: the form opens filled in as a CI pool on this machine,
+     *  so what is left to choose is the repository. */
+    first?: boolean;
+    /** Opens filled in as a virtual-machine pool: what is left is the server and
+     *  the repository. */
+    vm?: boolean;
+}) {
     const t = useTranslations("runners");
     const router = useRouter();
     const [open, setOpen] = useState(false);
@@ -93,6 +117,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
     const [readiness, setReadiness] = useState<RunnerHostReadiness | null>(null);
     const [probing, setProbing] = useState(false);
     const [probeError, setProbeError] = useState<string | null>(null);
+    const [resources, setResources] = useState(resourceDraft);
     const [error, setError] = useState<string | null>(null);
     useResetOnOpen(open, () => {
         setName("");
@@ -108,6 +133,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
         setJobsPerDay("");
         setOnExhausted("pause");
         setProbeError(null);
+        setResources(resourceDraft());
         setError(null);
     });
     const [pending, setPending] = useState(false);
@@ -127,6 +153,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
         labels: labels.split(","),
         maxConcurrent,
         isolation,
+        resources: toResources(resources),
         limits: {
             perTargetConcurrent: optional(perTarget),
             minutesBudget: optional(minutes),
@@ -162,7 +189,9 @@ export function PoolDialog({ local }: { local: LocalServer }) {
                 return;
             }
             setReadiness(machine);
-            if (!machine.containerEngine && machine.reach === "login") setIsolation("workspace");
+            if (!machine.containerEngine && machine.reach === "login") {
+                setIsolation((current) => (current === "container" ? "workspace" : current));
+            }
             // What the machine is worth, not the smallest number that works. A pool
             // created on a 16-processor box and left at one runner is a box doing a
             // sixteenth of what it was offered for, and nobody goes back to change
@@ -193,28 +222,44 @@ export function PoolDialog({ local }: { local: LocalServer }) {
             disabled: !containersAvailable
         },
         {
+            value: "vm",
+            label: t("dialog.isolation.vm"),
+            disabled: readiness !== null && readiness.vm !== "ready"
+        },
+        {
             value: "workspace",
             label: t("dialog.isolation.workspace"),
             disabled: !workspaceAvailable
         }
     ];
-    const ceiling = readiness?.recommended ?? MAX_RUNNER_CONCURRENCY;
-    const overCapacity = readiness !== null && Number(maxConcurrent) > readiness.recommended;
+    const worth = readiness === null ? null : isolation === "vm" ? readiness.vmRecommended : readiness.recommended;
+    const ceiling = worth ?? MAX_RUNNER_CONCURRENCY;
+    const overCapacity = worth !== null && Number(maxConcurrent) > worth;
+    // Why this server cannot do virtual machines, said as soon as it has answered.
+    const vmRefusal =
+        isolation !== "vm" || readiness === null
+            ? null
+            : readiness.vm !== "ready"
+              ? t(`vm.${readiness.vm}`)
+              : readiness.vmRecommended < 1
+                ? t("vm.tooSmall")
+                : null;
     // More repositories than slots is normal and is what the queue exists for, but
     // it is worth saying once rather than leaving somebody to notice.
     const spread = scopeCount > Number(maxConcurrent || 1);
 
     function reset() {
-        setName("");
+        setName(first ? "ci" : "");
         // One server and nothing to choose: pick it, so the machine is probed while
         // the rest of the form is still being filled in.
-        setServerId(local.alone ? local.id : "");
+        // Never the machine Polaris runs on for virtual machines, which it cannot do.
+        setServerId(!vm && (first || local.alone) ? local.id : "");
         setScope(EMPTY_SCOPE);
         setScopeCount(0);
-        setLabels(DEFAULT_RUNNER_LABELS.join(", "));
+        setLabels(vm ? VM_DEFAULT_LABEL : first ? CI_POOL_LABEL : DEFAULT_RUNNER_LABELS.join(", "));
         setMaxConcurrent("1");
         setTouchedConcurrency(false);
-        setIsolation("container");
+        setIsolation(vm ? "vm" : "container");
         setAdvanced(false);
         setPerTarget("");
         setMinutes("");
@@ -223,6 +268,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
         setOnExhausted("pause");
         setReadiness(null);
         setProbeError(null);
+        setResources(resourceDraft());
         setError(null);
     }
 
@@ -232,9 +278,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
         const parts = [
             poolLabels.join(", ") || t("dialog.summary.noLabels"),
             t("dialog.summary.atOnce", { count: Number(maxConcurrent) || 0 }),
-            isolation === "container"
-                ? t("dialog.summary.contained")
-                : t("dialog.summary.directory")
+            t(`dialog.summary.${isolation === "workspace" ? "directory" : isolation === "vm" ? "vm" : "contained"}`)
         ];
         const limits = [
             perTarget.trim() ? t("dialog.summary.each", { count: perTarget }) : null,
@@ -272,8 +316,8 @@ export function PoolDialog({ local }: { local: LocalServer }) {
             }}
         >
             <DialogTrigger asChild>
-                <Button size="sm" variant="secondary">
-                    <Plus className="size-4" /> {t("dialog.add")}
+                <Button size="sm" variant={first ? "primary" : "secondary"}>
+                    <Plus className="size-4" /> {vm ? t("vm.newPool") : first ? t("pools.makeFirst") : t("dialog.add")}
                 </Button>
             </DialogTrigger>
             <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto overscroll-contain">
@@ -313,6 +357,8 @@ export function PoolDialog({ local }: { local: LocalServer }) {
                             local={server?.local ?? false}
                         />
                     </Field>
+
+                    {vmRefusal ? <p className="text-sm text-danger">{vmRefusal}</p> : null}
 
                     <ScopeField state={scope} onChange={setScope} onPreview={onPreview} />
 
@@ -380,7 +426,7 @@ export function PoolDialog({ local }: { local: LocalServer }) {
                                         error={
                                             overCapacity
                                                 ? t("dialog.worthAbout", {
-                                                      count: readiness?.recommended ?? 0
+                                                      count: worth ?? 0
                                                   })
                                                 : issue("maxConcurrent")
                                         }
@@ -401,9 +447,13 @@ export function PoolDialog({ local }: { local: LocalServer }) {
                                     <Field label={t("dialog.runsIn")} className="flex-1">
                                         <Select
                                             value={isolation}
-                                            onValueChange={(value) =>
-                                                setIsolation(value as RunnerIsolation)
-                                            }
+                                            onValueChange={(value) => {
+                                                const next = value as RunnerIsolation;
+                                                setIsolation(next);
+                                                if (PROPOSED_LABELS.includes(labels)) {
+                                                    setLabels(next === "vm" ? VM_DEFAULT_LABEL : CI_POOL_LABEL);
+                                                }
+                                            }}
                                             options={isolationOptions}
                                             disabled={readiness === null}
                                         />
@@ -498,6 +548,21 @@ export function PoolDialog({ local }: { local: LocalServer }) {
                         ) : null}
                     </div>
 
+                    {isolation === "workspace" ? null : (
+                        <ResourceFields
+                            draft={resources}
+                            onChange={setResources}
+                            automatic={
+                                readiness === null
+                                    ? null
+                                    : (isolation === "vm" ? runnerVmLimits : runnerContainerLimits)(
+                                          readiness.resources,
+                                          Number(maxConcurrent) || 1
+                                      )
+                            }
+                        />
+                    )}
+
                     <RunsOnSnippet labels={poolLabels} />
 
                     {error ? <p className="text-sm text-danger">{error}</p> : null}
@@ -586,6 +651,7 @@ function IsolationNote({
 }) {
     const t = useTranslations("runners");
     if (isolation === "container") return <Hint>{t("dialog.isolationNotes.container")}</Hint>;
+    if (isolation === "vm") return <Hint>{t("dialog.isolationNotes.vm")}</Hint>;
     if (local) return <Hint>{t("dialog.isolationNotes.localOnly")}</Hint>;
     return (
         <Hint>

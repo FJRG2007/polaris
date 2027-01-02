@@ -26,8 +26,18 @@
 //! names are chosen by whoever owns the service, so Polaris's own containers are
 //! never attached to them: a stack container that resolves `postgres` must find
 //! the stack's database, never a service somebody called `postgres`.
+//!
+//! An environment that limits where its services connect to uses two of its own
+//! instead: `c` in place of `e`, and `m` in place of `n`. Both are created
+//! `--internal`, so nothing on them has a route off the machine and the
+//! environment's outgoing proxy is the one way out. The stack joins the first, as
+//! it does an ordinary environment network, so domains keep answering.
 
+use crate::subnets::{self, Net};
+use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The prefix every private network carries, and the only names this module acts on.
 const PREFIX: &str = "polaris-net-";
@@ -36,27 +46,24 @@ const PREFIX: &str = "polaris-net-";
 /// without touching anybody else's networks.
 const LABEL: &str = "polaris.network=private";
 
-/// The address range tried when Docker's own pools are exhausted. A default daemon
-/// has room for about thirty bridge networks, and each isolated environment takes
-/// one; past that, `/24`s from this range are handed out instead.
-const FALLBACK_OCTET_A: u8 = 10;
-const FALLBACK_OCTET_B: u8 = 211;
-
-/// How many fallback `/24`s are tried before giving up.
-const FALLBACK_ATTEMPTS: u32 = 32;
+/// How many subnets are tried when the engine says one is already in use.
+const SUBNET_ATTEMPTS: u32 = 32;
 
 /// A private network name as the dashboard mints them: the prefix, one letter for
 /// what it scopes (`e` an environment, `s` a service, `n` an environment's
 /// names, `p` a service's names, `x` a link between two projects, `i` a sealed
 /// network - a Code session's own, or a remote desktop connector's proxy
-/// network), and ten hex characters.
+/// network, `c` a limited environment, `m` a limited environment's names), and
+/// ten hex characters.
 pub fn is_private_network(name: &str) -> bool {
     let Some(rest) = name.strip_prefix(PREFIX) else {
         return false;
     };
     let mut chars = rest.chars();
-    matches!(chars.next(), Some('e' | 's' | 'n' | 'p' | 'x' | 'i'))
-        && rest.len() == 11
+    matches!(
+        chars.next(),
+        Some('e' | 's' | 'n' | 'p' | 'x' | 'i' | 'c' | 'm')
+    ) && rest.len() == 11
         && chars.all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
 
@@ -64,7 +71,17 @@ pub fn is_private_network(name: &str) -> bool {
 /// containers are never attached to (see the module notes).
 pub fn is_names_network(name: &str) -> bool {
     is_private_network(name)
-        && matches!(name.as_bytes().get(PREFIX.len()), Some(b'n' | b'p' | b'x'))
+        && matches!(
+            name.as_bytes().get(PREFIX.len()),
+            Some(b'n' | b'p' | b'x' | b'm')
+        )
+}
+
+/// Whether a network must have no route off the machine: a sealed one, or one of
+/// the two a limited environment's services are on.
+pub fn is_routeless_network(name: &str) -> bool {
+    is_private_network(name)
+        && matches!(name.as_bytes().get(PREFIX.len()), Some(b'i' | b'c' | b'm'))
 }
 
 /// Whether a network is a sealed one: a Code session whose environment limits its
@@ -140,19 +157,6 @@ fn name_hash(name: &str) -> u32 {
     hash
 }
 
-/// The fallback subnet a network tries on its `attempt`th go.
-pub fn fallback_subnet(name: &str, attempt: u32) -> String {
-    let third = (name_hash(name).wrapping_add(attempt)) % 256;
-    format!("{FALLBACK_OCTET_A}.{FALLBACK_OCTET_B}.{third}.0/24")
-}
-
-/// Whether Docker refused a network because its address pools are used up, which
-/// is the one refusal worth retrying with an explicit subnet.
-pub fn pool_exhausted(said: &str) -> bool {
-    let said = said.to_ascii_lowercase();
-    said.contains("fully subnetted") || said.contains("non-overlapping")
-}
-
 /// Whether a subnet it was given is already in use, which moves on to the next.
 fn subnet_taken(said: &str) -> bool {
     said.to_ascii_lowercase().contains("overlap")
@@ -170,7 +174,7 @@ pub fn create_args(name: &str, swarm: bool, subnet: Option<&str>, ipv6: bool) ->
     ];
     // Every attempt, fallback ranges included: a sealed network made without it
     // would be an ordinary one under a name that promises otherwise.
-    if is_sealed_network(name) {
+    if is_routeless_network(name) {
         args.push("--internal".to_string());
     }
     if swarm {
@@ -223,9 +227,9 @@ fn is_internal(name: &str) -> bool {
 /// the name, or left from anything else. Failing here fails the deploy, which is
 /// the safe answer: the session does not start rather than starting with a route.
 pub fn sealed_check(name: &str, internal: bool) -> Result<(), String> {
-    if is_sealed_network(name) && !internal {
+    if is_routeless_network(name) && !internal {
         return Err(format!(
-            "{name} exists without --internal, so a session on it would not be sealed"
+            "{name} exists without --internal, so what runs on it could reach anywhere"
         ));
     }
     Ok(())
@@ -240,49 +244,130 @@ fn exists(name: &str) -> bool {
     .0
 }
 
-/// Create one network, falling back to explicit subnets when Docker has none left.
+/// The subnets of every network the engine holds here.
+fn engine_subnets() -> Vec<Net> {
+    let (ok, printed) = docker(&["network".to_string(), "ls".to_string(), "-q".to_string()]);
+    if !ok {
+        return Vec::new();
+    }
+    let mut args: Vec<String> = [
+        "network",
+        "inspect",
+        "--format",
+        "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
+    ]
+    .map(String::from)
+    .into();
+    args.extend(ids_of(&printed));
+    let (_, printed) = docker(&args);
+    printed.split_whitespace().filter_map(Net::parse).collect()
+}
+
+/// Create one network on an explicit subnet from Polaris's range (see
+/// `subnets`), clear of the host's routes and of every other network.
 ///
-/// A bridge is asked for dual stack first. An engine that cannot give it one - too
-/// old to pick an IPv6 prefix by itself, or with IPv6 turned off - refuses, and the
-/// network is made IPv4-only exactly as before; what it ended up with is reported
+/// A bridge is asked for dual stack first. An engine that cannot give it one
+/// refuses, and the network is made IPv4-only; what it ended up with is reported
 /// by `reconcile`, so the dashboard never claims IPv6 a network does not have.
 fn create(name: &str, swarm: bool) -> Result<(), String> {
-    if !swarm && docker(&create_args(name, false, None, true)).0 {
-        return Ok(());
-    }
-    let (ok, said) = docker(&create_args(name, swarm, None, false));
-    if ok || exists(name) {
-        return Ok(());
-    }
-    if !pool_exhausted(&said) {
-        return Err(format!("could not create network {name}: {}", said.trim()));
-    }
-    // Room first: a network left behind by an environment that no longer runs
-    // anything is holding a range for nobody.
-    let _ = docker(&[
-        "network".to_string(),
-        "prune".to_string(),
-        "-f".to_string(),
-        "--filter".to_string(),
-        format!("label={LABEL}"),
-    ]);
-    let (ok, _) = docker(&create_args(name, swarm, None, false));
-    if ok {
-        return Ok(());
-    }
-    for attempt in 0..FALLBACK_ATTEMPTS {
-        let subnet = fallback_subnet(name, attempt);
+    let mut taken = engine_subnets();
+    taken.extend(
+        subnets::host_routes()
+            .iter()
+            .filter(|route| !route.is_default())
+            .map(|route| route.net),
+    );
+    for _ in 0..SUBNET_ATTEMPTS {
+        let Some(net) = subnets::allocate(name_hash(name), &taken) else {
+            break;
+        };
+        let subnet = net.to_string();
+        if !swarm && docker(&create_args(name, false, Some(&subnet), true)).0 {
+            return Ok(());
+        }
         let (ok, said) = docker(&create_args(name, swarm, Some(&subnet), false));
-        if ok {
+        if ok || exists(name) {
             return Ok(());
         }
         if !subnet_taken(&said) {
             return Err(format!("could not create network {name}: {}", said.trim()));
         }
+        taken.push(net);
     }
     Err(format!(
         "could not create network {name}: this server has no address range left for another network"
     ))
+}
+
+/// When each network was last named by a deploy. Held while one is made or
+/// moved, so a move never removes a network a deploy is about to join.
+static RECENT: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+
+/// How long after a deploy named it a network is left where it is: compose joins
+/// it only after `ensure` has returned.
+const SETTLE: Duration = Duration::from_secs(30 * 60);
+
+/// Whether a network on reserved addresses can be moved without stopping
+/// anything: a bridge with nothing of anybody's on it, stopped containers
+/// included (one would be left naming a network that no longer exists). A
+/// network a service is on is never moved: disconnecting it would break that
+/// service's open connections. Pure.
+pub fn movable(
+    driver: &str,
+    nets: &[Net],
+    lans: &[Net],
+    on_it: &[String],
+    stack: &[String],
+) -> bool {
+    driver == "bridge" && subnets::reserved_overlap(nets, lans) && only_stack_attached(on_it, stack)
+}
+
+/// Make a network again on a safe subnet when `movable` allows it; the caller
+/// attaches Polaris's own containers back.
+fn move_off_reserved(name: &str, stack: &[String]) {
+    let recent = RECENT.lock().unwrap_or_else(PoisonError::into_inner);
+    if recent.get(name).is_some_and(|at| at.elapsed() < SETTLE) {
+        return;
+    }
+    let (ok, printed) = docker(&[
+        "network".to_string(),
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{.Driver}} {{range .IPAM.Config}}{{.Subnet}} {{end}}".to_string(),
+        name.to_string(),
+    ]);
+    if !ok {
+        return;
+    }
+    let mut words = printed.split_whitespace();
+    let driver = words.next().unwrap_or_default();
+    let nets: Vec<Net> = words.filter_map(Net::parse).collect();
+    let (ok, on_it) = docker(&[
+        "ps".to_string(),
+        "-a".to_string(),
+        "-q".to_string(),
+        "--no-trunc".to_string(),
+        "--filter".to_string(),
+        format!("network={name}"),
+    ]);
+    let lans = subnets::lan_nets(&subnets::host_routes());
+    if !ok || !movable(driver, &nets, &lans, &ids_of(&on_it), stack) {
+        return;
+    }
+    for id in stack {
+        let _ = docker(&[
+            "network".to_string(),
+            "disconnect".to_string(),
+            "-f".to_string(),
+            name.to_string(),
+            id.clone(),
+        ]);
+    }
+    if docker(&["network".to_string(), "rm".to_string(), name.to_string()]).0 {
+        if let Err(error) = create(name, false) {
+            eprintln!("polaris-hostd: {error}");
+        }
+    }
 }
 
 /// The services of Polaris's own stack that have to reach what is on a private
@@ -502,11 +587,18 @@ pub fn ensure(networks: &[String], swarm: bool, connector: bool) -> Result<(), S
         Vec::new()
     };
     for name in private {
-        if !exists(name) {
-            create(name, swarm)?;
+        {
+            let mut recent = RECENT.lock().unwrap_or_else(PoisonError::into_inner);
+            recent.retain(|_, at| at.elapsed() < SETTLE);
+            recent.insert(name.clone(), Instant::now());
+            if !exists(name) {
+                create(name, swarm)?;
+            }
+        }
+        if is_routeless_network(name) {
+            sealed_check(name, is_internal(name))?;
         }
         if is_sealed_network(name) {
-            sealed_check(name, is_internal(name))?;
             let gateways = if connector {
                 gateway_ids(&stack)
             } else {
@@ -602,6 +694,9 @@ pub fn reconcile(keep: &[String]) -> Reconciled {
                 report.removed += 1;
             }
         } else {
+            if !gone.contains(&name) {
+                move_off_reserved(name, &stack);
+            }
             if is_sealed_network(name) {
                 // The gateway is recreated by an update like the edge, so a
                 // connector's network gets it back here.
@@ -639,6 +734,20 @@ pub fn listed_networks(printed: &str) -> Vec<(String, bool)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_network_with_nothing_on_it_is_moved() {
+        let net = |text: &str| vec![super::Net::parse(text).unwrap()];
+        let stack = vec!["aaaa".to_string()];
+        let service = vec!["aaaa".to_string(), "bbbb".to_string()];
+        let bad = net("192.168.96.0/20");
+        assert!(super::movable("bridge", &bad, &[], &[], &stack));
+        assert!(super::movable("bridge", &bad, &[], &stack, &stack));
+        assert!(!super::movable("bridge", &bad, &[], &service, &stack));
+        assert!(!super::movable("overlay", &bad, &[], &[], &stack));
+        let good = net("10.208.1.0/24");
+        assert!(!super::movable("bridge", &good, &[], &[], &stack));
+    }
+
     #[test]
     fn a_connector_network_is_joined_by_the_gateway_too_and_no_other_sealed_one_is() {
         let stack = vec!["dash".to_string(), "edge".to_string(), "gw".to_string()];
@@ -687,27 +796,6 @@ mod tests {
         ] {
             assert!(!is_private_network(other), "{other}");
         }
-    }
-
-    #[test]
-    fn a_fallback_range_is_stable_and_moves_on() {
-        let first = fallback_subnet("polaris-net-e0123456789", 0);
-        assert_eq!(first, fallback_subnet("polaris-net-e0123456789", 0));
-        assert_ne!(first, fallback_subnet("polaris-net-e0123456789", 1));
-        assert!(first.starts_with("10.211.") && first.ends_with(".0/24"));
-    }
-
-    #[test]
-    fn reads_docker_saying_it_has_no_room() {
-        assert!(pool_exhausted(
-            "Error response from daemon: all predefined address pools have been fully subnetted"
-        ));
-        assert!(pool_exhausted(
-            "could not find an available, non-overlapping IPv4 address pool among the defaults"
-        ));
-        assert!(!pool_exhausted(
-            "Error response from daemon: network with name x already exists"
-        ));
     }
 
     #[test]
@@ -873,5 +961,23 @@ mod tests {
             false
         )
         .is_ok());
+    }
+
+    #[test]
+    fn a_limited_environment_has_no_route_out_and_keeps_its_domains() {
+        for name in ["polaris-net-c0123456789", "polaris-net-m0123456789"] {
+            assert!(is_private_network(name));
+            assert!(is_routeless_network(name));
+            assert!(!is_sealed_network(name));
+            for (swarm, subnet) in [(false, None), (true, None), (false, Some("10.211.1.0/24"))] {
+                let args = create_args(name, swarm, subnet, false);
+                assert!(args.contains(&"--internal".to_string()));
+            }
+            assert!(sealed_check(name, false).is_err());
+            assert!(sealed_check(name, true).is_ok());
+        }
+        assert!(stack_joins("polaris-net-c0123456789"));
+        assert!(!stack_joins("polaris-net-m0123456789"));
+        assert!(!is_routeless_network("polaris-net-e0123456789"));
     }
 }

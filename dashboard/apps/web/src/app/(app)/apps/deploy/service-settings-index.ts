@@ -56,6 +56,13 @@ export const SERVICE_SETTINGS_INDEX = {
             ]
         }
     },
+    repoFile: {
+        section: "source",
+        keywords: {
+            en: ["polaris.yaml", "config as code", "file", "yaml", "jobs", "cron"],
+            es: ["polaris.yaml", "configuracion como codigo", "fichero", "archivo", "tareas"]
+        }
+    },
     rootDirectory: {
         section: "source",
         keywords: {
@@ -207,6 +214,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["vulnerabilidad", "analisis", "bloquear despliegue", "seguridad"]
         }
     },
+    hardening: {
+        section: "security",
+        keywords: {
+            en: ["read-only", "root", "hardening", "container", "filesystem", "tmpfs"],
+            es: ["solo lectura", "root", "reforzar", "contenedor", "archivos"]
+        }
+    },
     replicas: {
         section: "scale",
         keywords: {
@@ -235,6 +249,13 @@ export const SERVICE_SETTINGS_INDEX = {
             es: ["balanceo de carga", "reparto", "balanceo"]
         }
     },
+    patience: {
+        section: "scale",
+        keywords: {
+            en: ["timeout", "time limit", "startup time", "slow", "504"],
+            es: ["tiempo limite", "tiempo de arranque", "espera", "lento"]
+        }
+    },
     gpu: {
         section: "scale",
         keywords: { en: ["gpu", "graphics", "cuda", "nvidia"], es: ["gpu", "grafica", "cuda"] }
@@ -244,6 +265,13 @@ export const SERVICE_SETTINGS_INDEX = {
         keywords: {
             en: ["server", "machine", "host", "region", "runs on"],
             es: ["servidor", "maquina", "equipo", "region"]
+        }
+    },
+    servers: {
+        section: "scale",
+        keywords: {
+            en: ["several servers", "multi-server", "high availability", "load balancing", "spread"],
+            es: ["varios servidores", "alta disponibilidad", "balanceo", "reparto"]
         }
     },
     standby: {

@@ -6,6 +6,7 @@
  */
 
 import { compatCaller } from "@/lib/polar/compat/auth";
+import { withChatFormat } from "@/lib/polar/compat/json-format";
 import { errorResponse, isCompatError, type CompatErrorType } from "@/lib/polar/compat/errors";
 import {
     chatReasoning,
@@ -41,7 +42,7 @@ type Frame = Chunk | "[DONE]";
 export async function createChatCompletion(request: Request): Promise<Response> {
     const caller = await compatCaller(request);
     if (isCompatError(caller)) return errorResponse(caller, "openai");
-    const body = await readJsonBody(request, chatRequestSchema);
+    const body = await readJsonBody(request, chatRequestSchema, caller);
     if (isCompatError(body)) return errorResponse(body, "openai");
     const fusion = fusionFieldOf(body);
     if (isCompatError(fusion)) return errorResponse(fusion, "openai");
@@ -49,8 +50,9 @@ export async function createChatCompletion(request: Request): Promise<Response> 
     const call: CompatCall = {
         caller,
         model: body.model,
+        models: body.models,
         reasoning: chatReasoning(body),
-        messages: chatToModelMessages(body.messages),
+        messages: withChatFormat(body.response_format, chatToModelMessages(body.messages)),
         tools: chatToolsOf(body.tools),
         toolChoice: chatToolChoiceOf(body.tool_choice),
         maxOutputTokens: body.max_completion_tokens ?? body.max_tokens ?? undefined,

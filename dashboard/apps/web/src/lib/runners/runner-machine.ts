@@ -10,9 +10,10 @@
  */
 
 import { RunnerHost } from "./runner-host";
+import type { CallbackRoute } from "./callback-route";
 import type { RunnerRelease } from "./runner-release";
 import { LocalRunnerHost } from "./local-runner-host";
-import { LOCAL_SERVER_ID, type JobFacts, type MachineResources, type RunnerIsolation } from "@polaris/core";
+import { LOCAL_SERVER_ID, type JobFacts, type MachineResources, type RunnerContainerLimits, type RunnerIsolation, type RunnerPriority, type VmSupport } from "@polaris/core";
 
 /** Where one ephemeral runner can be found again on the machine. */
 export interface RunnerHandle {
@@ -28,6 +29,8 @@ export interface RunnerProbe {
     readonly platform: string;
     readonly arch: string;
     readonly containerEngine: boolean;
+    /** Whether it can boot virtual machines. */
+    readonly vm: VmSupport;
     readonly resources: MachineResources;
 }
 
@@ -37,6 +40,13 @@ export interface RunnerStart {
     readonly isolation: RunnerIsolation;
     readonly release: RunnerRelease;
     readonly jitConfig: string;
+    /** What a contained runner may take from the machine. */
+    /** `diskGb` is set for a virtual machine. */
+    readonly limits: RunnerContainerLimits & { readonly diskGb?: number };
+    /** Whether it yields to everything else on the machine. */
+    readonly priority: RunnerPriority;
+    /** Polaris's own private address, for a repository whose jobs report back. */
+    readonly callback: CallbackRoute;
     /**
      * The script GitHub runs once a job has been assigned to this runner and
      * before any step of it runs. It is what decides whether the job is allowed
@@ -68,6 +78,9 @@ export interface RunnerMachine {
     prepare(release: RunnerRelease, isolation: RunnerIsolation): Promise<void>;
     start(input: RunnerStart): Promise<RunnerHandle>;
     isAlive(runner: RunnerHandle): Promise<boolean>;
+    /** What a contained runner has written inside its container, or null when it
+     *  cannot be measured. */
+    diskBytes(runner: RunnerHandle): Promise<number | null>;
     /** Take a finished runner off the machine and report what it left behind. */
     reap(name: string, runner: RunnerHandle): Promise<RunnerRemains>;
     /** Remove whatever no live runner accounts for. */

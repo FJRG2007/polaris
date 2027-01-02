@@ -6,9 +6,10 @@
  * forwardAuth check, so Traefik can point at `/authz` (or any path) uniformly.
  */
 
-import { downPageWords, VACANT_PATH } from "@polaris/core";
+import { downPageWords, PAGE_SCRIPTS_PATH, VACANT_PATH } from "@polaris/core";
 import { sendVacant } from "./vacant.js";
 import { sendRedirect } from "./redirect.js";
+import { pageLoads } from "./page-reports.js";
 import { blockLog, sendBlocked } from "./block-page.js";
 import { sendSignInUnavailable } from "./signin-unavailable.js";
 import { sendChallenge } from "./challenge-page.js";
@@ -30,7 +31,7 @@ export const GUARD_FEATURES_HEADER = "x-polaris-guard-features";
 
 /** What this guard enforces beyond the rules every guard has always read. `frame` is
  *  the proxy merging framing protection into the app's own response headers. */
-export const GUARD_FEATURES = "challenge,frame,ed25519,blocks,vacant,maintenance,password";
+export const GUARD_FEATURES = "challenge,frame,ed25519,blocks,vacant,maintenance,password,protections,places,scripts";
 
 /** First value of a request header (Node lower-cases header names). */
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -93,6 +94,13 @@ export function createGuardServer(config: () => GuardConfig): Server {
             res.end(found ? JSON.stringify(found) : `{"error":"unknown","held":${blockLog.size}}`);
             return;
         }
+        if (url === PAGE_SCRIPTS_PATH) {
+            const json = { "content-type": "application/json", "cache-control": "no-store" };
+            const allowed = wafBlockLookupAllowed(header(req, "authorization"), config().secret);
+            res.writeHead(allowed ? 200 : 401, json);
+            res.end(allowed ? JSON.stringify(pageLoads.list()) : '{"error":"unauthorized"}');
+            return;
+        }
         if (url === TAILNET_COOKIES_PATH) {
             // Read back by Traefik as the request's Cookie header, so an answer
             // without one strips them all.
@@ -117,7 +125,9 @@ export function createGuardServer(config: () => GuardConfig): Server {
             accept: header(req, "accept"),
             acceptLanguage: header(req, "accept-language"),
             acceptEncoding: header(req, "accept-encoding"),
-            cookie: header(req, "cookie")
+            cookie: header(req, "cookie"),
+            referer: header(req, "referer"),
+            headerOf: (name: string) => header(req, name)
         };
         const answer = (decision: Exclude<GuardDecision, { status: 401 }>): void => {
             if (decision.status === 302) {
@@ -145,6 +155,7 @@ export function createGuardServer(config: () => GuardConfig): Server {
                 sendChallenge(res, {
                     challenge: decision.challenge,
                     bits: decision.bits,
+                    lasts: decision.lasts,
                     host: header(req, "x-forwarded-host"),
                     ip: clientIp(header(req, "x-forwarded-for")),
                     accept: header(req, "accept"),
@@ -168,7 +179,9 @@ export function createGuardServer(config: () => GuardConfig): Server {
                     acceptLanguage: header(req, "accept-language"),
                     cause: decision.cause,
                     message: decision.message,
-                    until: decision.until
+                    until: decision.until,
+                    switchAccount: decision.switchAccount,
+                    limited: decision.limited
                 });
                 return;
             }

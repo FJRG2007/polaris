@@ -5,6 +5,7 @@
 // of jumping.
 import * as THREE from 'three/webgpu';
 import { onPlayers } from '../../../engine/shooter/embed.js';
+import { screenPoint } from '../../../engine/shooter/ui/screen-point.js';
 import { colorFor, cssColor } from './player-markers.js';
 import { createWeaponModel } from '../../../engine/shooter/combat/weapon-models.js';
 import { PersonCrowd, PersonRig } from '../../../engine/shooter/characters/pedestrians.js';
@@ -235,6 +236,7 @@ export function createRemotePlayers(scene, groundAt) {
         x: marker.root.position.x,
         z: marker.root.position.z,
         heading: marker.root.rotation.y,
+        mode: marker.mode,
         color: cssColor(marker.paint)
       }));
     },
@@ -266,11 +268,11 @@ export function createRemotePlayers(scene, groundAt) {
         }
         projected.copy(marker.root.position);
         projected.y += LABEL_HEIGHT[marker.mode] ?? LABEL_HEIGHT.car;
-        projected.project(camera);
-        const visible = projected.z > -1 && projected.z < 1 && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1;
+        const at = screenPoint(projected, camera, width, height, projected);
+        const visible = at !== null && at.x >= 0 && at.x <= width && at.y >= 0 && at.y <= height;
         marker.label.hidden = !visible;
         if (visible) {
-          marker.label.style.transform = `translate(${(projected.x * 0.5 + 0.5) * width}px, ${(-projected.y * 0.5 + 0.5) * height}px) translate(-50%, -100%)`;
+          marker.label.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
         }
       }
       crowd?.end();

@@ -24,6 +24,7 @@ export const PERMISSIONS = [
     "vpn.use",
     "mail.use",
     "mailserver.manage",
+    "mailserver.send",
     "calendar.use",
     "crm.use",
     "translate.use",
@@ -50,6 +51,7 @@ export const PERMISSIONS = [
     "agents.manage",
     "agents.environments",
     "polar.use",
+    "polar.apps",
     "polar.spend",
     "polar.servers",
     "terminal.control",
@@ -169,6 +171,7 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         // Polar on the person's own keys. Spending the deployment's keys is
         // billed to its administrator, so no seeded role holds "polar.spend".
         "polar.use",
+        "polar.apps",
         // Reaching one's own Polaris Terminal from another device. It controls
         // nothing but the terminals the account itself signed in.
         "terminal.control",
@@ -221,7 +224,8 @@ export const DEFAULT_ROLES: Record<string, readonly GrantedPermission[]> = {
         "tasks.read",
         "inbox.read",
         // Every account but a guest had Polar before it was a permission.
-        "polar.use"
+        "polar.use",
+        "polar.apps"
     ],
     guest: []
 };
@@ -275,6 +279,13 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
         area: "Mail",
         app: "mail-server",
         label: "Run a mail server, and manage its domains and mailboxes"
+    },
+    // Apart from running one, so the key in an application's settings can send and
+    // do nothing else.
+    "mailserver.send": {
+        area: "Mail",
+        app: "mail-server",
+        label: "Send email from an application through a mail server"
     },
     "calendar.use": {
         area: "Calendar",
@@ -372,6 +383,8 @@ export const PERMISSION_META: Readonly<Record<Permission, PermissionMeta>> = {
     // alone, like every other app; the built-in roles hold `polar.use`, and an
     // install that predates that had its old audiences carried into them.
     "polar.use": { area: "Polar", label: "Talk to Polar" },
+    // Its own key permission, so an app's key cannot change the apps.
+    "polar.apps": { area: "Polar", label: "Manage AI apps" },
     // Every turn on the deployment's keys is billed to its administrator, which
     // is why this is apart from using Polar at all.
     "polar.spend": { area: "Polar", label: "Run Polar on this deployment's keys" },
@@ -614,6 +627,7 @@ export const IMPLIED_PERMISSIONS: Readonly<Partial<Record<Permission, readonly P
     "requests.manage": ["requests.create"],
     "snippets.write": ["snippets.read"],
     // Spending the deployment's keys on Polar without being able to open it.
+    "polar.apps": ["polar.use"],
     "polar.spend": ["polar.use"],
     "polar.servers": ["polar.use"],
     // Whoever may deploy anything on this machine may already run a game server

@@ -1,3 +1,4 @@
+import { banner } from "./banner";
 import { call } from "./call";
 import { calendar, calendarTime } from "./calendar";
 import { chat } from "./chat";
@@ -38,7 +39,7 @@ import { mailServer } from "./mail-server";
 import { cloudServers } from "./cloud-servers";
 import { securityScans } from "./security-scans";
 import { crm } from "./crm";
-import { networkFilter } from "./network-filter";
+import { routerFilter } from "./router-filter";
 import { router } from "./router";
 import { finance } from "./finance";
 import { telemetry } from "./telemetry";
@@ -56,6 +57,7 @@ import type { SceneDefinition } from "../runtime/scene";
  * on its card.
  */
 export const SCENES: readonly SceneDefinition[] = [
+    banner,
     chat,
     chatThread,
     chatMedia,
@@ -98,7 +100,7 @@ export const SCENES: readonly SceneDefinition[] = [
     cloudServers,
     securityScans,
     crm,
-    networkFilter,
+    routerFilter,
     router,
     finance,
     telemetry,

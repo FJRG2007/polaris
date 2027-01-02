@@ -31,19 +31,34 @@ const valuesOf = (option: Exclude<RuleOption, { type: "boolean" }>): readonly Ru
         ? option.values
         : Array.from({ length: option.max - option.min + 1 }, (_, index) => option.min + index);
 
-export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState }) {
+/** Where the rules are only changed, as in a lobby, there is nothing to save. */
+type Setup = Pick<RulesState, "rules" | "set" | "reset"> &
+    Partial<Pick<RulesState, "save" | "isSaved" | "failed">>;
+
+export function RulesSetup({
+    kind,
+    state,
+    only,
+    hide = []
+}: {
+    kind: PartyKind;
+    state: Setup;
+    /** Just these options, with no heading or actions: part of a bigger panel. */
+    only?: readonly string[];
+    /** Options chosen elsewhere on the same screen. */
+    hide?: readonly string[];
+}) {
     const t = useArcadeT();
     const text = useRuleText(kind);
     const { rules, set } = state;
     const changed = changedRules(kind, rules).length > 0;
-    return (
-        <section
-            aria-label={t("party.house.title")}
-            className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-4"
-        >
-            <h2 className="font-medium">{t("party.house.title")}</h2>
-            {Object.entries(gameOptions(kind)).map(([key, option]) => {
-                if (!offered(option, rules)) return null;
+    const shown = Object.entries(gameOptions(kind)).filter(
+        ([key, option]) =>
+            offered(option, rules) && (only ? only.includes(key) : !hide.includes(key))
+    );
+    const fields = (
+        <>
+            {shown.map(([key, option]) => {
                 const label = text.label(key);
                 const held = rules[key] ?? option.default;
                 // The wheel always keeps at least one of its categories
@@ -90,12 +105,16 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
                 return (
                     <div key={key} className="flex min-w-0 flex-col gap-1 text-sm">
                         <span>{label}</span>
-                        <div role="group" aria-label={label} className="flex min-w-0 flex-wrap gap-1">
+                        <div
+                            role="group"
+                            aria-label={label}
+                            className="flex w-fit max-w-full min-w-0 flex-wrap gap-1 rounded-lg bg-muted p-1"
+                        >
                             {(key === "players" ? [...valuesOf(option)].sort((a, b) => Number(a) - Number(b)) : valuesOf(option)).map((value) => (
                                 <Button
                                     key={String(value)}
                                     size="sm"
-                                    variant={value === held ? "primary" : "outline"}
+                                    variant={value === held ? "primary" : "ghost"}
                                     aria-pressed={value === held}
                                     onClick={() => set(key, value)}
                                 >
@@ -106,6 +125,12 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
                     </div>
                 );
             })}
+        </>
+    );
+    if (only) return shown.length ? fields : null;
+    return (
+        <section aria-label={t("party.house.title")} className="flex min-w-0 flex-col gap-3">
+            {fields}
             <p role="alert" className="text-sm text-danger empty:hidden">
                 {state.failed && t("party.house.saveFailed")}
             </p>
@@ -113,9 +138,11 @@ export function RulesSetup({ kind, state }: { kind: PartyKind; state: RulesState
                 <Button variant="ghost" size="sm" disabled={!changed} onClick={state.reset}>
                     {t("party.house.reset")}
                 </Button>
-                <Button variant="outline" size="sm" disabled={state.isSaved} onClick={state.save}>
-                    {state.isSaved ? t("party.house.saved") : t("party.house.save")}
-                </Button>
+                {state.save && (
+                    <Button variant="outline" size="sm" disabled={state.isSaved} onClick={state.save}>
+                        {state.isSaved ? t("party.house.saved") : t("party.house.save")}
+                    </Button>
+                )}
             </div>
         </section>
     );

@@ -25,6 +25,10 @@ export interface HostdCapabilityReport {
      *  network and runs the port-80 forwarder. Absent on a daemon that predates
      *  it, which keeps every service reached by its container name alone. */
     readonly privateNames?: boolean;
+    /** Whether the daemon makes the two networks of an environment that limits its
+     *  outgoing connections. Absent on a daemon that predates them, and such an
+     *  environment is refused there rather than left open. */
+    readonly limitedNetworks?: boolean;
     /** Whether the daemon creates `polaris-net-i...` networks `--internal`, with
      *  no route off the machine, for a Code session whose environment limits
      *  its network. Absent on a daemon that predates it, and such a session is
@@ -44,6 +48,10 @@ export interface HostdCapabilityReport {
     /** Whether the daemon writes a service's files and mounts them. Absent on a
      *  daemon that predates it, which refuses a service that has any. */
     readonly serviceFiles?: boolean;
+    /** Whether the daemon keeps a container's filesystem read-only and says which
+     *  user an image runs as. Absent on a daemon that predates it, where a service
+     *  that asks for either is not started. */
+    readonly hardening?: boolean;
     /** Whether the daemon lets Polaris's own Matter bridge image run on the
      *  host's network. Absent on a daemon that predates it, where the bridge
      *  stays on an isolated network. */
@@ -68,6 +76,7 @@ export interface Capabilities {
     readonly deploy: boolean;
     readonly privateNetworks: boolean;
     readonly privateNames: boolean;
+    readonly limitedNetworks: boolean;
     readonly sealedNetworks: boolean;
     readonly countedRestart: boolean;
     readonly gpuDevices: boolean;
@@ -75,6 +84,7 @@ export interface Capabilities {
     /** The daemon can build without its cache. */
     readonly buildNoCache: boolean;
     readonly serviceFiles: boolean;
+    readonly hardening: boolean;
     readonly hostNetwork: boolean;
     readonly kubernetes: boolean;
     readonly systemd: boolean;
@@ -91,12 +101,14 @@ export const LIMITED_CAPABILITIES: Capabilities = {
     deploy: false,
     privateNetworks: false,
     privateNames: false,
+    limitedNetworks: false,
     sealedNetworks: false,
     countedRestart: false,
     gpuDevices: false,
     buildOptions: false,
     buildNoCache: false,
     serviceFiles: false,
+    hardening: false,
     hostNetwork: false,
     kubernetes: false,
     systemd: false,
@@ -130,12 +142,14 @@ export function deriveCapabilities(
         deploy: reported.deploy ?? reported.docker,
         privateNetworks: reported.privateNetworks ?? false,
         privateNames: reported.privateNames ?? false,
+        limitedNetworks: reported.limitedNetworks ?? false,
         sealedNetworks: reported.sealedNetworks ?? false,
         countedRestart: reported.countedRestart ?? false,
         gpuDevices: reported.gpuDevices ?? false,
         buildOptions: reported.buildOptions ?? false,
         buildNoCache: reported.buildNoCache ?? false,
         serviceFiles: reported.serviceFiles ?? false,
+        hardening: reported.hardening ?? false,
         hostNetwork: reported.hostNetwork ?? false,
         kubernetes: reported.kubernetes,
         systemd: reported.systemd,
