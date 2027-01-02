@@ -241,11 +241,10 @@ describe("point-in-time recovery", () => {
     it("finds a segment archived before they were compressed", () => {
         const segment = "000000010000000000000003";
         expect(core.pitrHasSegmentCommand(segment)).toEqual([
-            "test",
-            "-f",
-            `/polaris-pitr/wal/${segment}.gz`,
-            "-o",
-            "-f",
+            "sh",
+            "-c",
+            'test -f "$1.gz" || test -f "$1"',
+            "polaris",
             `/polaris-pitr/wal/${segment}`
         ]);
         expect(() => core.pitrHasSegmentCommand("x; rm -rf /")).toThrow();
