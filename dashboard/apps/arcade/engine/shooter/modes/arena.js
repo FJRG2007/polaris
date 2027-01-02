@@ -38,7 +38,7 @@ function sendHome(flag) {
   Object.assign(flag, { x: flag.home.x, z: flag.home.z, holder: null, droppedAt: null });
 }
 
-function finish(arena) {
+export function finish(arena) {
   const best = Math.max(...arena.score);
   const mine = arena.score[0];
   const draw = mine === best && arena.score.filter((points) => points === best).length > 1;

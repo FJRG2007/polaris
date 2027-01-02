@@ -120,7 +120,7 @@ function buildModel(mode, paint) {
   return { root, owned, rotors, lamps };
 }
 
-export function createRemotePlayers(scene, groundAt) {
+export function createRemotePlayers(scene, groundAt, hidden = () => false, held = () => null) {
   const labels = document.createElement('div');
   labels.className = 'remote-labels';
   document.body.appendChild(labels);
@@ -145,14 +145,24 @@ export function createRemotePlayers(scene, groundAt) {
     marker.floor = groundAt?.(x, z) ?? y;
     const air = Math.max(0, y - marker.floor);
     marker.airborne = air > 0.03;
-    marker.rig.weapon = 'pistol';
-    // Which weapon is not shared, so it is the one everybody starts with; whether it is raised is
+    // What they hold, as their game says it; until it does, the one everybody starts with
+    const arms = held(id) ?? { model: 'pistol', reload: -1, kick: 0 };
+    marker.rig.weapon = arms.model;
+    marker.rig.longGun = Boolean(arms.model) && arms.model !== 'pistol';
+    marker.rig.reload = arms.reload;
+    marker.rig.kick = arms.kick;
     marker.rig.aim += ((marker.aiming ? 1 : 0) - marker.rig.aim) * Math.min(1, dt * 12);
     marker.rig.update(dt, x, z, marker.root.rotation.y, theirGround, marker, marker.airborne ? air : 0);
-    marker.gun ??= createWeaponModel('pistol');
-    if (!marker.gun.parent) scene.add(marker.gun);
-    marker.rig.hold(marker.gun);
-    marker.gun.updateMatrixWorld(true);
+    if (marker.gunModel !== arms.model) {
+      if (marker.gun) scene.remove(marker.gun);
+      marker.gun = arms.model ? createWeaponModel(arms.model) : null;
+      marker.gunModel = arms.model;
+    }
+    if (marker.gun) {
+      if (!marker.gun.parent) scene.add(marker.gun);
+      marker.rig.hold(marker.gun);
+      marker.gun.updateMatrixWorld(true);
+    }
     crowd.add(marker.rig, camera.position ? camera.position.distanceTo(marker.root.position) : 0);
   }
 
@@ -231,7 +241,7 @@ export function createRemotePlayers(scene, groundAt) {
   return {
     /** Everyone drawn right now, for the map. */
     list() {
-      return [...markers.values()].map((marker) => ({
+      return [...markers].filter(([id]) => !hidden(id)).map(([, marker]) => ({
         name: marker.name,
         x: marker.root.position.x,
         z: marker.root.position.z,
@@ -261,6 +271,14 @@ export function createRemotePlayers(scene, groundAt) {
           carState.value.set(brake, on && signal > 0 ? 1 : 0, on && signal < 0 ? 1 : 0, reverse ? 1 : 0);
         }
         marker.root.updateMatrixWorld(); // the scene does not update world matrices on its own (main.js)
+        // Somebody who went down is not standing there until they are back
+        const down = hidden(id);
+        marker.root.visible = !down;
+        if (down) {
+          marker.label.hidden = true;
+          if (marker.gun) scene.remove(marker.gun);
+          continue;
+        }
         if (marker.mode === 'person') walk(marker, id, dt, camera);
         else {
           if (marker.gun) scene.remove(marker.gun);

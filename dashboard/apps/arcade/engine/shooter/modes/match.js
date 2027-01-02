@@ -88,6 +88,15 @@ export function eliminate(match, id) {
   entrant.state = 'out';
   if (match.result) return match.result;
   const teams = teamsAlive(match);
+  // With other players in it, a match goes on until one team is left, and each team keeps the place it went out at
+  if (match.shared) {
+    match.places ??= {};
+    if (!match.entrants.some((e) => e.team === entrant.team && inPlay(e))) match.places[entrant.team] = teams + 1;
+    if (teams > 1) return null;
+    match.winner = match.entrants.find(inPlay)?.team ?? 0;
+    match.result = { won: match.winner === 0, place: match.winner === 0 ? 1 : match.places[0] ?? 2 };
+    return match.result;
+  }
   const ours = match.entrants.some((e) => e.team === 0 && inPlay(e));
   if (!ours) match.result = { won: false, place: teams + 1 };
   else if (teams === 1) match.result = { won: true, place: 1 };

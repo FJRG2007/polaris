@@ -33,6 +33,8 @@ class VehicleFleet {
     this.cells = new Map();
     this.dropped = [];
     this.visible = [];
+    /** The shared world of a session (net/shared-world.js), where only what is driven is the player's. */
+    this.shared = null;
     /** Traffic the player may take a car from: { nearest(x, z, reach), take(ref) }. */
     this.traffic = null;
     this.views = new Map();
@@ -92,8 +94,30 @@ class VehicleFleet {
     return found.sort((a, b) => a.distance - b.distance).map((entry) => entry.spot);
   }
 
+  addSpot(spot) {
+    this._add(spot);
+    this._at = null;
+  }
+
+  /** Takes the vehicle of this id off the map, if it stands on it. */
+  removeId(id) {
+    for (const list of this.cells.values()) {
+      const spot = list.find((s) => s.id === id);
+      if (spot) {
+        this._remove(spot);
+        this._at = null;
+        return;
+      }
+    }
+  }
+
   /** The bodies of the player's that stand empty. */
   *parkedBodies() {
+    if (!this.shared) yield* this.homeBodies();
+  }
+
+  /** Every body of the player's but the one they are in, wherever the session puts them. */
+  *homeBodies() {
     for (const mode of Object.keys(this.controller.world.vehicles)) {
       if (mode === this.controller.activeMode) continue;
       const body = this.controller.entities[mode];
@@ -123,6 +147,8 @@ class VehicleFleet {
       consider({ mode: spot.mode, spot, x: spot.x, y: spot.y, z: spot.z, heading: spot.heading });
     }
     for (const parked of this.parkedBodies()) consider(parked);
+    // A free seat in a vehicle somebody else drives
+    for (const ride of this.shared?.rides() ?? []) consider(ride);
     const car = this.traffic?.nearest(from.x, from.z, REACH + 3);
     if (car && car.speed <= JACK_SPEED) consider({ mode: 'car', traffic: car, x: car.x, z: car.z, heading: car.heading });
     return best;
@@ -138,7 +164,8 @@ class VehicleFleet {
     const controller = this.controller;
     const entity = controller.entities[mode];
     const source = target.spot ?? target.traffic;
-    if (controller.world.vehicles[mode].createParked) {
+    // In a session the body is nobody's vehicle until it is got into: nothing is left behind
+    if (!this.shared && controller.world.vehicles[mode].createParked) {
       this.dropped.push(this._add({
         mode, x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading, look: entity.look,
         condition: entity.condition
@@ -152,6 +179,7 @@ class VehicleFleet {
     entity.condition = (target.spot ?? target.traffic?.ref)?.condition;
     if (target.spot) this._remove(target.spot);
     else this.traffic.take(target.traffic.ref);
+    entity.netId = target.spot?.id ?? (target.traffic ? null : entity.netId);
     controller.moveBody(mode, source.x, source.z, source.heading);
     if (source.look) entity.setLook?.(source.look);
     this._at = null;

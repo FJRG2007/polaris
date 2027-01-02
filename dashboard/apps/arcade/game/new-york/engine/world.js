@@ -7,13 +7,13 @@ import { bryantParkLawn } from './landmarks.js';
 import { streetGround } from './ground-surfaces.js';
 import {
   BICYCLE_HANDLING, CAR_HANDLING, SPAWN_Z, createCarEntity, createCyclistEntity, createHelicopterEntity, carHull,
-  createParkedBike, createParkedCar
+  createParkedBike, createParkedCar, createParkedHelicopter
 } from './vehicle-entities.js';
 
 const vehicles = defineVehicles({
   car: { kind: 'car', seats: 4, handling: CAR_HANDLING, spawnTags: ['street'], create: createCarEntity, createParked: createParkedCar, hull: carHull },
   cyclist: { kind: 'bike', seats: 1, handling: BICYCLE_HANDLING, spawnTags: ['street'], create: createCyclistEntity, createParked: createParkedBike },
-  helicopter: { kind: 'heli', seats: 2, handling: {}, spawnTags: ['rooftop'], create: createHelicopterEntity }
+  helicopter: { kind: 'heli', seats: 2, handling: {}, spawnTags: ['rooftop'], create: createHelicopterEntity, createParked: createParkedHelicopter }
 });
 
 /**

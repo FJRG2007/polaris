@@ -1160,7 +1160,9 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     v.acc = clamp(acc, -9, v.driver.a);
     // dodging the player: braking (as hard as it can, unless that would stop it before it has swerved out of the way),
     // or flooring it (unless it must brake for something ahead)
-    if (clock < v.panicUntil) {
+    // Stopped for good: whoever drove it got out
+    if (v.halted) v.acc = -v.driver.bMax;
+    else if (clock < v.panicUntil) {
       if (v.panicAcc < 0) v.acc = Math.min(v.acc, v.evade ? -v.driver.b : -v.driver.bMax);
       else if (v.acc > -v.driver.b && v.speed < 1.5 * v.v0) v.acc = Math.max(v.acc, 1.5 * v.driver.a);
     }
@@ -1591,6 +1593,8 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     v.impactTime = 0;
     v.dl = v.dlv = 0;
     v.evade = v.alarm = v.panicUntil = v.panicAcc = 0;
+      v.halted = false;
+      v.reacted = v.condition = undefined;
     v.vx = v.vz = v.yawOffset = v.yawVel = v.pitch = v.pitchVel = v.roll = v.rollVel = 0;
     locate(v);
     v.prevX = v.x;
@@ -2087,10 +2091,21 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       }
       return out;
     },
+    // Its driver gets out: it stays where it stops
+    halt(v) {
+      v.halted = true;
+    },
+    // Its driver floors it
+    flee(v) {
+      v.panicUntil = clock + 8;
+      v.panicAcc = 1;
+    },
     // Off the road; the pool puts it back somewhere out of sight
     take(v) {
       v.edge = null;
       v.condition = undefined;
+      v.halted = false;
+      v.reacted = undefined;
     }
   };
 

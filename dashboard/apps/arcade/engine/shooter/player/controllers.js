@@ -172,6 +172,7 @@ class PlayerController {
     this.fleet = new VehicleFleet(this);
     this.fleeing = new FleeingDrivers(this);
     this._boardings = new Map();
+    this.riding = null; // { id, seat } while a passenger in somebody else's vehicle
 
     this.bindKeyboard();
   }
@@ -928,7 +929,10 @@ class PlayerController {
       p.position.set(at.x, at.y, at.z);
     }
 
-    if (this.activeMode === 'car') {
+    // A passenger's vehicle goes where its driver takes it (net/shared-world.js)
+    if (this.riding) {
+      // Nothing to drive
+    } else if (this.activeMode === 'car') {
       this.updateCar(dt, elapsed);
     } else if (this.activeMode === 'cyclist') {
       this.updateCyclist(dt, elapsed);

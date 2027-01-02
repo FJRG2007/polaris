@@ -324,7 +324,10 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
+        "board": "Bajas / muertes",
         "vehicle": {
+            "board": "Subir",
+            "seat": "Cambiar sitio",
             "drive": "Conducir",
             "ride": "Montar",
             "fly": "Volar",

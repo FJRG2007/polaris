@@ -324,7 +324,10 @@
         "tvRemote": "TV remote"
     },
     "shooter": {
+        "board": "Kills / deaths",
         "vehicle": {
+            "board": "Ride along",
+            "seat": "Switch seat",
             "drive": "Drive",
             "ride": "Ride",
             "fly": "Fly",

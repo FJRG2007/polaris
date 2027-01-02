@@ -37,6 +37,49 @@ export class LootField {
     this.reset();
   }
 
+  /** The same chests as the host's, with what has been opened already gone. */
+  mirror(now, seed, opened) {
+    this.reset(now, seed);
+    for (const key of opened) this.opened.add(key);
+  }
+
+  /** Where a chest, box or drop of this key stands, whether or not it is built here, or null. */
+  spot(key) {
+    if (key === 'drop') return this.schedule.drop;
+    const [i, j] = key.split(',').map(Number);
+    if (!Number.isInteger(i) || !Number.isInteger(j) || this.opened.has(key)) return null;
+    return cellContent(i, j, this.seed);
+  }
+
+  /** Somebody opened it: gone from here too. */
+  markOpened(key) {
+    if (key === 'drop') {
+      this.dropGone(this.schedule.now ?? 0);
+      return;
+    }
+    const cell = this.cells.get(key);
+    if (cell) this.group.remove(cell.mesh);
+    this.cells.set(key, null);
+    this.opened.add(key);
+  }
+
+  /** The host's supply drop, falling here as there. */
+  dropAt({ x, z, height }) {
+    this.schedule.drop = { x, z, height, landedAt: null };
+    if (!this.dropMesh) {
+      this.dropMesh = this.buildDrop();
+      this.group.add(this.dropMesh);
+      this.announced = true;
+    }
+  }
+
+  dropGone(now) {
+    if (!this.schedule.drop) return;
+    takeDrop(this.schedule, now);
+    if (this.dropMesh) this.group.remove(this.dropMesh);
+    this.dropMesh = null;
+  }
+
   /** A new match: everything closed again, in new places. */
   reset(now = 0, seed = 1 + Math.floor(Math.random() * 100000)) {
     this.seed = seed;
@@ -119,9 +162,16 @@ export class LootField {
         for (let j = cj - RANGE; j <= cj + RANGE; j++) this.build(i, j);
       }
     }
-    const event = updateDrop(this.schedule, now, dt, () => pickDropSpot({ center: player, blocked: this.blocked, inside }));
+    // A follower schedules no drop of its own: the host's is put here (dropAt) and only falls
+    const waiting = this.remote && !this.schedule.drop;
+    let event = waiting ? null : updateDrop(this.schedule, now, dt, () => pickDropSpot({ center: player, blocked: this.blocked, inside }));
+    if (this.announced) {
+      this.announced = false;
+      event = 'announce';
+    }
+    this.schedule.now = now;
     const drop = this.schedule.drop;
-    if (event === 'announce') {
+    if (event === 'announce' && !this.dropMesh) {
       this.dropMesh = this.buildDrop();
       this.group.add(this.dropMesh);
     }
@@ -166,6 +216,14 @@ export class LootField {
 
   /** Opens a found thing: the items it holds, or an empty list when it is already gone. */
   open(found, now) {
+    // A chest the host is asked for may stand too far from the host to be built there
+    if (found.key !== 'drop' && !this.cells.get(found.key)) {
+      const item = this.spot(found.key);
+      if (!item) return [];
+      this.opened.add(found.key);
+      this.cells.set(found.key, null);
+      return CHEST_LOOKS[item.type] ? rollChest(item.type, this.weapons) : [rollAmmoBox(item.type)];
+    }
     if (found.key === 'drop') {
       if (!this.schedule.drop) return [];
       takeDrop(this.schedule, now);
