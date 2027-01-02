@@ -44,6 +44,7 @@ import { RUNNER_HOST_BUSY } from "./words";
 import { secretsForTarget } from "./runner-secrets";
 import { poolUsage, usageFor } from "./runner-usage";
 import { resolveRunnerRelease, runnerPlatform } from "./runner-release";
+import { runningBuild } from "@/lib/update-running";
 import { describeDropped, markServed, refreshDemand } from "./runner-demand";
 import { openRunnerMachine, poolServerId, type RunnerMachine, type RunnerProbe } from "./runner-machine";
 import { onOldRules, policiesForPool, policyFor, refreshRepoSafety, visibilityOf } from "./runner-repo-config";
@@ -182,7 +183,10 @@ async function reconcilePool(pool: PoolRow): Promise<string | null> {
             where: { poolId: pool.id },
             select: { key: true, updatedAt: true }
         });
-        for (const old of onOldRules(alive, decided)) {
+        // Nor may one wait on what an earlier Polaris gave it: a fix to how runners
+        // work reaches those already waiting, not only the ones started after it.
+        const { since } = await runningBuild(process.env.POLARIS_BUILD_SHA);
+        for (const old of onOldRules(alive, decided, since ? new Date(since) : null)) {
             if (!(await withdraw(machine, old))) continue;
             alive.splice(alive.indexOf(old), 1);
             registered.get(targetKey(old.targetOwner, old.targetRepo))?.delete(old.name);

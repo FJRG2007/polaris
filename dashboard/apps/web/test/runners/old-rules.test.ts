@@ -25,4 +25,10 @@ describe("runners started before the rules changed", () => {
         expect(onOldRules(jobs, [{ key: "acme/app", updatedAt: at(5) }])).toEqual([]);
         expect(onOldRules(jobs, [{ key: "acme", updatedAt: at(5) }]).map((job) => job.name)).toEqual(["whole"]);
     });
+
+    it("names the waiting ones an earlier Polaris started, rules or not", () => {
+        const jobs = [runner("old", "idle", 1), runner("working", "busy", 1), runner("new", "idle", 9)];
+        expect(onOldRules(jobs, [], at(5)).map((job) => job.name)).toEqual(["old"]);
+        expect(onOldRules(jobs, [], null)).toEqual([]);
+    });
 });
