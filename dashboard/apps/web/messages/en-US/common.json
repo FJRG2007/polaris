@@ -233,6 +233,7 @@
             "exitFullscreen": "Leave full screen",
             "find": "Find in output"
         },
+        "hideImage": "Hide {name}",
         "menu": {
             "copy": "Copy",
             "paste": "Paste",

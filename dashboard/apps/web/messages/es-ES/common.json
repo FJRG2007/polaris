@@ -233,6 +233,7 @@
             "exitFullscreen": "Dejar pantalla total",
             "find": "Buscar en salida"
         },
+        "hideImage": "Ocultar {name}",
         "menu": {
             "copy": "Copiar",
             "paste": "Pegar",

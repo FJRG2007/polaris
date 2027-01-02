@@ -54,6 +54,7 @@ import { useTranslations } from "@/components/i18n/i18n-provider";
 import { copyText, readClipboard } from "@/lib/context-menu/editing";
 import { usePolarOptional, type PolarServerBinding } from "@/components/polar/polar-state";
 import { FIND_HIGHLIGHT_LIMIT, TerminalFindBar, type TerminalSearch } from "./terminal-find-bar";
+import { TerminalImages, useTerminalImages } from "./terminal-images";
 import * as keys from "@/lib/terminal-keys";
 import * as prefsOf from "@/lib/terminal-prefs";
 import { pageIsDark, watchPageTheme } from "@/lib/page-theme";
@@ -306,6 +307,7 @@ export function TerminalView({
     const mountRef = useRef<HTMLDivElement>(null);
     const transportRef = useRef(transport);
     transportRef.current = transport;
+    const { images, add: addImages, hide: hideImages } = useTerminalImages();
     const linksRef = useRef(linkTargets);
     linksRef.current = linkTargets;
     // The key bar's and the menu's way into the live session, and the bar's
@@ -494,6 +496,8 @@ export function TerminalView({
                 const send = current.send;
                 if (!send) return;
                 follow(typed);
+                // The line they went in was sent.
+                if (typed === "\r") hideImages();
                 const { ctrl, alt } = heldRef.current;
                 if (!ctrl && !alt) return send(typed);
                 release();
@@ -562,7 +566,10 @@ export function TerminalView({
         const files = [...(data?.files ?? [])];
         if (readOnly || !upload || files.length === 0) return false;
         void upload(files).then((text) => {
-            if (text) live.current?.term.paste(text);
+            if (text) {
+                live.current?.term.paste(text);
+                addImages(files);
+            }
             focus();
         });
         return true;
@@ -695,6 +702,7 @@ export function TerminalView({
                 </div>
             </div>
             {finding ? <TerminalFindBar search={search} onClose={closeFind} /> : null}
+            <TerminalImages images={images} onHide={hideImages} />
             {/* The padding is on a box around the mount, never on the mount
                 itself: the fit addon sizes the terminal to the mount's computed
                 width, which counts padding, so a padded mount got a screen wider
