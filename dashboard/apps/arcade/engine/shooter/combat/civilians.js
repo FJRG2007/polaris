@@ -1,6 +1,8 @@
 // Passers-by as targets: what of them a round can strike, what hurts them and what each one does about it.
 
-export const CIVILIAN_HEALTH = 100;
+import { HEALTH } from './balance.js';
+
+export const CIVILIAN_HEALTH = HEALTH.passerby;
 
 // share   how many of the crowd are like that
 // range   metres they attack from, and `give` the distance past which they let it go

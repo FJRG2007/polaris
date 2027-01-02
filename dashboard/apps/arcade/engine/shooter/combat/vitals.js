@@ -1,7 +1,9 @@
 // The player's health and shield: the shield takes a hit first, and both come back after a while without one. Pure.
 
+import { HEALTH } from './balance.js';
+
 const DEFAULT_VITALS = Object.freeze({
-  health: 100, shield: 100,
+  health: HEALTH.player, shield: HEALTH.shield,
   healthRegen: 8, healthDelay: 5,  // per second, after this many seconds unhurt
   shieldRegen: 6, shieldDelay: 9
 });

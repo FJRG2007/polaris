@@ -28,6 +28,7 @@ import { WeaponAudio } from '../audio/weapon-audio.js';
 import { ramHit } from '../vehicles/ramming.js';
 import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
 import { createDamageFx } from '../vehicles/damage-fx.js';
+import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
 import { PersonCrowd, PersonRig } from '../characters/pedestrians.js';
@@ -84,7 +85,7 @@ const MAX_CREW_DRAWN = 32;
 const ARENA_RADIUS = 220;
 const ARENA_CLOSE_SECONDS = 240;
 // Share of a weapon's damage a bot deals: to the player, and to another bot (higher, so fights between them end)
-const BOT_DAMAGE = 0.22;
+const BOT_DAMAGE = 0.3;
 const BOT_ON_BOT_DAMAGE = 0.45;
 // The prone pose of the dive (pedestrians.js) is how somebody taken down lies
 const DOWN_POSE_SECONDS = 0.9;
@@ -410,7 +411,7 @@ class Shooter {
     for (const side of [-1, 1]) {
       let x = at.x + Math.cos(at.heading) * 1.7 * side, z = at.z - Math.sin(at.heading) * 1.7 * side;
       if (this.blocked(x, z)) [x, z] = [at.x, at.z];
-      const member = this.makeMember(this.nextCrewId, x, z, 1, null, 'steady', first);
+      const member = this.makeMember(this.nextCrewId, x, z, 1, null, 'steady', first, HEALTH.police);
       member.state = 'engage';
       member.target = { x: this.player.x, z: this.player.z };
       member.nextShotAt = this.time + 1.5;
@@ -716,7 +717,7 @@ class Shooter {
   }
 
   roundHits(vehicle, weapon, distance) {
-    const amount = Math.max(1, Math.round(damageAt(weapon, distance, 'body') / 5));
+    const amount = Math.max(1, Math.round(damageAt(weapon, distance, 'body') / 4));
     hurtVehicle(vehicle, amount);
     this.net?.hurtSpot(vehicle, amount);
   }
@@ -785,9 +786,9 @@ class Shooter {
     return this.makeMember(this.nextCrewId++, x, z, team, entrant, ally ? 'steady' : pickTemperament(), weapon);
   }
 
-  makeMember(id, x, z, team, entrant, temperament, weapon) {
+  makeMember(id, x, z, team, entrant, temperament, weapon, health = HEALTH.gunman) {
     const ally = Boolean(this.match) && isFriend(team, 0);
-    const member = createCrewMember(id, x, z, { temperament });
+    const member = createCrewMember(id, x, z, { health, temperament });
     member.team = team;
     member.entrant = entrant;
     member.weapon = weapon;
