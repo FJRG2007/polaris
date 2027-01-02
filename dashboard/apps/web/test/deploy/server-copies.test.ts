@@ -238,6 +238,16 @@ describe("handing a service over", () => {
         expect(app.replicas).toBe(3);
     });
 
+    it("starts the next release within a range its server has not reached yet", async () => {
+        await handOver();
+        server.services[0]!.copies = 3;
+        await copies.syncServerCopies();
+        app.autoscale = JSON.stringify({ ...JSON.parse(RANGE), max: 2 });
+        app.replicas = 2;
+        await copies.syncServerCopies();
+        expect([release.replicas, app.replicas]).toEqual([3, 2]);
+    });
+
     it("leaves it where it is when it cannot run several copies", async () => {
         app._count.volumes = 1;
         await handOver();

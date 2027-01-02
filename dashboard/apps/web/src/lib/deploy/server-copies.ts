@@ -225,16 +225,22 @@ async function absorb(kept: readonly Kept[], held: Held): Promise<void> {
     for (const { app, release, container, handed } of kept) {
         const there = held.services.find((one) => one.container === container);
         if (!handed?.live || !there) continue;
-        if (there.copies === release.replicas && there.copies === app.replicas) continue;
+        // The next release starts with as many, and within the range: the server may not
+        // have brought its own into one that was just changed.
+        const range = parseAutoscale(app.autoscale);
+        const next = range
+            ? Math.min(range.max, Math.max(range.min, there.copies))
+            : there.copies;
+        if (there.copies === release.replicas && next === app.replicas) continue;
         await prisma.$transaction([
             prisma.deployment.updateMany({
                 where: { id: release.id },
                 data: { replicas: there.copies }
             }),
-            // A new release starts with as many. Not when one took its place meanwhile.
+            // Not when another release took its place meanwhile.
             prisma.application.updateMany({
                 where: { id: app.id, currentDeploymentId: release.id },
-                data: { replicas: there.copies }
+                data: { replicas: next }
             })
         ]);
     }
