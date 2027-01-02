@@ -139,6 +139,7 @@ import {
     Volume2
 } from "lucide-react";
 import { keepReading, readingPosition, type ReadingPosition } from "./reading-position";
+import { belowView, handScroll, leftTheEnd, scrollPlace, type ScrollPlace } from "@/lib/scroll-end";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PublishContext } from "./publish-context";
 import { LocationDialog } from "./location-dialog";
@@ -593,6 +594,10 @@ export function ChannelView({
     // areas all resize the viewport after the first paint.
     const foot = useRef<HTMLDivElement>(null);
     const following = useRef(true);
+    // Where the list was last put or seen, and whether a hand is on it: a scroll
+    // with neither behind it is the page growing, not the reader going up.
+    const place = useRef<ScrollPlace | null>(null);
+    const [hand] = useState(handScroll);
     // The catch-up, held so the hook below can reach it: attention is watched from
     // here and the callback is built hundreds of lines further down, and a stale
     // copy of it would mark the wrong message read.
@@ -1951,6 +1956,7 @@ export function ChannelView({
         // above is right for a list that has finished laying itself out, and
         // this is right for one that has not.
         foot.current?.scrollIntoView({ block: "end" });
+        place.current = scrollPlace(element);
     }, []);
 
     /**
@@ -1967,11 +1973,12 @@ export function ChannelView({
     useLayoutEffect(() => {
         const element = scroller.current;
         if (!element) return;
-        if (anchor.current !== null) {
+        if (anchor.current !== null && !following.current) {
             keepReading(element, anchor.current);
             anchor.current = null;
-            readingAt.current = following.current ? null : readingPosition(element);
+            readingAt.current = readingPosition(element);
         } else if (following.current) {
+            anchor.current = null;
             stick();
             readingAt.current = null;
         } else readingAt.current = keepReading(element, readingAt.current);
@@ -2001,9 +2008,13 @@ export function ChannelView({
             else readingAt.current = keepReading(element, readingAt.current);
             setAway(readingOlder(element));
         });
+        // The box too: a call opening over it, a taller composer or a phone's
+        // keyboard shrinks it from below and would cover the newest lines.
+        watcher.observe(element);
         for (const child of element.children) watcher.observe(child);
         return () => watcher.disconnect();
-    }, [messages === null, stick]);
+        // Again whenever what it holds is swapped, or the new part goes unwatched.
+    }, [messages === null, rows.length === 0, olderThan === null, stick]);
 
     /**
      * Insist, for the first second of a conversation.
@@ -3009,14 +3020,20 @@ export function ChannelView({
                     >
                         <div
                             ref={scroller}
+                            onWheel={hand.note}
+                            onTouchMove={hand.note}
+                            onKeyDown={hand.key}
+                            onPointerDown={hand.press}
                             onScroll={(event) => {
                                 const element = event.currentTarget;
-                                const below =
-                                    element.scrollHeight - element.scrollTop - element.clientHeight;
+                                const was = place.current;
+                                const now = scrollPlace(element);
+                                const below = belowView(now);
+                                place.current = now;
                                 // At the bottom is always "following along". Away from
-                                // it only counts once the list has settled: until then
-                                // the movement is the page growing under itself, not
-                                // somebody deciding to read further up.
+                                // it only counts once the list has settled, and only
+                                // for a reader who went up: a list that grew under
+                                // itself is put back at its end (`lib/scroll-end`).
                                 if (below < AT_BOTTOM_SLACK) {
                                     following.current = true;
                                     // Nobody is reading a line while following the end. A
@@ -3028,7 +3045,11 @@ export function ChannelView({
                                     // and everything on screen has now been seen.
                                     setUnseen(0);
                                     catchUpMark(true);
-                                } else if (Date.now() > settling.current) following.current = false;
+                                } else if (following.current && Date.now() > settling.current) {
+                                    if (leftTheEnd(was, now, AT_BOTTOM_SLACK, hand.recent()))
+                                        following.current = false;
+                                    else stick();
+                                }
                                 setAway(readingOlder(element));
                                 // Where the reader is, once a frame, for `keepReading`.
                                 // Height that grew since the last frame is put right
