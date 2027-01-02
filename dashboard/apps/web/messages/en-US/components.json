@@ -3,6 +3,8 @@
         "invite": "Invite",
         "dialogTitle": "Invite to this match",
         "dialogBody": "Each person gets a message with a button to join.",
+        "challengeTitle": "Send your challenge",
+        "challengeBody": "Each person gets a message with a button to play it.",
         "people": "People",
         "send": "Send invites",
         "sent": "{count, plural, one {Invite sent.} other {# invites sent.}}",

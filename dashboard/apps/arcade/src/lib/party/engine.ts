@@ -477,9 +477,7 @@ function beginRound(
         match.kind === "word"
             ? word.startWord(...deal, {
                   seed: match.seed ?? freshSeed(),
-                  now,
-                  locale: match.locale,
-                  rematch
+                  locale: match.locale
               })
             : null;
     match.reaction =

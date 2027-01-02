@@ -8,6 +8,7 @@ import { prisma } from "@polaris/db";
 import { host } from "@polaris/app-host";
 import type { MatchResult } from "./round";
 import { LEVEL_MODE } from "./level-stars";
+import { dayOf } from "../daily/day";
 import { levelOf, matchXp, XP } from "./levels";
 import { ACHIEVEMENTS, met, type Achievement } from "./achievements";
 
@@ -61,8 +62,13 @@ function write(result: MatchResult): Promise<Achievement[]> {
                 xp: { increment: counts.xp }
             }
         });
+        // Yesterday's standing, kept the first time a day moves the total
+        const today = dayOf(Date.now());
+        const dated =
+            row.lastDay === today ? {} : { lastDay: today, xpBefore: row.xp - counts.xp };
         const streak = won ? row.streak + 1 : outcome === "solo" ? row.streak : 0;
         const bests = {
+            ...dated,
             streak,
             bestStreak: Math.max(row.bestStreak, streak),
             bestScore:

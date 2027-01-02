@@ -8,7 +8,6 @@ import { randomUUID } from "node:crypto";
 import type { Match } from "../party/engine";
 import type { Mode, Outcome } from "./levels";
 import { levelRules, levelStars } from "../party/memory/levels";
-import { dailyMatchId } from "../party/word/rules";
 import { endEvents, scoreOf, stepEvents, winnerOf, type Emit } from "./events";
 
 export interface Round {
@@ -129,13 +128,14 @@ function resultOf(
 ): MatchResult | null {
     const users = match.players.map((player) => seats.accounts.get(player.id));
     const userId = users[seat];
+    // A word alone is practice, which is not scored
+    if (match.word && match.players.length === 1) return null;
     // Somebody playing both sides of a match earns nothing from it
     if (!userId || users.filter((each) => each === userId).length > 1) return null;
     const bot = seats.computers.size > 0;
     const person = users.some((each, other) => other !== seat && each);
     return {
-        // A daily word counts once however often it is opened
-        matchId: match.word?.day ? dailyMatchId(match.word.lang, match.word.day) : round.id,
+        matchId: round.id,
         userId,
         game: match.kind,
         mode: bot ? "bot" : "online",
@@ -181,8 +181,7 @@ function resultsOf(round: Round, match: Match, seats: Seats, now: number): Match
         if (round.left.has(player.id)) return [];
         let outcome: Outcome;
         // Outlasting somebody who walked out is not playing alone
-        // A word is found or it is not, alone too: that is what its streak counts
-        if (match.players.length === 1 && !round.left.size && !match.word) outcome = "solo";
+        if (match.players.length === 1 && !round.left.size) outcome = "solo";
         else if (match.quiz) {
             const own = sides?.find((side) => side.id === player.side) ?? player;
             outcome = ranked(own) < top ? "loss" : tied ? "draw" : "win";

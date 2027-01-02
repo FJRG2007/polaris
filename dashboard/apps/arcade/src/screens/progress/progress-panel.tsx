@@ -3,7 +3,8 @@
 /** A game's progress under its menu: level, numbers, achievements and who else plays it. */
 
 import { useArcadeT } from "../i18n";
-import { Leaderboard } from "./leaderboard";
+import { clock, Rankings } from "../rankings/rankings";
+import { PARTY_GAMES } from "../../games/party/definitions";
 import { useProgress } from "./use-progress";
 import type { PartyKind } from "../../lib/party/schema";
 import { Button, Card, CardBody, Skeleton } from "@polaris/ui";
@@ -35,10 +36,6 @@ const ICONS: Record<AchievementIcon, LucideIcon> = {
     ghost: Ghost,
     gem: Gem
 };
-
-/** A time as minutes and seconds. */
-const clock = (ms: number) =>
-    `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
 
 export function ProgressPanel({ kind }: { kind: PartyKind }) {
     const t = useArcadeT();
@@ -134,7 +131,10 @@ export function ProgressPanel({ kind }: { kind: PartyKind }) {
                         );
                     })}
                 </ul>
-                <Leaderboard kind={kind} shared={data.shared} />
+                <Rankings
+                    game={kind}
+                    gameId={PARTY_GAMES.find((each) => each.party === kind)!.id}
+                />
             </CardBody>
         </Card>
     );

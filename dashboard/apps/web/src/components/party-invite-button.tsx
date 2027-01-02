@@ -1,6 +1,7 @@
 "use client";
 
-/** "Invite" on a party game's waiting screen: pick people, each gets the card. */
+/** "Invite" on a party game's waiting screen: pick people, each gets the card.
+ *  A challenge opens the same dialog at once, with `onClose` and its people. */
 
 import * as ui from "@polaris/ui";
 import { useCallback, useState } from "react";
@@ -9,10 +10,20 @@ import * as actions from "@/app/(app)/chat/party-invite-actions";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { PeoplePicker, type PickedPerson } from "@/components/people-picker";
 
-export function PartyInviteButton({ code }: { code: string }) {
+export function PartyInviteButton({
+    code,
+    people = [],
+    onClose
+}: {
+    code: string;
+    /** Picked as the dialog opens. */
+    people?: readonly PickedPerson[];
+    /** Given, there is no button: the dialog is open until this is called. */
+    onClose?: () => void;
+}) {
     const t = useTranslations("components");
-    const [open, setOpen] = useState(false);
-    const [picked, setPicked] = useState<readonly PickedPerson[]>([]);
+    const [open, setOpen] = useState(onClose !== undefined);
+    const [picked, setPicked] = useState<readonly PickedPerson[]>(people);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
     const [status, setStatus] = useState("");
@@ -81,19 +92,26 @@ export function PartyInviteButton({ code }: { code: string }) {
             onOpenChange={(next) => {
                 setOpen(next);
                 if (next) return;
+                onClose?.();
                 setPicked([]);
                 setError("");
                 setStatus("");
             }}
         >
-            <ui.Button variant="secondary" onClick={() => setOpen(true)}>
-                <UserPlus className="size-4" aria-hidden />
-                {t("partyInvite.invite")}
-            </ui.Button>
+            {!onClose && (
+                <ui.Button variant="secondary" onClick={() => setOpen(true)}>
+                    <UserPlus className="size-4" aria-hidden />
+                    {t("partyInvite.invite")}
+                </ui.Button>
+            )}
             <ui.DialogContent>
                 <ui.DialogHeader>
-                    <ui.DialogTitle>{t("partyInvite.dialogTitle")}</ui.DialogTitle>
-                    <ui.DialogDescription>{t("partyInvite.dialogBody")}</ui.DialogDescription>
+                    <ui.DialogTitle>
+                        {t(onClose ? "partyInvite.challengeTitle" : "partyInvite.dialogTitle")}
+                    </ui.DialogTitle>
+                    <ui.DialogDescription>
+                        {t(onClose ? "partyInvite.challengeBody" : "partyInvite.dialogBody")}
+                    </ui.DialogDescription>
                 </ui.DialogHeader>
                 <div className="flex min-w-0 flex-col gap-3">
                     <PeoplePicker

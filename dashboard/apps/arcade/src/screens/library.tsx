@@ -8,6 +8,9 @@
 import Link from "next/link";
 import { useProgress } from "./progress/use-progress";
 import { useArcadeT } from "./i18n";
+import { call } from "./party/api";
+import { Rankings } from "./rankings/rankings";
+import { PARTY_GAMES } from "../games/party/definitions";
 import { GameCover } from "./game-cover";
 import { LiveTvCard } from "./live/tv";
 import { PlayOnTv, useHasTv } from "./play-on-tv";
@@ -15,8 +18,20 @@ import { GAMES } from "../games/registry";
 import { useEffect, useMemo, useState } from "react";
 import { hostUi } from "@polaris/app-host/client";
 import { GENRES, type GameDefinition, type Genre } from "../games/types";
-import { Gamepad2, Play, Search, Settings2 } from "lucide-react";
-import { Badge, Button, Card, CardBody, Input, SegmentedControl } from "@polaris/ui";
+import { Flame, Gamepad2, Play, Search, Settings2, Trophy } from "lucide-react";
+import {
+    Badge,
+    Button,
+    Card,
+    CardBody,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    Input,
+    SegmentedControl,
+    Select
+} from "@polaris/ui";
 
 type Counts = { ok: true; counts: Readonly<Record<string, number>> } | { ok: false };
 type Players = "all" | "solo" | "together";
@@ -39,6 +54,71 @@ function ProfileSummary() {
     if (!data?.overall.played) return null;
     const { level, wins } = data.overall;
     return <p className="mt-1 text-sm font-medium">{t("progress.profile", { level, wins })}</p>;
+}
+
+/** The days in a row the word of the day has been won, on its card. */
+function DailyStreak() {
+    const t = useArcadeT();
+    const [streak, setStreak] = useState(0);
+    useEffect(() => {
+        let live = true;
+        void call<{ streak: number }>("daily").then((answer) => {
+            if (live && answer.ok) setStreak(answer.data.streak ?? 0);
+        });
+        return () => {
+            live = false;
+        };
+    }, []);
+    if (!streak) return null;
+    return (
+        <span className="flex items-center gap-1 text-xs font-medium">
+            <Flame className="h-4 w-4 text-warning" aria-hidden />
+            {t("daily.streak", { count: streak })}
+        </span>
+    );
+}
+
+/** Every ranked game's rankings, one at a time, without opening the game. */
+function RankingsButton() {
+    const t = useArcadeT();
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <Button variant="outline" className="w-full" onClick={() => setOpen(true)}>
+                <Trophy className="h-4 w-4" aria-hidden />
+                {t("rankings.title")}
+            </Button>
+            <Dialog open={open} onOpenChange={setOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t("rankings.title")}</DialogTitle>
+                    </DialogHeader>
+                    <GameRankings />
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
+/** Starts from the word of the day each time the dialog opens it. */
+function GameRankings() {
+    const t = useArcadeT();
+    const [id, setId] = useState("five-keys");
+    const game = PARTY_GAMES.find((each) => each.id === id)!;
+    return (
+        <div className="flex min-w-0 flex-col gap-3">
+            <Select
+                value={id}
+                onValueChange={setId}
+                aria-label={t("rankings.game")}
+                options={PARTY_GAMES.map((each) => ({
+                    value: each.id,
+                    label: t(`games.${each.id}.name` as never)
+                }))}
+            />
+            <Rankings key={id} game={game.party!} gameId={id} />
+        </div>
+    );
 }
 
 export function GamesScreen({ together }: { together: boolean }) {
@@ -89,7 +169,10 @@ export function GamesScreen({ together }: { together: boolean }) {
                     <p className="mt-1 text-sm text-muted-foreground">{t("intro")}</p>
                     <ProfileSummary />
                 </div>
-                <Button asChild variant="outline" className="ms-auto max-sm:w-full">
+                <div className="ms-auto max-sm:w-full">
+                    <RankingsButton />
+                </div>
+                <Button asChild variant="outline" className="max-sm:w-full">
                     <Link href="/games/controllers">
                         <Settings2 className="h-4 w-4" aria-hidden />
                         {t("controllers.title")}
@@ -204,6 +287,7 @@ export function GamesScreen({ together }: { together: boolean }) {
                                         <p className="text-sm text-muted-foreground">
                                             {t(`games.${game.id}.summary` as never)}
                                         </p>
+                                        {game.party === "word" && <DailyStreak />}
                                         <div className="mt-auto flex flex-wrap gap-2">
                                             <Button asChild size="sm">
                                                 <Link href={`/games/${game.id}`}>

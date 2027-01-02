@@ -19,7 +19,7 @@ const type = (word: string) => {
 
 describe("the word screen", () => {
     it("takes a row from the keyboard, and from the keys on screen", () => {
-        const rules = parseRules("word", { players: 1, daily: false })!;
+        const rules = parseRules("word", { players: 1 })!;
         render(<LocalMatch kind="word" names={["Ana"]} rules={rules} />);
         type("cra");
         fireEvent.keyDown(document.body, { key: "Enter" });

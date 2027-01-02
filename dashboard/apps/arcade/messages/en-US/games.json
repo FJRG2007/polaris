@@ -1805,7 +1805,6 @@
             }
         },
         "word": {
-            "daily": "Daily word, {day}",
             "practice": "Practice word",
             "find": "Find the word",
             "together": "One board, take turns",
@@ -2373,5 +2372,40 @@
         "newBest": "New best!",
         "snakeOver": "Game over",
         "snakeScore": "You gathered {score}"
+    },
+    "daily": {
+        "title": "Word of the day",
+        "challengeTitle": "Word challenge",
+        "intro": "One word a day, the same for everybody. One try counts.",
+        "challengeIntro": "A new word for you and whoever dared you. One try each.",
+        "play": "Play the word",
+        "language": "Word language",
+        "en": "English",
+        "es": "Spanish",
+        "streak": "Streak: {count}",
+        "solved": "Found in {count, plural, one {# try} other {# tries}}, {time}",
+        "unsolved": "Not found",
+        "results": "Challenge results",
+        "waiting": "Nobody else has finished yet.",
+        "missing": "That challenge no longer exists.",
+        "back": "Back to today's word",
+        "failed": "The word could not be loaded.",
+        "practice": "A new word at 00:00 UTC. Practice below is unlimited and not scored."
+    },
+    "rankings": {
+        "title": "Rankings",
+        "game": "Game",
+        "today": "Today",
+        "all": "All time",
+        "points": "{count} pts",
+        "streak": "streak {count}",
+        "best": "best {score}",
+        "bestGuesses": "best {count}",
+        "guesses": "{count, plural, one {# try} other {# tries}}",
+        "up": "Up {count}",
+        "down": "Down {count}",
+        "place": "Place {rank}",
+        "challenge": "Challenge",
+        "challengeFailed": "The challenge could not be made."
     }
 }

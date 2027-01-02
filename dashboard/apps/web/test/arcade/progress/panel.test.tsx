@@ -7,12 +7,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 
 const call = vi.hoisted(() => vi.fn());
 
+vi.mock("@polaris/app-host/client", () => ({ hostUi: {} }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("../../../../arcade/src/screens/party/api", () => ({ call }));
 vi.mock("../../../../arcade/src/screens/i18n", () => ({
     useArcadeT: () => (key: string) => key
 }));
 
-import { Leaderboard } from "../../../../arcade/src/screens/progress/leaderboard";
+import { Rankings } from "../../../../arcade/src/screens/rankings/rankings";
 import { ProgressPanel } from "../../../../arcade/src/screens/progress/progress-panel";
 
 const ok = <T,>(data: T) => ({ ok: true as const, data });
@@ -52,7 +54,14 @@ const row = (userId: string, you = false) => ({
     level: 1,
     xp: 10,
     wins: 1,
-    played: 1
+    played: 1,
+    rank: 1,
+    change: null,
+    points: 10,
+    streak: 0,
+    best: null,
+    guesses: null,
+    durationMs: null
 });
 
 beforeEach(() => void call.mockReset());
@@ -77,10 +86,10 @@ describe("the progress panel", () => {
     });
 });
 
-describe("the leaderboard", () => {
+describe("the rankings", () => {
     it("waits, then says it is empty", async () => {
         call.mockResolvedValue(ok({ rows: [row("ana", true)], next: null }));
-        render(<Leaderboard kind="chess" shared />);
+        render(<Rankings game="chess" gameId="chess" />);
         expect(busy()).toBeTruthy();
         await screen.findByText("progress.leaderboardEmpty");
         expect(busy()).toBeNull();
@@ -88,7 +97,7 @@ describe("the leaderboard", () => {
 
     it("says it failed and loads on a retry", async () => {
         call.mockResolvedValueOnce(no);
-        render(<Leaderboard kind="chess" shared />);
+        render(<Rankings game="chess" gameId="chess" />);
         await screen.findByText("progress.leaderboardFailed");
         call.mockResolvedValue(ok({ rows: [row("bea")], next: null }));
         fireEvent.click(screen.getByRole("button", { name: "progress.retry" }));
@@ -97,8 +106,8 @@ describe("the leaderboard", () => {
     });
 
     it("adds the next page, keeping the first when it fails", async () => {
-        call.mockResolvedValueOnce(ok({ rows: [row("bea")], next: "10:bea" }));
-        render(<Leaderboard kind="chess" shared />);
+        call.mockResolvedValueOnce(ok({ rows: [row("bea")], next: "1:10:0:bea" }));
+        render(<Rankings game="chess" gameId="chess" />);
         await screen.findByText("bea");
         call.mockResolvedValueOnce(no);
         fireEvent.click(screen.getByRole("button", { name: "progress.more" }));
@@ -107,14 +116,14 @@ describe("the leaderboard", () => {
         call.mockResolvedValueOnce(ok({ rows: [row("cleo")], next: null }));
         fireEvent.click(screen.getByRole("button", { name: "progress.retry" }));
         await screen.findByText("cleo");
-        expect(call).toHaveBeenLastCalledWith("progress/leaderboard?game=chess&cursor=10%3Abea");
+        expect(call).toHaveBeenLastCalledWith("progress/leaderboard?game=chess&span=all&cursor=1%3A10%3A0%3Abea");
         expect(screen.getAllByRole("listitem")).toHaveLength(2);
         expect(screen.queryByRole("button", { name: "progress.more" })).toBeNull();
     });
 
     it("opts out at once and goes back when the server refuses", async () => {
         call.mockResolvedValue(ok({ rows: [], next: null }));
-        render(<Leaderboard kind="chess" shared />);
+        render(<Rankings game="chess" gameId="chess" />);
         const toggle = screen.getByRole("switch", { name: "progress.share" });
         fireEvent.click(toggle);
         expect(toggle.getAttribute("aria-checked")).toBe("false");
