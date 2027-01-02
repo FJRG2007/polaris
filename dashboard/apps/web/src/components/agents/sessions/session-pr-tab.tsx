@@ -682,13 +682,13 @@ function ChecksSection({
                                         href={check.url}
                                         target="_blank"
                                         rel="noreferrer noopener"
-                                        className="min-w-0 flex-1 truncate hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
+                                        className="min-w-0 grow basis-40 truncate hover:underline [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
                                         title={check.name}
                                     >
                                         {check.name}
                                     </a>
                                 ) : (
-                                    <span className="min-w-0 flex-1 truncate" title={check.name}>
+                                    <span className="min-w-0 grow basis-40 truncate" title={check.name}>
                                         {check.name}
                                     </span>
                                 )}

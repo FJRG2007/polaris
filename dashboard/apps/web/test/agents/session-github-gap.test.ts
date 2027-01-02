@@ -24,6 +24,7 @@ vi.mock("@polaris/db", () => ({
         },
         // No environments: the start resolves none, as for every account before them.
         agentEnvironment: { findMany: async () => [] },
+        agentUsageLimit: { findFirst: async () => null },
         organization: { findMany: async () => [] }
     }
 }));

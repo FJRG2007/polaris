@@ -50,9 +50,10 @@ function* sources(dir: string): Generator<string> {
 const UTILITY =
     "(?:bg|text|border|ring|fill|stroke|from|via|to|divide|outline|caret|decoration|placeholder)";
 
-/** Color names the preset never defines, with or without a `-foreground`. */
+/** Color names the preset never defines, with or without a `-foreground`. A CSS
+ *  variable another document is handed (`--color-text-secondary`) is no class. */
 const UNDEFINED_COLOR = new RegExp(
-    `\\b${UTILITY}-(?:destructive|popover|secondary|input|info|error)(?:-foreground)?\\b`,
+    `(?<!--color-)\\b${UTILITY}-(?:destructive|popover|secondary|input|info|error)(?:-foreground)?\\b`,
     "g"
 );
 

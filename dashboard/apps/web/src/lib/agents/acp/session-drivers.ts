@@ -124,7 +124,8 @@ const deps: DriverDeps = {
             }
         };
     },
-    recordMode: recordReportedMode,
+    // Read when it is called: this module loads on screens that never do.
+    recordMode: (sessionId, mode) => recordReportedMode(sessionId, mode),
     async notice(sessionId, text) {
         await addSessionMessage(sessionId, "system", text);
     },

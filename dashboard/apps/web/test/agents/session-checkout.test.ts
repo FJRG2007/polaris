@@ -447,6 +447,9 @@ describe("the diff a pull request is written from", () => {
         async () => {
             const base = git("rev-parse", "--abbrev-ref", "HEAD");
             const input = { all: true, amend: false, against: base };
+            // What the tests before this one left changed.
+            git("add", "-A");
+            git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qm", "before");
             expect(await checkout.sessionDiff(session, input)).toEqual({
                 ok: false,
                 problem: "nothing"
