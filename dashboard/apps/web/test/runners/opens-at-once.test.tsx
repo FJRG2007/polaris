@@ -5,7 +5,7 @@
 import { MessagesWrapper } from "../setup/i18n";
 import { translatorFor } from "@/lib/i18n/translate";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderToReadableStream } from "react-dom/server.edge";
+import { renderToReadableStream } from "react-dom/server";
 import { cleanup, render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
