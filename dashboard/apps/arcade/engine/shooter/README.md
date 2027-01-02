@@ -10,6 +10,7 @@ here names a map or a theme; `build-games.mjs` stops the build if a file here im
 | `camera/` | follow cameras with collision, pointer lock |
 | `characters/` | the rig, its animation (gait, weapon holds, jump) and the crowd renderer |
 | `combat/` | weapon rules, weapon models, effects, crew AI, ballistics (`falloff`, `multipliers` and `kick` per weapon), health and shield (`theme.vitals`), damage numbers and the shooter |
+| `cosmetics/` | how the outfits and gliders of the locker look (ids in `src/lib/cosmetics`), and what one person wears and flies with |
 | `input/` | key bindings, gamepad, touch, phone pad, TV remote |
 | `audio/` | spatial audio; a game supplies the sound sources |
 | `vehicles/` | vehicle definitions, the ones standing on the map, getting in and out, the prompt |

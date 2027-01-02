@@ -1,6 +1,6 @@
 {
     "name": "@polaris-app/arcade",
-    "version": "0.1.28",
+    "version": "0.1.30",
     "private": true,
     "type": "module",
     "description": "Games: games people play on their own or together in a call. An installable Polaris app.",

@@ -1,5 +1,5 @@
 // Runs what a match needs from the scene: the arena built far from the hidden city (its colliders swapped in for the
-// city's), the bus and parachutes of a battle royale and its closing circle. The rules are in arena.js and royale.js;
+// city's), the bus and gliders of a battle royale and its closing circle. The rules are in arena.js and royale.js;
 // the shooter asks this for spawn points, bot orders and what a takedown means.
 
 import { t } from '../i18n.js';
@@ -11,10 +11,21 @@ import { boxSolid, roundSolid } from '../world/solids.js';
 import { arenaKill, arenaTick, createArena, finish, ladderWeapon } from './arena.js';
 import { seatHumans } from '../net/rules.js';
 import { DROP, ZONE_DAMAGE, busAt, createDiver, stepDiver, zoneAt } from './royale.js';
+import { DropBus } from './drop-bus.js';
+import { DropPrompt } from '../ui/drop-prompt.js';
+import { farCanopy } from '../cosmetics/gliders.js';
 
 const TEAM_COLORS = [0x38d9ff, 0xff4438];
 const _look = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
+
+const STREAKS = 60;
+// The camera in each part of a drop (camera/cameras.js `air`): how much further out, and how far above the shoulders
+const AIR_CAMERA = Object.freeze({
+  bus: Object.freeze({ zoom: 5.5, lift: 3 }),
+  fall: Object.freeze({ zoom: 1.7, lift: 0 }),
+  glide: Object.freeze({ zoom: 2.4, lift: 0.9 })
+});
 
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const paint = (color, extra = {}) => new THREE.MeshStandardNodeMaterial({ color, roughness: 0.8, ...extra });
@@ -30,8 +41,12 @@ export class MatchDirector {
    * @param {{ x: number, z: number }} deps.dropCenter
    * @param {(hidden: { city: boolean, traffic: boolean }) => void} deps.hide
    */
-  constructor({ scene, shooter, controllerManager, cameraSystem, colliders, dropCenter, hide }) {
+  constructor({ scene, shooter, controllerManager, cameraSystem, colliders, dropCenter, hide, avatar = null, detail = 2 }) {
     Object.assign(this, { scene, shooter, controller: controllerManager, cameraSystem, colliders, dropCenter, hide });
+    this.avatar = avatar; // this player's look (cosmetics/avatar.js)
+    this.detail = detail;
+    this.prompt = new DropPrompt();
+    this.riders = () => 0; // the others still on the bus
     this.arena = null;
     this.map = null;
     this.royale = null;
@@ -48,6 +63,14 @@ export class MatchDirector {
   /** The player is on the bus or in the air: the controller must not move them. */
   get dropping() {
     return Boolean(this.royale && this.royale.diver.phase !== 'landed');
+  }
+
+  /** The bus's way over the map and where it is, while this player is still on it; else null. */
+  flight() {
+    if (this.royale?.diver.phase !== 'bus') return null;
+    const center = this.dropCenter;
+    const from = busAt(center, 0), to = busAt(center, DROP.seconds);
+    return { from: { x: from.x, z: from.z }, to: { x: to.x, z: to.z }, bus: busAt(center, this.royale.t) };
   }
 
   /** Starts the match of `settings`, leaving whatever was being played. `shared`: the session's, as the host began it. */
@@ -123,6 +146,9 @@ export class MatchDirector {
     const saved = this.saved;
     const { shooter, controller } = this;
     this.arena = this.map = this.royale = null;
+    this.cameraSystem.air = null;
+    this.prompt.set(null);
+    this.avatar?.hide();
     this.down = false;
     this.kills = 0;
     shooter.holdReinforce = false;
@@ -357,6 +383,9 @@ export class MatchDirector {
       to: { x: center.x + (Math.random() - 0.5) * 360, z: center.z + (Math.random() - 0.5) * 360 }
     }));
     this.royale = { t: 0, tick: 0, diver: createDiver(center), bots, zone: zoneAt(0), jumpHeld: true, landing: null };
+    this.cameraSystem.air = AIR_CAMERA.bus;
+    // The view starts behind the bus, looking where it flies
+    this.cameraSystem._personReset = true;
     this.buildDrop(shooter.match.entrants.length);
     this.hidePerson();
     this.movePerson(this.royale.diver, Math.PI / 2);
@@ -365,18 +394,7 @@ export class MatchDirector {
   buildDrop(count) {
     const root = this.root = new THREE.Group();
     root.name = 'MatchDrop';
-    const bus = this.bus = new THREE.Group();
-    const part = (w, h, d, color, x, y, z) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paint(color));
-      mesh.position.set(x, y, z);
-      bus.add(mesh);
-    };
-    part(12, 3, 3.4, 0xf2b416, 0, 0, 0);
-    part(10.6, 1, 3.5, 0x24384a, -0.4, 0.5, 0);
-    for (const x of [-4, 4]) for (const z of [-1.8, 1.8]) part(1.4, 1.4, 0.5, 0x17181b, x, -1.6, z);
-    const balloon = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), paint(0xd8452f));
-    balloon.position.y = 7;
-    bus.add(balloon);
+    this.bus = new DropBus(this.detail);
     const pool = (geometry, color) => {
       const mesh = new THREE.InstancedMesh(geometry, paint(color, { side: THREE.DoubleSide }), count);
       mesh.frustumCulled = false;
@@ -384,13 +402,28 @@ export class MatchDirector {
       root.add(mesh);
       return mesh;
     };
-    this.chutes = pool(new THREE.SphereGeometry(1.8, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.4).translate(0, 2, 0), 0x2f8fd8);
+    this.chutes = pool(farCanopy(), 0x2f8fd8);
     this.bodies = pool(new THREE.CapsuleGeometry(0.28, 1, 3, 8).translate(0, 0.8, 0), 0x2b2f36);
     // The wall of the safe circle: one open cylinder, scaled as it closes
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 64, 1, true),
       new THREE.MeshBasicNodeMaterial({ color: 0x8a5cff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
     this.ring.position.set(this.dropCenter.x, 40, this.dropCenter.z);
-    root.add(bus, this.ring);
+    root.add(this.bus.group, this.ring);
+    // Lines of air streaming past somebody in free fall
+    this.streaks = null;
+    if (this.detail > 1) {
+      const points = [];
+      for (let i = 0; i < STREAKS; i++) {
+        const angle = i * 2.4, radius = 2.5 + (i % 7), y = ((i * 37) % STREAKS) / STREAKS * 16 - 8;
+        const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        points.push(new THREE.Vector3(x, y, z), new THREE.Vector3(x, y + 1.6, z));
+      }
+      this.streaks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicNodeMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+      this.streaks.frustumCulled = false;
+      this.streaks.visible = false;
+      root.add(this.streaks);
+    }
     this.scene.add(root);
   }
 
@@ -431,10 +464,38 @@ export class MatchDirector {
     const right = (Number(keys.right) || 0) - (Number(keys.left) || 0);
     const x = fx * ahead - fz * right, z = fz * ahead + fx * right;
     const size = Math.max(1, Math.hypot(x, z));
-    return { jump, x: x / size, z: z / size };
+    // Looking down past the horizon is diving
+    const dive = Math.min(1, Math.max(0, (-_look.y - 0.4) / 0.4));
+    return { jump, x: x / size, z: z / size, dive };
+  }
+
+  /** This player as the drop draws them: aboard the bus nothing, in the air their own body under their glider. */
+  drawSelf(diver, dt, ground) {
+    const person = this.controller.entities.person;
+    const aboard = diver.phase === 'bus';
+    const under = aboard ? diver.y : ground(diver.x, diver.z, diver.y);
+    this.cameraSystem.air = AIR_CAMERA[diver.phase];
+    this.prompt.set(diver.phase, diver.y - under);
+    const falling = diver.phase === 'fall';
+    if (this.streaks) {
+      this.streaks.visible = falling;
+      if (falling) this.streaks.position.set(diver.x, diver.y + (this.royale.t * (24 + 20 * diver.dive)) % 8, diver.z);
+    }
+    if (!aboard) this.shooter.sfx?.wind?.(falling ? 0.65 + 0.35 * diver.dive : 0.25);
+    if (aboard) this.avatar?.hide();
+    else this.avatar?.air(dt, {
+      x: diver.x, y: diver.y, z: diver.z, heading: person.heading, mode: diver.phase, dive: diver.dive, ground: under
+    });
+    person.crowd?.begin();
+    if (!aboard && person.rig) person.crowd?.add(person.rig, 0);
+    person.crowd?.end();
+    this.avatar?.sync(!aboard);
   }
 
   land(diver) {
+    this.cameraSystem.air = null;
+    this.prompt.set(null);
+    if (this.streaks) this.streaks.visible = false;
     const controller = this.controller;
     const person = controller.entities.person;
     if (person.mesh) person.mesh.visible = true;
@@ -451,8 +512,10 @@ export class MatchDirector {
     royale.zone = zoneAt(royale.t);
     const ground = (x, z, y) => this.ground(x, z, y);
     const bus = busAt(center, royale.t);
-    this.bus.position.set(bus.x, bus.y + 2.5, bus.z);
-    this.bus.visible = !bus.done;
+    const aboard = royale.bots.filter((b) => b.diver.phase === 'bus').length + (royale.diver.phase === 'bus' ? 1 : 0) + this.riders();
+    this.bus.update(royale.t, { x: bus.x, y: bus.y + 2.5, z: bus.z }, aboard);
+    // It flies on a little past the last jump before it is gone
+    this.bus.group.visible = royale.t < DROP.seconds + 1;
     this.ring.scale.set(royale.zone.r, 80, royale.zone.r);
 
     let drawn = 0;
@@ -471,7 +534,7 @@ export class MatchDirector {
       stepDiver(royale.diver, dt, royale.t, center, input, ground);
       this.movePerson(royale.diver, Math.atan2(_look.x, _look.z));
       if (royale.diver.phase === 'landed') this.land(royale.diver);
-      else if (royale.diver.phase !== 'bus') draw(royale.diver);
+      else this.drawSelf(royale.diver, dt, ground);
     }
     for (let i = royale.bots.length - 1; i >= 0; i--) {
       const bot = royale.bots[i];

@@ -569,7 +569,9 @@ class CameraSystem {
 
   // On foot: an over-the-shoulder spring arm in third person, the eyes in first. Writes currentPos and currentLookAt.
   updatePersonView(entity, dt) {
-    const first = this.activePresetId === 'pov';
+    // Under a drop the camera stays behind and further out (`air`, modes/director.js), first person included
+    const air = this.air ?? null;
+    const first = this.activePresetId === 'pov' && !air;
     const view = first ? 'first' : 'third';
     const look = this.personLook;
     const pivot = this._personPivot;
@@ -602,7 +604,8 @@ class CameraSystem {
       pivot.copy(feet);
     } else {
       const k = 1 - Math.exp(-PERSON_CAMERA.followRate * dt);
-      const ky = 1 - Math.exp(-PERSON_CAMERA.followRateY * dt);
+      // A fall is too fast to trail behind
+      const ky = 1 - Math.exp(-(air ? 40 : PERSON_CAMERA.followRateY) * dt);
       pivot.x += (feet.x - pivot.x) * k;
       pivot.z += (feet.z - pivot.z) * k;
       pivot.y += (feet.y - pivot.y) * ky;
@@ -614,7 +617,8 @@ class CameraSystem {
     // Aiming eases the lens in over the shoulder, through the same spring arm, so a wall is never cut through
     const aiming = !first && this.controllerManager.zoomAim ? 1 : 0;
     this._aim = arriving ? 0 : (this._aim || 0) + (aiming - (this._aim || 0)) * (1 - Math.exp(-PERSON_CAMERA.aimRate * dt));
-    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier, this._aim);
+    const pose = personCameraPose(feetAt, look, view, this.zoomMultiplier * (air?.zoom ?? 1), this._aim);
+    if (air) pose.pivot.y += air.lift;
     let eye = pose.eye;
     let arm = 0;
     let dir = pose.dir;
@@ -630,7 +634,7 @@ class CameraSystem {
       arm = this._personArm;
       const tight = tightView(arm, this._aim);
       this._widen = tight.widen;
-      const side = this._personSide * tight.side;
+      const side = air ? 0 : this._personSide * tight.side;
       const sx = pose.pivot.x + pose.side.x * side, sz = pose.pivot.z + pose.side.z * side;
       eye = { x: sx - pose.dir.x * arm, y: pose.pivot.y - pose.dir.y * arm + tight.lift, z: sz - pose.dir.z * arm };
       if (tight.tip) dir = lookDirection({ yaw: look.yaw, pitch: look.pitch - tight.tip });
