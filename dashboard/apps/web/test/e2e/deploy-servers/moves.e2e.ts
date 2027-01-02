@@ -803,8 +803,12 @@ describe("a busy service with Polaris away", () => {
             limits: { cpus: null, memoryMb: null },
             sleepAfterMinutes: null
         };
-        const scaled = (autoscale: ReturnType<typeof range> | null) =>
-            scaling.setServiceScaling(app.id, ownerId, ownerId, { ...settings, autoscale });
+        const scaled = (autoscale: ReturnType<typeof range> | null, replicas = 1) =>
+            scaling.setServiceScaling(app.id, ownerId, ownerId, {
+                ...settings,
+                replicas,
+                autoscale
+            });
         await scaled(range(1, 3));
         for (let look = 0; look < 20; look++) {
             await syncServerCopies();
@@ -853,12 +857,21 @@ describe("a busy service with Polaris away", () => {
         expect(await deploys.deployAndWait(app.id, ownerId, ownerId)).toBeNull();
         expect((await releaseOf(app.id)).release.replicas).toBe(2);
         await until(0, 120);
+
+        // Back to a number of its own, more and then fewer than its server had.
+        const next = async (count: number) => {
+            const { name: now } = await releaseOf(app.id);
+            const all = (await onServer(server.one, "docker ps --format '{{.Names}}'")) ?? "";
+            return all.split(/\s+/).filter((one) => one.startsWith(now)).length === count;
+        };
+        for (const count of [3, 1]) {
+            await scaled(null, count);
+            for (let look = 0; look < 24 && !(await next(count)); look++) await sleep(5000);
+            expect(await next(count), `${count} copies`).toBe(true);
+        }
+        await sleep(5000);
         const { cut } = await stop("scaled by its server");
         expect(cut).toEqual([]);
-
-        // Back to a number of its own.
-        await scaled(null);
-        await answers(addressOf("one"), app.host);
         await deploys.setApplicationRunning(app.id, ownerId, false);
         const left = await onServer(server.one, "docker ps --format '{{.Names}}'");
         expect(left).not.toMatch(/busy/);
