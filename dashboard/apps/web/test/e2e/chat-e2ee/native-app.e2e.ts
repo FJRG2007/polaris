@@ -27,6 +27,12 @@ let browser: Browser;
 let device: AndroidDevice | null = null;
 let context: BrowserContext | null = null;
 
+/** What the phone wrote, kept beside the screens: the only account of an app that closed by itself. */
+async function keepLog(phone: AndroidDevice, name: string): Promise<void> {
+    const log = await phone.shell("logcat -d -t 4000").catch(() => "");
+    writeFileSync(join(ARTIFACTS, `native-app-logcat-${name}.txt`), String(log));
+}
+
 /**
  * The app's page, once it answers. The app has been found gone from the screen just
  * after it opened, and its page then never answers, with nothing to say so. Each start
@@ -49,8 +55,7 @@ async function openApp(phone: AndroidDevice): Promise<Page> {
         } catch (caught) {
             const running = String(await phone.shell(`pidof ${PACKAGE}`).catch(() => "")).trim();
             console.log(`Android: start ${attempt} failed, the app is ${running ? "running" : "closed"}: ${String(caught).slice(0, 300)}`);
-            const log = await phone.shell("logcat -d -t 4000").catch(() => "");
-            writeFileSync(join(ARTIFACTS, `native-app-logcat-${attempt}.txt`), String(log));
+            await keepLog(phone, String(attempt));
             if (attempt === 3) throw caught;
             await phone.shell(`am force-stop ${PACKAGE}`).catch(() => undefined);
         }
@@ -67,6 +72,8 @@ afterAll(async () => {
     await context?.close().catch(() => {});
     if (device) {
         await device.screenshot({ path: join(ARTIFACTS, "native-app-last.png") }).catch(() => {});
+        // The app can also close later than its start, as it did in the middle of a sign-in.
+        await keepLog(device, "last");
         await device.close().catch(() => {});
     }
     await browser?.close();
