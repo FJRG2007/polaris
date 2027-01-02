@@ -638,7 +638,7 @@ jobs:
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
             POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-            NODE_BUILD_OPTIONS=--max-old-space-size=12288
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
@@ -676,7 +676,7 @@ jobs:
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
             POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-            NODE_BUILD_OPTIONS=--max-old-space-size=12288
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
@@ -695,7 +695,7 @@ jobs:
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
             POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-            NODE_BUILD_OPTIONS=--max-old-space-size=12288
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
@@ -714,7 +714,7 @@ jobs:
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
             POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-            NODE_BUILD_OPTIONS=--max-old-space-size=12288
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
@@ -821,7 +821,7 @@ jobs:
           build-args: |
             POLARIS_BUILD_SHA=${{ github.sha }}
             POLARIS_OS_REFRESH=${{ needs.changes.outputs.os_refresh }}
-            NODE_BUILD_OPTIONS=--max-old-space-size=12288
+            NODE_BUILD_OPTIONS=--max-old-space-size=10240
             POLARIS_APP_BUNDLES=publish
             POLARIS_BUILD_SKIP_LINT=1
             POLARIS_BUILD_SKIP_TYPECHECK=1
