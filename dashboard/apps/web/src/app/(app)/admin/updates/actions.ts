@@ -35,6 +35,8 @@ import {
     type UpdateSource
 } from "@polaris/core";
 
+const BUILD_SHA = /^[0-9a-f]{7,40}$/;
+
 /**
  * Current update status. `force` re-reads the registry and GitHub for the "Check
  * for updates" button; simply opening the page takes the cached answer, which
@@ -130,9 +132,12 @@ export async function saveAutoUpdateAction(
  * an installable update has one: a blocked or still-building phase lists
  * nothing rather than commits the button would not install.
  */
-export async function updateChangelogAction(): Promise<UpdateChangelog | null> {
+export async function updateChangelogAction(offered?: string): Promise<UpdateChangelog | null> {
     await requireAdmin();
     const status = await getUpdateStatus();
+    // The build the screen is offering, when it names one: another check may
+    // have moved the status on since, and the list belongs to the button beside it.
+    if (offered && BUILD_SHA.test(offered)) return updateChangelog(status.current, offered).catch(() => null);
     if (status.phase !== "available") return null;
     return updateChangelog(status.current, status.latest).catch(() => null);
 }

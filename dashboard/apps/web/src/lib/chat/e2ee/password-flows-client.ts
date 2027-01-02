@@ -16,7 +16,7 @@
 
 import type { StepUpProofInput } from "@polaris/core";
 import type { KeysBody, OpaqueFinish } from "@/lib/chat/e2ee/schemas";
-import { keyState } from "@/lib/chat/e2ee/account-key-client";
+import { backfillPasswordLock, keyState } from "@/lib/chat/e2ee/account-key-client";
 import { settleInBackground } from "@/lib/chat/e2ee/sign-in-client";
 import type { PasswordKsfVersion } from "@polaris/chat-crypto/password-lock";
 import * as passwordWorker from "@/lib/chat/e2ee/password-worker-client";
@@ -154,7 +154,9 @@ export async function sentPassword(password: string, onStretching?: () => void):
     if (!password || !(await opaquePasswordReady())) return password;
     try {
         onStretching?.();
-        return await provePassword(password);
+        const proof = await provePassword(password);
+        void backfillPasswordLock(password);
+        return proof;
     } catch {
         return "";
     }
@@ -170,10 +172,12 @@ export async function sentGatePassword(password: string, onStretching?: () => vo
     if (!password) return password;
     let answered = false;
     try {
-        return await provePassword(password, () => {
+        const proof = await provePassword(password, () => {
             answered = true;
             onStretching?.();
         });
+        void backfillPasswordLock(password);
+        return proof;
     } catch (caught) {
         return caught instanceof PasswordFlowUnavailable && !answered ? password : "";
     }
@@ -189,7 +193,9 @@ export async function sentStepUpProof(
     if (proof.proof !== "password" || !(await opaquePasswordReady())) return proof;
     try {
         onStretching?.();
-        return { proof: "opaque-password", ...(await provePassword(proof.password)) };
+        const finish = await provePassword(proof.password);
+        void backfillPasswordLock(proof.password);
+        return { proof: "opaque-password", ...finish };
     } catch {
         // On OPAQUE the password itself is never the fallback (VULN-0057).
         return { ...proof, password: "" };

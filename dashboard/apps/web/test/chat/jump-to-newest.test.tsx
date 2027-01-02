@@ -232,12 +232,20 @@ function setAttention(shown: DocumentVisibilityState, focused: boolean): void {
     vi.spyOn(document, "hasFocus").mockReturnValue(focused);
 }
 
-/** Put the reader part way up a conversation that is taller than the window. */
-function readingUpwards(container: HTMLElement): HTMLElement {
+/** A conversation taller than the window, with the reader at its newest line. */
+function atTheNewest(container: HTMLElement): HTMLElement {
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto");
     if (!scroller) throw new Error("the list did not render");
     Object.defineProperty(scroller, "scrollHeight", { value: 4000, configurable: true });
     Object.defineProperty(scroller, "clientHeight", { value: 800, configurable: true });
+    scroller.scrollTop = 3200;
+    scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+    return scroller;
+}
+
+/** Put the reader part way up a conversation that is taller than the window. */
+function readingUpwards(container: HTMLElement): HTMLElement {
+    const scroller = atTheNewest(container);
     scroller.scrollTop = 1000;
     return scroller;
 }
@@ -296,6 +304,45 @@ describe("reading older messages", () => {
         // Back at the bottom: the list is scrolled to its end and the bar goes.
         expect(scroller.scrollTop).toBe(4000);
         await waitFor(() => expect(screen.queryByText("You're viewing older messages")).toBeNull());
+    });
+});
+
+describe("a conversation that grows under its reader (BUG-0002)", () => {
+    /** Past the second in which a conversation that just opened insists on its end. */
+    async function settled(): Promise<HTMLElement> {
+        const { container } = render(<ChannelView channelId="c1" />, { wrapper: MessagesWrapper });
+        await screen.findByText("m2");
+        const scroller = atTheNewest(container);
+        vi.setSystemTime(Date.now() + 5000);
+        return scroller;
+    }
+
+    it("goes back to the newest message when a picture lands before the scroll is reported", async () => {
+        const scroller = await settled();
+        // Nobody touched it: two thousand pixels arrived below, and the browser
+        // reports the list's own scroll only now.
+        Object.defineProperty(scroller, "scrollHeight", { value: 6000, configurable: true });
+        scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+        expect(scroller.scrollTop).toBe(6000);
+        expect(screen.queryByText("You're viewing older messages")).toBeNull();
+    });
+
+    it("goes back when messages shrink and grow again between two frames", async () => {
+        const scroller = await settled();
+        scroller.scrollTop = 1200;
+        Object.defineProperty(scroller, "scrollHeight", { value: 4100, configurable: true });
+        scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+        expect(scroller.scrollTop).toBe(4100);
+    });
+
+    it("leaves a reader who turns the wheel where they went, even while it grows", async () => {
+        const scroller = await settled();
+        scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -900 }));
+        scroller.scrollTop = 1000;
+        Object.defineProperty(scroller, "scrollHeight", { value: 4300, configurable: true });
+        scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+        expect(scroller.scrollTop).toBe(1000);
+        await screen.findByText("You're viewing older messages");
     });
 });
 

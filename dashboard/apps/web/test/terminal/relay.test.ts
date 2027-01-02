@@ -24,6 +24,7 @@ import {
     createCallAssembler,
     encodeRemoteCall,
     mintViewerTicket,
+    paneSchema,
     routeTerminalRequest
 } from "../../src/lib/terminal/relay";
 import { liveNode, PRESENCE_STALE_MS } from "../../src/lib/terminal/presence";
@@ -354,6 +355,31 @@ describe("terminal relay pane output", () => {
             { type: "detach", pane: "p1" }
         ]);
         expect(relay.watchers(INSTANCE, "p1")).toBe(0);
+    });
+
+    it("streams a pane named the way Polaris Terminal names them, with a space (BUG-0571)", async () => {
+        const { relay, instance } = await online();
+        const viewer = await connect(relay, "controller");
+        viewer.handlers.message(watch("Pane 12"));
+        await flush();
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 12" }]);
+        instance.handlers.message(JSON.stringify({ type: "output", pane: "Pane 12", data: "aGk=" }));
+        await flush();
+        expect(viewer.socket.sent).toContainEqual({ type: "output", instance: INSTANCE, pane: "Pane 12", data: "aGk=" });
+        expect(paneSchema.safeParse("Pane 12").success).toBe(true);
+    });
+
+    it("says it does not take a pane id instead of cutting the socket off", async () => {
+        const { relay, instance } = await online();
+        const viewer = await connect(relay, "controller");
+        viewer.handlers.message(watch("bad\u0007pane"));
+        await flush();
+        expect(instance.socket.sent).toEqual([]);
+        expect(viewer.socket.sent).toContainEqual({ type: "watch_end", instance: INSTANCE, pane: "bad\u0007pane", code: "invalid" });
+        // Still open: the next watch goes through.
+        viewer.handlers.message(watch("Pane 1"));
+        await flush();
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 1" }]);
     });
 
     it("drops output nobody watches and output past the pane's byte rate, then marks the gap", async () => {

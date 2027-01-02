@@ -3146,16 +3146,16 @@ export const APP_SUBAPPS: AppSubapp[] = [
         parent: { label: "Apps", href: "/apps/deploy" }, // i18n-ignore
         sections: [
             {
-                label: "Overview", // i18n-ignore
+                label: "Repositories", // i18n-ignore
                 href: "/apps/runners",
-                icon: Workflow,
+                needs: "system.manage",
+                icon: FolderGit2,
                 keywords: ["runners", "github actions", "ci", "machines", "self-hosted"]
             },
             {
-                label: "Repositories", // i18n-ignore
-                href: "/apps/runners/repos",
-                needs: "system.manage",
-                icon: FolderGit2,
+                label: "Overview", // i18n-ignore
+                href: "/apps/runners/pools",
+                icon: Workflow,
                 keywords: [
                     "repos",
                     "who can run",

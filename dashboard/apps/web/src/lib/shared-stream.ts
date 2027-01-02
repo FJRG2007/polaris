@@ -31,7 +31,7 @@
 
 import { z } from "zod";
 import { feedOf } from "@/lib/live/feeds";
-import { openFeed, type FeedSource } from "@/lib/live/mux";
+import { openFeed, streamRetryDelay, type FeedSource } from "@/lib/live/mux";
 import { onResume } from "@/lib/live/resume";
 import { noteStreamTrouble } from "@/lib/reachability";
 
@@ -191,6 +191,8 @@ function followStream(
     let holder = false;
     let beat: ReturnType<typeof setInterval> | null = null;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
     let release: (() => void) | null = null;
     /** Whether this tab has been on the stream at all yet - its own connection
      *  opened, or a frame or heartbeat relayed. An opening after that is a
@@ -206,6 +208,7 @@ function followStream(
         const opened = events.length === 0 && feedOf(path) ? openFeed(path) : new EventSource(path);
         opened.onopen = () => {
             if (stopped) return;
+            failures = 0;
             if (followed) {
                 if (holder) channel?.postMessage({ kind: "reopen" } satisfies Relay);
                 onReopen();
@@ -224,7 +227,12 @@ function followStream(
         // A dropped connection is the first sign that Polaris stopped answering.
         // EventSource reconnects by itself; this only asks whether it can.
         opened.onerror = () => {
-            if (!stopped) noteStreamTrouble();
+            if (stopped) return;
+            noteStreamTrouble();
+            // A connection of its own closed for good is opened again; a feed's is `mux`'s to replace.
+            if ((opened as { readyState?: number }).readyState !== 2 || source !== opened) return;
+            source = null;
+            retry = setTimeout(connect, streamRetryDelay(failures++));
         };
         source = opened;
     }
@@ -305,6 +313,7 @@ function followStream(
         stopped = true;
         stopResume();
         clearWatchdog();
+        if (retry) clearTimeout(retry);
         if (beat) clearInterval(beat);
         beat = null;
         source?.close();

@@ -50,7 +50,13 @@ const limit = vi.fn(async (..._input: unknown[]) => ({ outcome: "applied" }));
 const fixed = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "applied" }));
 const kick = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "wifi" }));
 const timeOut = vi.fn(async (..._input: unknown[]): Promise<object> => ({ outcome: "applied" }));
+const bulk = vi.fn(async (..._input: unknown[]): Promise<object> => ({ result: null }));
+const all = vi.fn(async (..._input: unknown[]): Promise<object> => ({ items: [] }));
 vi.mock("@/app/(app)/router/clients/actions", () => ({
+    bulkClientsAction: (input: unknown) => bulk(input),
+    bulkJobAction: vi.fn(),
+    exportClientsAction: vi.fn(async () => ({ csv: "" })),
+    selectableClientsAction: (...input: unknown[]) => all(...input),
     kickClientAction: (input: unknown) => kick(input),
     timeoutClientAction: (input: unknown) => timeOut(input),
     blockClientAction: (input: unknown) => block(input),
@@ -545,5 +551,82 @@ describe("on a phone", () => {
         expect(screen.queryByRole("button", { name: "Policies" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Filters" }));
         expect(await screen.findByRole("button", { name: "Policies" })).toBeTruthy();
+    });
+});
+
+describe("picking several devices", () => {
+    const MACS = ["AA:11:22:33:44:01", "AA:11:22:33:44:02", "AA:11:22:33:44:03"];
+    const NAMES = ["Alpha", "Beta", "Gamma"];
+    const three = () => page(MACS.map((mac, at) => client({ mac, name: NAMES[at] })));
+    const box = (name: string) => screen.getByRole("button", { name: `Select ${name}` });
+
+    async function openThree() {
+        answer = three;
+        open();
+        await waitFor(() => expect(asked.some((url) => url.includes(router().id))).toBe(true));
+        await screen.findByText("Alpha");
+    }
+
+    it("takes the run with Shift and lets go on Escape", async () => {
+        await openThree();
+        fireEvent.click(box("Alpha"));
+        expect(screen.getByRole("toolbar", { name: "1 selected" })).toBeTruthy();
+        fireEvent.click(box("Gamma"), { shiftKey: true });
+        expect(screen.getByRole("toolbar", { name: "3 selected" })).toBeTruthy();
+        fireEvent.click(box("Beta"));
+        expect(box("Beta").getAttribute("aria-pressed")).toBe("false");
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.queryByRole("toolbar")).toBeNull();
+    });
+
+    it("selects everything the filters match, loaded or not", async () => {
+        all.mockResolvedValueOnce({
+            items: [...MACS, "AA:11:22:33:44:09"].map((mac) => ({ mac, name: mac }))
+        });
+        await openThree();
+        await act(async () =>
+            fireEvent.click(screen.getByRole("checkbox", { name: /Select all/ }))
+        );
+        expect(screen.getByRole("toolbar", { name: "4 selected" })).toBeTruthy();
+        expect(all).toHaveBeenCalledWith(router().id, expect.objectContaining({ online: "all" }));
+    });
+
+    it("bans them in one request after naming them, and keeps what was refused", async () => {
+        bulk.mockResolvedValueOnce({
+            result: {
+                done: [MACS[0]],
+                failed: [{ mac: MACS[1], name: "Beta", code: "clientProtected" }],
+                wifiMissed: false
+            }
+        });
+        await openThree();
+        fireEvent.click(box("Alpha"));
+        fireEvent.click(box("Beta"));
+        fireEvent.click(screen.getByRole("button", { name: "Ban" }));
+        expect(await screen.findByText("Ban 2 devices?")).toBeTruthy();
+        expect(screen.getByText(/Alpha, Beta/)).toBeTruthy();
+        const buttons = screen.getAllByRole("button", { name: "Ban" });
+        await act(async () => fireEvent.click(buttons.at(-1)!));
+        expect(bulk).toHaveBeenCalledTimes(1);
+        expect(bulk).toHaveBeenCalledWith({
+            routerId: router().id,
+            macs: [MACS[0], MACS[1]],
+            action: { type: "block", blocked: true }
+        });
+        expect(await screen.findByText("1 device not changed")).toBeTruthy();
+        expect(screen.getByText(/Beta: This is the router/)).toBeTruthy();
+        expect(screen.getAllByText("Banned")).toHaveLength(1);
+    });
+
+    it("puts the rows back when the request fails", async () => {
+        bulk.mockResolvedValueOnce({ error: "Polaris could not reach it." });
+        await openThree();
+        fireEvent.click(box("Alpha"));
+        fireEvent.click(screen.getByRole("button", { name: "Ban" }));
+        await screen.findByText("Ban 1 device?");
+        const buttons = screen.getAllByRole("button", { name: "Ban" });
+        await act(async () => fireEvent.click(buttons.at(-1)!));
+        expect(await screen.findByText("Polaris could not reach it.")).toBeTruthy();
+        expect(screen.queryByText("Banned")).toBeNull();
     });
 });

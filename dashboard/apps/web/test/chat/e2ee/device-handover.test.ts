@@ -22,6 +22,7 @@ interface Request {
     deniedAt: Date | null;
     envelope: Buffer | null;
     announcedAt: Date | null;
+    akVersion?: number | null;
     createdAt?: Date;
 }
 
@@ -75,7 +76,8 @@ vi.mock("@polaris/db", () => ({
                 db.requests.push(row);
                 return row;
             },
-            update: async () => undefined,
+            update: async ({ where, data }: { where: { id: string }; data: Partial<Request> }) =>
+                Object.assign(db.requests.find((row) => row.id === where.id)!, data),
             findFirst: async ({ where }: { where: Record<string, unknown> }) => db.requests.find((row) => matches(row, where)) ?? null,
             updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<Request> }) => {
                 const hit = db.requests.filter((row) => matches(row, where));
@@ -270,5 +272,25 @@ describe("the hand-over route's body", () => {
         // Still a checked shape: an approver id that is a path, or a cut envelope, is refused.
         expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer: { ...transfer, approverDeviceId: "../desk" } }).success).toBe(false);
         expect(keysBody.safeParse({ op: "handover-answer", requestId: row.id, transfer: { ...transfer, envelope: transfer.envelope.slice(1) } }).success).toBe(false);
+    });
+});
+
+describe("an answer sealed before the key was rotated", () => {
+    it("is dropped when the same device asks again, so a holder answers with the current key", async () => {
+        const { seed, newDeviceId } = handover.newOfferSeed();
+        const offer = await handover.offerFromSeed(seed, newDeviceId);
+        const { requestId } = await server.openRequest(USER, NEW_SESSION, newDeviceId, offer.publicKey);
+        await server.answer(USER, OLD_SESSION, requestId, TRANSFER);
+        const row = db.requests.find((entry) => entry.id === requestId)!;
+
+        db.key = { akVersion: 1, signPublicKey: Buffer.alloc(32) };
+        await server.openRequest(USER, NEW_SESSION, newDeviceId, offer.publicKey);
+        expect(row.answeredAt).toBeInstanceOf(Date);
+
+        db.key = { akVersion: 2, signPublicKey: Buffer.alloc(32) };
+        await server.openRequest(USER, NEW_SESSION, newDeviceId, offer.publicKey);
+        expect(row.answeredAt).toBeNull();
+        expect(row.envelope).toBeNull();
+        expect(await server.delivery(USER, NEW_SESSION, requestId)).toEqual({ state: "waiting" });
     });
 });

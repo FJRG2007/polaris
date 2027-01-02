@@ -652,27 +652,44 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(carol.groupOf(CHANNEL)).toBeNull();
         expect(await epochNow()).toBe(untouched);
 
-        // Bob signs in on a second device, which nobody adds: his account is in the group already.
+        // Bob signs in on a second device: the next sender adds it, without it opening the conversation.
         const store = new MemoryStore();
         const notes = new Map<string, string>();
         const tablet = await open(BOB, "bob-tablet-1", store, notes);
         await tablet.register();
-        await say(alice, "before the tablet opened it");
-        expect(await heard(tablet)).toEqual([]);
-        expect(tablet.groupOf(CHANNEL)).toBeNull();
-        expect(await heard(phone)).toEqual(["alice-laptop: before the tablet opened it"]);
         const before = await epochNow();
-        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
-        expect(await epochNow()).toBe(String(BigInt(before) + 1n));
-        // Opened again, here or in another tab of the same browser (the same store): no new epoch.
+        const send = (text: string) => alice.sendSealed(CHANNEL, new TextEncoder().encode(text));
+        const opened = async (device: MlsDevice, id: string) => new TextDecoder().decode((await device.readSealed(CHANNEL, [id]))[0]!.opened!);
+        // Two commits: Carol's account is added, then Bob's tablet.
+        const first = await send("after the tablet signed in");
+        expect(await epochNow()).toBe(String(BigInt(before) + 2n));
+        await tablet.sync(CHANNEL);
+        expect(await opened(tablet, first)).toBe("after the tablet signed in");
+        // Already in: opening the conversation and sending again move nothing.
         expect(await tablet.joinOnOpen(CHANNEL)).toBe(false);
-        const otherTab = await open(BOB, "bob-tablet-1", store, notes);
-        expect(await otherTab.joinOnOpen(CHANNEL)).toBe(false);
-        expect(await epochNow()).toBe(String(BigInt(before) + 1n));
+        const next = await send("and the next one");
+        expect(await epochNow()).toBe(String(BigInt(before) + 2n));
+        await tablet.sync(CHANNEL);
+        expect(await opened(tablet, next)).toBe("and the next one");
+    });
 
-        await say(alice, "after the tablet opened it");
-        expect(await heard(tablet)).toEqual(["alice-laptop: after the tablet opened it"]);
-        expect(await heard(phone)).toEqual(["alice-laptop: after the tablet opened it"]);
+    it("a device the sender added answers that opening the conversation joined it, so what it read before opens again", async () => {
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1");
+        await Promise.all([alice.register(), phone.register()]);
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const tablet = await open(BOB, "bob-tablet-1");
+        await tablet.register();
+        const id = await alice.sendSealed(CHANNEL, new TextEncoder().encode("a moment ago"));
+        const epoch = await epochNow();
+
+        // The screen reads the row while the device is still outside the group.
+        expect((await tablet.readSealed(CHANNEL, [id]))[0]!.waiting).toBe(true);
+        expect(await tablet.joinOnOpen(CHANNEL)).toBe(true);
+        expect(new TextDecoder().decode((await tablet.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("a moment ago");
+        // By the Welcome: no commit of its own.
+        expect(await epochNow()).toBe(epoch);
     });
 
     it("a send right after another device joined never waits for that device's history key (BUG-0232)", async () => {
@@ -799,6 +816,33 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         const [row] = await computer.readSealed(CHANNEL, [id]);
         expect(row!.waiting).toBeUndefined();
         expect(new TextDecoder().decode(row!.opened!)).toBe("after the tablet joined");
+    });
+
+    it("opens the newest page of a long conversation on a new device with no other device answering, in a fixed number of requests", async () => {
+        const ak = accountKeys.generateAccountKey();
+        const keys = await accountKeys.accountPublicKeys(ak);
+        (state.tables.chatAccountKey ??= []).push({ userId: BOB, akVersion: 1, signPublicKey: Buffer.from(keys.signPublicKey), hpkePublicKey: Buffer.from(keys.hpkePublicKey) });
+        const bobKey: Account = { hpkePublicKey: keys.hpkePublicKey, hpkePrivateKey: (await accountKeys.accountHpkeKeyPair(ak)).privateKey };
+        const alice = await open(ALICE, "alice-laptop");
+        const phone = await open(BOB, "bob-phone-1", new MemoryStore(), new Map(), through(BOB), bobKey);
+        for (const device of [alice, phone]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const ids: string[] = [];
+        for (let n = 0; n < 60; n++) ids.push(await alice.sendSealed(CHANNEL, new TextEncoder().encode(`message ${n}`)));
+
+        // The phone and the laptop never act again: the key came from the account's own lock.
+        const ops: string[] = [];
+        const counted: MlsTransport = (body) => {
+            ops.push(body.op);
+            return through(BOB)(body);
+        };
+        const fresh = await open(BOB, "bob-desk-1", new MemoryStore(), new Map(), counted, bobKey);
+        ops.length = 0;
+        const page = await fresh.readSealed(CHANNEL, ids.slice(-20));
+        expect(page.map((row) => new TextDecoder().decode(row.opened!))).toEqual(Array.from({ length: 20 }, (_, n) => `message ${n + 40}`));
+        // The page costs what a page costs, never what the history does.
+        expect(ops.length).toBeLessThanOrEqual(6);
     });
 
     it("never seals to its own account under a key the server hands out that the key log does not hold (BUG-0259)", async () => {
@@ -1006,6 +1050,12 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await bob.sync(CHANNEL);
         const epochOne = await alice.historyKey(CHANNEL, 1n);
         expect(await bob.historyKey(CHANNEL, 1n)).toEqual(epochOne);
+        // The group moves on: an epoch gone by is the one whose key nothing but the store still holds.
+        const carol = await open(CAROL, "carol-laptop");
+        await carol.register();
+        await alice.addAccounts(CHANNEL, [CAROL]);
+        await bob.sync(CHANNEL);
+        expect(bob.currentEpoch(CHANNEL)).toBe(2n);
         // Restarted: a new run over the same store, no account key, nothing held in memory.
         const restarted = await open(BOB, "bob-phone-1", store, notes, through(BOB), undefined, await IndexedDbHistoryKeyStore.open("bob-phone-1"));
         expect(await restarted.historyKey(CHANNEL, 1n)).toEqual(epochOne);
@@ -1425,13 +1475,16 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         await aliceOld.sync(CHANNEL);
         expect(aliceOld.groupOf(CHANNEL)).toBeNull();
 
-        // Nothing changed since: the next message commits nothing.
+        // The old PC is in use again and holds no leaf: the next message adds it back, and the
+        // one after commits nothing.
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("back again"));
+        await aliceOld.sync(CHANNEL);
+        expect(aliceOld.groupOf(CHANNEL)).toEqual(alice.groupOf(CHANNEL));
         const commits = () => state.tables.mlsGroupEvent!.filter((e) => e.kind === "commit").length;
         const settled = commits();
         await alice.sendSealed(CHANNEL, new TextEncoder().encode("again"));
         expect(commits()).toBe(settled);
 
-        // The old PC is back in use: it rejoins on its own.
         await aliceOld.register();
         await aliceOld.ensureGroup(CHANNEL);
         expect(aliceOld.groupOf(CHANNEL)).toEqual(alice.groupOf(CHANNEL));
@@ -1588,8 +1641,8 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         state.members.delete(`${BOB}:${CHANNEL}`);
         const roster = (accounts: string[], as = ALICE) => call({ op: "roster", channelId: CHANNEL, accounts, ciphersuite: 0x004f }, as);
         // Dave is in the conversation with no device, so there is nothing to add him by.
-        expect((await roster([ALICE, BOB])).body).toEqual({ departed: [BOB], joinable: [CAROL], retired: [], rekey: false });
-        expect((await roster([ALICE, CAROL])).body).toEqual({ departed: [], joinable: [], retired: [], rekey: false });
+        expect((await roster([ALICE, BOB])).body).toEqual({ departed: [BOB], joinable: [CAROL], retired: [], unjoined: [], rekey: false });
+        expect((await roster([ALICE, CAROL])).body).toEqual({ departed: [], joinable: [], retired: [], unjoined: [`${CAROL}/carol-desk-1`], rekey: false });
         expect((await roster([ALICE], BOB)).status).toBe(403);
     });
 
@@ -1998,6 +2051,23 @@ describe.skipIf(!nativeFile)("a device against the route", () => {
         expect(measured.seen.some((entry) => entry.op === "roster")).toBe(true);
         await carol.sync(CHANNEL);
         expect(new TextDecoder().decode((await carol.readSealed(CHANNEL, [id]))[0]!.opened!)).toBe("carol is new");
+    });
+
+    it("a warm-up leaves a group with a device of an account to add for the send's long way", async () => {
+        const measured = rounds(through(ALICE));
+        const alice = await open(ALICE, "alice-laptop", new MemoryStore(), new Map(), measured.transport);
+        const bob = await open(BOB, "bob-phone-1");
+        for (const device of [alice, bob]) await device.register();
+        await alice.ensureGroup(CHANNEL);
+        await alice.addAccounts(CHANNEL, [BOB]);
+        const tablet = await open(BOB, "bob-tablet-1");
+        await tablet.register();
+        await alice.warm(CHANNEL);
+        await measured.reset();
+        await alice.sendSealed(CHANNEL, new TextEncoder().encode("for both"));
+        // No quick send first: the server would only have refused it.
+        expect(measured.seen.filter((entry) => entry.op === "send-sealed")).toHaveLength(1);
+        expect(measured.seen[0]!.op).not.toBe("send-sealed");
     });
 
     it("asks the roster again when the catch-up moved the group, so a newcomer reads what is sealed next", async () => {

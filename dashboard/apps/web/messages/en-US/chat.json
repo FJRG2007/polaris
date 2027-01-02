@@ -831,6 +831,24 @@
         "raiseLimit": "Raise the limit",
         "dismissNotice": "Dismiss"
     },
+    "directBulk": {
+        "start": "Select",
+        "select": "Select the chat with {name}",
+        "picked": "{count} selected",
+        "all": "Select all",
+        "clear": "Clear the selection",
+        "mute": "Mute",
+        "unmute": "Unmute",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "nobodyToBlock": "Select a one-to-one chat to block that person",
+        "blockTitle": "{count, plural, one {Block # person?} other {Block # people?}}",
+        "deleteTitle": "{count, plural, one {Delete # chat?} other {Delete # chats?}}",
+        "deleteBody": "Only for you: the others keep their messages. A chat comes back empty if somebody writes again.",
+        "leaveGroups": "{count, plural, one {Leave the group too} other {Leave the # groups too}}",
+        "failed": "{count, plural, one {# chat could not be changed} other {# chats could not be changed}}",
+        "invalid": "Those chats could not be changed"
+    },
     "sidebar": {
         "listLoadFailed": "Your conversations could not be loaded. Trying again.",
         "listRetry": "Try again",
@@ -3383,9 +3401,10 @@
         }
     },
     "recoveryKitNotice": {
-        "body": "Save your recovery kit: it is the only way to get your encrypted chats and Drive files back if you lose every device.",
+        "body": "Keep a way back into your chats and files if you forget your password and lose your devices.",
         "action": "Save it now",
-        "later": "Not now"
+        "later": "Not now",
+        "failed": "Your code could not be made on this device. Try again."
     },
     "chatKeyNotice": {
         "missingBody": "Earlier messages are locked on this device.",
@@ -3394,10 +3413,8 @@
         "unlockTitle": "Open earlier messages",
         "unlockBody": "Open them here now instead of waiting for another device.",
         "noLockBody": "This device cannot open them yet. Open Polaris on another of your devices where they open.",
-        "waitingBody": "Earlier messages open here by themselves once one of your other devices is open.",
         "noDeviceBody": "Earlier messages open here once you sign in on another of your devices.",
         "noDeviceUnlockBody": "None of your other devices is signed in. Unlock earlier messages here instead.",
-        "otherWay": "Use another way",
         "usePasskey": "Use a passkey",
         "passwordLabel": "Password",
         "codeLabel": "Your recovery code",

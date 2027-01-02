@@ -39,7 +39,6 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 
 const WORDS = {
     locked: session.text("chatKeyNotice.missingBody"),
-    waiting: session.text("chatKeyNotice.waitingBody"),
     noKey: session.text(
         "messageList.sealedNoKey",
         "Your chat key is not on this device, so this message cannot open here yet."
@@ -404,13 +403,12 @@ describe("a new device of an account gets its key from the others", () => {
         await desk.close();
 
         const phoneContext = await newContext(true);
-        await watchWords(phoneContext, WORDS.locked);
         const phone = await session.signInWithoutChatKey(phoneContext, "kim");
         pages.set("kim-phone", phone);
         await session.openChat(phone, channel);
         await phone
             .getByRole("status")
-            .filter({ hasText: WORDS.waiting })
+            .filter({ hasText: WORDS.locked })
             .first()
             .waitFor({ state: "visible", timeout: HANDOVER_BUDGET_MS });
         await phone.waitForTimeout(QUIET_MS);
@@ -431,13 +429,9 @@ describe("a new device of an account gets its key from the others", () => {
         );
         expect(await count(phone, WORDS.noKey), "rows still missing the key on the phone").toBe(0);
         expect(
-            await phone.getByText(WORDS.waiting).count(),
-            "the waiting line once the key arrived"
+            await phone.getByText(WORDS.locked).count(),
+            "the locked line once the key arrived"
         ).toBe(0);
-        expect(
-            await sawWords(phone),
-            `"${WORDS.locked}" shown on the phone while it waited for a device`
-        ).toBe(false);
         // Told while nobody was looking, the computer finds the alert on its bell when it comes back.
         await phoneOnBell(back, seed.users.kim);
         await session.closeBell(back);

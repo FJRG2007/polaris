@@ -116,13 +116,18 @@ export async function openRequest(
     const expiresAt = new Date(now.getTime() + REQUEST_TTL_MS);
     const existing = await prisma.e2eeDeviceKeyRequest.findUnique({
         where: { userId_newDeviceId: { userId, newDeviceId } },
-        select: { id: true, publicKey: true, sessionId: true }
+        select: { id: true, publicKey: true, sessionId: true, akVersion: true }
     });
     let requestId: string;
     let created = false;
     if (existing && Buffer.from(existing.publicKey).equals(Buffer.from(publicKey)) && existing.sessionId === sessionId) {
         requestId = existing.id;
-        await prisma.e2eeDeviceKeyRequest.update({ where: { id: existing.id }, data: { expiresAt } });
+        // An answer sealed before the key was rotated opens nothing, and a request that keeps it
+        // is waiting on nobody: dropped, so a device holding the current key answers.
+        const published = existing.akVersion ? await prisma.chatAccountKey.findUnique({ where: { userId }, select: { akVersion: true } }) : null;
+        const stale = published !== null && published.akVersion !== existing.akVersion;
+        const unanswered = { approverDeviceId: null, akVersion: null, envelope: null, signature: null, answeredAt: null };
+        await prisma.e2eeDeviceKeyRequest.update({ where: { id: existing.id }, data: { expiresAt, ...(stale ? unanswered : {}) } });
     } else {
         await prisma.e2eeDeviceKeyRequest.deleteMany({ where: { userId, OR: [{ newDeviceId }, { expiresAt: { lt: now } }] } });
         const open = await prisma.e2eeDeviceKeyRequest.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, skip: MAX_OPEN_REQUESTS - 1, select: { id: true } });

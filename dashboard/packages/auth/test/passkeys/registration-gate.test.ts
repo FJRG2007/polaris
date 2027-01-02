@@ -83,6 +83,17 @@ beforeEach(() => {
     });
 });
 
+describe("the route that hands back an authenticator's secret", () => {
+    it("does not exist, for a session in good standing or none at all", async () => {
+        readyToRegister();
+        for (const who of [SIGNED_IN, null]) {
+            const answer = await refuseProtectedEndpoint(authFor(who), post("/two-factor/get-totp-uri"));
+            expect(answer?.status).toBe(404);
+            expect(await answer?.text()).toBe("");
+        }
+    });
+});
+
 describe("the device moves a stolen signed-in session would use", () => {
     const DEVICE_MOVES = [
         "/revoke-session",

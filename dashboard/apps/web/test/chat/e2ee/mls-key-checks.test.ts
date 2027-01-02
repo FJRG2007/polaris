@@ -321,6 +321,13 @@ describe("history keys a device takes", () => {
         expect((sentOps("send-sealed")[0] as Extract<MlsBody, { op: "send-sealed" }>).epoch).toBe("1");
     });
 
+    it("derives the key of the epoch it is at when the message carrying it has not been read", async () => {
+        const { device } = await openDevice();
+        commitBy(COMMITTER);
+        await device.sync(CHANNEL);
+        expect(hex((await device.historyKey(CHANNEL, 1n))!)).toBe(hex(exportedKey(1n)));
+    });
+
     it("takes the epoch's exporter key from any member of the epoch", async () => {
         const { device } = await openDevice();
         commitBy(COMMITTER);

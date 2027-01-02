@@ -20,7 +20,7 @@ import { getTranslations } from "@/lib/i18n/request";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import { runnerText } from "@/lib/runners/words";
 
-const REPOS_PATH = "/apps/runners/repos";
+const RUNNERS_PATH = "/apps/runners";
 
 /** What went wrong, in the reader's words: a sentence the runner service wrote is
  *  translated, anything else (GitHub's own refusal) passes through. */
@@ -40,7 +40,7 @@ const targetKeySchema = z
     .regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)?$/, "Not a repository");
 
 const policySchema = z.object({
-    poolId: z.string().uuid(),
+    poolIds: z.array(z.string().uuid()).min(1).max(100),
     key: targetKeySchema,
     events: z.array(z.enum(RUNNER_EVENTS)).max(RUNNER_EVENTS.length),
     allowForks: z.boolean(),
@@ -59,7 +59,7 @@ export async function setRepoPolicyAction(input: unknown): Promise<{ error?: str
     } catch (caught) {
         return { error: await failure(caught, "errors.save") };
     }
-    revalidatePath(REPOS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
     return {};
 }
 
@@ -87,6 +87,6 @@ export async function setForkApprovalAction(input: unknown): Promise<{ error?: s
     } catch (caught) {
         return { error: await failure(caught, "errors.githubRefused") };
     }
-    revalidatePath(REPOS_PATH);
+    revalidatePath(RUNNERS_PATH, "layout");
     return {};
 }

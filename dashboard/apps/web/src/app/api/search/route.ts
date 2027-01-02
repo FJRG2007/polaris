@@ -107,7 +107,7 @@ export async function GET(): Promise<Response> {
                 kind: "runner",
                 label: pool.name,
                 context: pool.scopeSummary,
-                href: "/apps/runners"
+                href: "/apps/runners/pools"
             });
         }
     }
