@@ -1,3 +1,4 @@
+import { Keep } from "../kept";
 import { RunsView } from "./runs-view";
 import { getTranslations } from "@/lib/i18n/request";
 import { PageHeader } from "@polaris/ui";
@@ -25,6 +26,7 @@ export default async function RunnerRunsPage() {
                 title={t("runs.title")}
                 description={t("runs.description")}
             />
+            <Keep name="runs" value={{ runs, pools: options.pools, targets: options.targets }} />
             <RunsView runs={runs} pools={options.pools} targets={options.targets} />
         </>
     );

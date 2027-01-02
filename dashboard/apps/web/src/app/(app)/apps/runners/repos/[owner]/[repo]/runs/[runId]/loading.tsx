@@ -1,9 +1,11 @@
 "use client";
 
-import { RunWaiting } from "./run-view";
+import { RunView } from "./run-view";
 import { useParams } from "next/navigation";
 
+/** The run as this tab last read it, or its placeholder. */
 export default function RunnerRunLoading() {
     const { owner, repo, runId } = useParams<{ owner: string; repo: string; runId: string }>();
-    return <RunWaiting repo={`${decodeURIComponent(owner)}/${decodeURIComponent(repo)}`} runId={Number(runId)} />;
+    const key = `${decodeURIComponent(owner)}/${decodeURIComponent(repo)}`;
+    return <RunView key={`${key}/${runId}`} repo={key} runId={Number(runId)} />;
 }

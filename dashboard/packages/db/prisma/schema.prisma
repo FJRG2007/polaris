@@ -3600,6 +3600,8 @@ model RunnerJob {
     // pool and per target, so the window is part of the index rather than a scan
     // over everything the pool has ever run.
     @@index([poolId, targetOwner, startedAt])
+    /// A pool's jobs since a date, whatever they ran for: its usage window.
+    @@index([poolId, startedAt])
 }
 
 model StorageMount {

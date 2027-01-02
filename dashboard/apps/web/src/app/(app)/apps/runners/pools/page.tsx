@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Keep } from "../kept";
 import { Notice } from "../notice";
 import { PageHeader } from "@polaris/ui";
 import { RunnersView } from "../runners-view";
@@ -44,10 +45,13 @@ export default async function RunnersPage() {
         alone: !(await hasOtherServer(user.id, localHost?.id ?? null))
     };
 
+    const kept = { pools, local };
+
     return (
         <>
             <PageHeader title={t("page.title")} description={t("page.description")} />
             <div className="flex flex-col gap-4">
+                <Keep name="pools" value={kept} />
                 <AutoRefresh />
                 <RunnersView
                     pools={pools}

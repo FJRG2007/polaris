@@ -113,12 +113,14 @@ export interface RunDetail {
 export async function readRun(input: z.infer<typeof runQuery>): Promise<api.Read<RunDetail>> {
     const { user, repo } = await served(input.repo);
     if (!repo) return { problem: "missing" };
+    // Asked beside the run rather than after it, unless an earlier attempt may be wanted.
+    const newest = input.attempt ? null : api.listJobs(repo, input.run);
     const latest = await api.getRun(repo, input.run);
     if (!latest.data) return { problem: latest.problem };
     const earlier = input.attempt && input.attempt < latest.data.attempt ? input.attempt : undefined;
     const [run, jobs] = await Promise.all([
         earlier ? api.getRun(repo, input.run, earlier) : latest,
-        api.listJobs(repo, input.run, earlier)
+        newest ?? api.listJobs(repo, input.run, earlier)
     ]);
     if (!run.data) return { problem: run.problem };
     if (!jobs.data) return { problem: jobs.problem };

@@ -12,12 +12,19 @@ import { Badge, cn, pollWhileVisible } from "@polaris/ui";
 import type { Problem, Read } from "@/lib/runners/actions-api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/components/i18n/i18n-provider";
+import { writeSnapshot } from "@/lib/snapshot-cache";
+import { useKeptSnapshot } from "@/components/use-live-resource";
 import { Ban, Check, CircleDashed, CircleSlash, Clock, Loader2, X } from "lucide-react";
 
 const MAX_KEPT = 60;
 const kept = new Map<string, unknown>();
 
 /** What the reads hold now, the newest first. */
+/** Lists and runs also outlive a reload of the tab; logs and the like are too
+ *  big to store and stay in memory. */
+const STORED = /^(runs|run|workflows):/;
+const STORED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 export const keptReads = (): unknown[] => [...kept.values()].reverse();
 
 export interface Live<T> {
@@ -46,6 +53,12 @@ export function useLive<T>(
     const current = state.key === key ? state : { key, data: (kept.get(key) as T) ?? null, problem: null };
     const interval = every(current.data);
 
+    useKeptSnapshot<T>(`runners.live.${key}`, STORED_MAX_AGE_MS, (stored) => {
+        if (kept.has(key)) return;
+        kept.set(key, stored.value);
+        setState({ key, data: stored.value, problem: null });
+    });
+
     useEffect(() => {
         const controller = new AbortController();
         let busy = false;
@@ -59,6 +72,7 @@ export function useLive<T>(
                     if (answer.data !== undefined) {
                         kept.delete(key);
                         kept.set(key, answer.data);
+                        if (STORED.test(key)) writeSnapshot(`runners.live.${key}`, answer.data);
                         if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value as string);
                     }
                     setState({ key, data: answer.data ?? (kept.get(key) as T) ?? null, problem: answer.problem ?? null });

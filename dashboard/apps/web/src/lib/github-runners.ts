@@ -258,9 +258,29 @@ export async function readRepoSafety(owner: string, repo: string): Promise<RepoS
     return { visibility, forkApproval };
 }
 
-/** The token the runner features call GitHub with for one repository. */
+/** An installation token is good for an hour. Reused for far less, so a
+ *  permission accepted on GitHub is picked up within minutes. */
+const TOKEN_REUSE_MS = 5 * 60 * 1000;
+const apiTokens = new Map<string, { at: number; token: Promise<string> }>();
+
+/**
+ * The token the runner features call GitHub with for one repository. Minting one
+ * is a request to GitHub of its own, which used to come before every read a
+ * screen made, so one is held per account for a few minutes, in memory only.
+ */
 export function runnerApiToken(owner: string, repo: string): Promise<string> {
-    return tokenFor({ scope: "repo", owner, repo });
+    const key = owner.toLowerCase();
+    const held = apiTokens.get(key);
+    if (held && Date.now() - held.at < TOKEN_REUSE_MS) return held.token;
+    const token = tokenFor({ scope: "repo", owner, repo });
+    apiTokens.set(key, { at: Date.now(), token });
+    token.catch(() => apiTokens.delete(key));
+    return token;
+}
+
+/** GitHub refused the held token: the next call mints a new one. */
+export function forgetRunnerApiToken(owner: string): void {
+    apiTokens.delete(owner.toLowerCase());
 }
 
 /**
