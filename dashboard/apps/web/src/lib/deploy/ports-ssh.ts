@@ -613,7 +613,11 @@ export class SshPorts implements RuntimePorts {
             '        umount -f "$t" 2>/dev/null || umount -l "$t"',
             "    fi",
             "fi",
-            'mkdir -p "$t"'
+            'mkdir -p "$t"',
+            // Nothing can be written to the folder itself, only to the share over it. A
+            // server that starts again without its share then keeps the service down
+            // rather than letting it begin anew on an empty folder of its own disk.
+            '[ -n "$remount" ] || chattr +i "$t" 2>/dev/null || true'
         ];
         // For CIFS credentials, write a 0600 credentials file so the password never
         // reaches the mount argv; $creds expands in the mount `-o` value below.
