@@ -324,6 +324,11 @@
         "tvRemote": "Mando TV"
     },
     "shooter": {
+        "card": {
+            "damage": "Daño {value}",
+            "range": "Alcance {value} m",
+            "walk": "Pásale por encima"
+        },
         "feed": {
             "you": "Tú",
             "police": "Policía",

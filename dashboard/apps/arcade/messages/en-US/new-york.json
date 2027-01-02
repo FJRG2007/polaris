@@ -324,6 +324,11 @@
         "tvRemote": "TV remote"
     },
     "shooter": {
+        "card": {
+            "damage": "Damage {value}",
+            "range": "Range {value} m",
+            "walk": "Walk over it to take it"
+        },
         "feed": {
             "you": "You",
             "police": "Police officer",

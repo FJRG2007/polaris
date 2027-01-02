@@ -29,6 +29,7 @@ import { HITBOX, ramHit } from '../vehicles/ramming.js';
 import { VEHICLE_HEALTH, burn, conditionOf, hurtVehicle, stageOf } from '../vehicles/damage.js';
 import { createDamageFx } from '../vehicles/damage-fx.js';
 import { createKillFeed, feedText } from '../ui/kill-feed.js';
+import { createLootCard, lootLines } from '../ui/loot-card.js';
 import { HEALTH } from './balance.js';
 import { CIVILIAN_HEALTH } from './civilians.js';
 import { occupantPlan } from '../vehicles/occupants.js';
@@ -258,6 +259,7 @@ class Shooter {
     this.hud.stars.style.color = this.theme.hud.stars;
     this.combatHud = new CombatHud(hud, this.theme.hud);
     this.killFeed = createKillFeed(this.hud.status);
+    this.lootCard = createLootCard(hud);
     this.damageFx = createDamageFx(this.scene);
     this.hud.hint.textContent = t('shooter.hint');
     this.hud.look.textContent = t('shooter.lookHint');
@@ -294,6 +296,7 @@ class Shooter {
     this.renderCrosshair(state);
     this.hud.look.style.display = document.body.dataset.input !== 'gamepad' && this.cameraSystem.needsLock?.() ? '' : 'none';
     this.killFeed.update(this.time);
+    this.renderLootCard();
     if (this.time > this.messageUntil) this.hud.message.style.opacity = '0';
     if (this.time > this.hintUntil) this.hud.hint.style.opacity = '0';
     // It is about shooting on foot: a driver has the game's own driving keys
@@ -1391,6 +1394,17 @@ class Shooter {
       const weapon = p.rarity && p.rarity !== 'common' ? `${name} (${t(`shooter.rarity.${p.rarity}`)})` : name;
       this.say(t('shooter.picked', { weapon }), 1.6);
     }
+  }
+
+  /** Says what the nearest thing on the ground is, over it. */
+  renderLootCard() {
+    let near = null, best = 7;
+    for (const p of this.pickups) {
+      const distance = Math.hypot(p.x - this.player.x, p.z - this.player.z);
+      if (distance < best) [near, best] = [p, distance];
+    }
+    const at = near && screenPoint({ x: near.x, y: near.y + 0.8, z: near.z }, this.cameraSystem.camera, window.innerWidth, window.innerHeight, _screen);
+    this.lootCard.show(at ? lootLines(near, this.weapons, this.unarmed ? null : this.weapons[this.current]) : null, at, near?.rarity);
   }
 
   collectPickups(player) {
