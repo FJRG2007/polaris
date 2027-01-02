@@ -18,6 +18,8 @@ import { Button, cn, type ButtonProps } from "@polaris/ui";
 import { useChooseFiles } from "@/components/file-picker/use-choose-files";
 import { enterBreaksLine } from "@/lib/enter-key";
 import { useSendWithModEnter } from "@/components/polar/send-key";
+import { listBreak } from "@/lib/polar/list-break";
+import { deleteSelection, insertText } from "@/lib/context-menu/editing";
 import {
     forwardRef,
     type ReactNode,
@@ -174,7 +176,17 @@ export const PromptInputTextarea = forwardRef<
                     ) {
                         event.preventDefault();
                         onSubmitKey();
+                        return;
                     }
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                    const box = event.currentTarget;
+                    if (box.selectionStart !== box.selectionEnd) return;
+                    const list = listBreak(box.value, box.selectionStart);
+                    if (!list) return;
+                    event.preventDefault();
+                    if ("insert" in list) return insertText(box, list.insert);
+                    box.setSelectionRange(list.removeFrom, box.selectionStart);
+                    deleteSelection(box);
                 }}
                 onInput={(event) => {
                     fit();

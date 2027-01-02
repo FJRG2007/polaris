@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { PromptInputSubmit } from "@/components/polar/elements/prompt-input";
+import { PromptInputSubmit, PromptInputTextarea } from "@/components/polar/elements/prompt-input";
 
 afterEach(cleanup);
 
@@ -39,5 +39,20 @@ describe("the send button", () => {
     it("offers Send again once the turn has ended, whatever stopping says", () => {
         render(<PromptInputSubmit busy={false} stopping disabled={false} onStop={vi.fn()} {...LABELS} />);
         expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+    });
+});
+
+describe("a new line in the box", () => {
+    it("goes on with a list, and sends nothing", () => {
+        const onSubmitKey = vi.fn();
+        render(<PromptInputTextarea aria-label="Message" defaultValue="- milk" onSubmitKey={onSubmitKey} />);
+        const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
+        box.setSelectionRange(6, 6);
+        fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+        expect(box.value).toBe("- milk\n- ");
+        fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+        expect(box.value).toBe("- milk\n");
+        fireEvent.keyDown(box, { key: "Enter" });
+        expect(onSubmitKey).toHaveBeenCalledOnce();
     });
 });

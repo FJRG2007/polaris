@@ -365,10 +365,29 @@ function attach(id) {
     }
     return attaching.get(id);
 }
+// A page left behind stops working after ten minutes, so its timers and its
+// animations cost the machine nothing; it goes on as it was when it is shown.
+const REST_AFTER = 600000;
+function rest(link) {
+    clearTimeout(link.restTimer);
+    link.restTimer = setTimeout(() => {
+        if (link === browser || pages.get(link.id) !== link) return;
+        link.resting = true;
+        link.call("Page.setWebLifecycleState", { state: "frozen" }).catch(() => {});
+    }, REST_AFTER);
+}
+async function wake(link) {
+    clearTimeout(link.restTimer);
+    if (!link.resting) return;
+    link.resting = false;
+    await link.call("Page.setWebLifecycleState", { state: "active" }).catch(() => {});
+}
 async function showPage(link) {
     if (browser === link) return;
     await stopCast();
+    if (browser) rest(browser);
     browser = link;
+    await wake(link);
     chooserNode = 0;
     await link.call("Page.bringToFront").catch(() => {});
     publishState({ url: link.url, title: link.title, chooser: null, select: null });
@@ -377,6 +396,7 @@ async function showPage(link) {
 function dropPage(id) {
     const link = pages.get(id);
     pages.delete(id);
+    if (link) clearTimeout(link.restTimer);
     if (link && link === dialogPage) { clearTimeout(dialogTimer); dialogPage = null; state.dialog = null; }
     if (!link || link !== browser) return publishState({});
     browser = null;
