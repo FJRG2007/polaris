@@ -14,7 +14,7 @@
  * Pure: every value reaches the shell as an argument, never as part of a script.
  */
 
-import { strictPipe, type MaintenanceCommand } from "./database-maintenance.js";
+import { mongoLoad, strictPipe, type MaintenanceCommand } from "./database-maintenance.js";
 
 export type ClientEngine = "postgres" | "mysql" | "mariadb" | "mongo" | "redis";
 
@@ -155,6 +155,18 @@ function mongoLogin(target: ClientTarget): string[] {
         ...(ca ? [`--sslCAFile=${ca}`] : []),
         // One file holding the certificate and its key.
         ...(cert ? [`--sslPEMKeyFile=${cert}`] : [])
+    ];
+}
+
+/** The same connection for MongoDB's shell, which names its encryption options otherwise. */
+function mongoShellLogin(target: ClientTarget): string[] {
+    const { mode, ca, cert } = target.tls;
+    return [
+        ...mongoLogin(target).filter((one) => !one.startsWith("--ssl")),
+        ...(mode === "disable" ? [] : ["--tls"]),
+        ...(mode === "require" ? ["--tlsAllowInvalidCertificates"] : []),
+        ...(ca ? [`--tlsCAFile=${ca}`] : []),
+        ...(cert ? [`--tlsCertificateKeyFile=${cert}`] : [])
     ];
 }
 
@@ -437,7 +449,14 @@ export function clientRestore(
                 : [`--nsFrom=${sourceDatabase}.*`, `--nsTo=${target.database}.*`];
         return [
             { describe: "Checking the copy is whole", argv: ["gunzip", "-t", file] },
-            { describe, argv: ["mongorestore", ...mongoLogin(target), ...common, ...renamed] }
+            {
+                describe,
+                argv: mongoLoad(
+                    mongoShellLogin(target),
+                    ["mongorestore", ...mongoLogin(target), ...common, ...renamed],
+                    target.database
+                )
+            }
         ];
     }
     return [];

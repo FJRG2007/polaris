@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     offlineHintKeys,
     terminalDownloadHref
-} from "../../src/app/(app)/account/terminals/offline-hint";
+} from "../../src/app/(app)/terminals/offline-hint";
 
 const terminal = {
     controlWithheld: false,

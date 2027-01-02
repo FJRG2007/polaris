@@ -347,6 +347,38 @@ describe("a page handed files of two builds while an update overlaps them (BUG-0
         });
     });
 
+    describe("a file that keeps its name from build to build (BUG-0562)", () => {
+        const tracker = "/analytics.js";
+        const withTracker = (
+            manifest: { readonly files: Readonly<Record<string, string>> },
+            digest: string
+        ) => json({ ...manifest, files: { ...manifest.files, [tracker]: digest } });
+        /** The server runs the new build, whose tracker is B; the old one's was A. */
+        const updated = (served: string) =>
+            fetcher({
+                "/api/version": json({ build: STAMP }),
+                [`${STAMP}.json`]: withTracker(MANIFEST, B),
+                [`${OLD}.json`]: withTracker(OLD_MANIFEST, A),
+                [tracker]: new Response(served, {
+                    headers: { "content-type": "application/javascript" }
+                })
+            });
+
+        it("calls a page of the old build that loaded the new build's file outdated, not changed", async () => {
+            const checker = createIntegrityChecker(updated("b"));
+            expect(
+                await checker.check(ORIGIN, [oldChunk, { path: tracker, digest: B }], OLD)
+            ).toMatchObject({ kind: "outdated" });
+        });
+
+        it("still warns when its bytes are no recent build's", async () => {
+            const checker = createIntegrityChecker(updated("c"), await seeded(OLD));
+            expect(
+                await checker.check(ORIGIN, [oldChunk, { path: tracker, digest: C }], OLD)
+            ).toMatchObject({ kind: "changed", paths: [tracker] });
+        });
+    });
+
     it("still warns about a build this server never answered", async () => {
         // Only the new build was ever seen: nothing vouches for the old chunk.
         const checker = createIntegrityChecker(overlapping(STAMP));

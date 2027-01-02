@@ -82,7 +82,7 @@
     </div>
   </header>
 
-  <!-- Top-Right Toolbar: Time of Day, Map & Clean View -->
+  <!-- Top-Right: Toolbar and Live GPS Radar Minimap -->
   <div class="hud hud-top-right">
     <div id="hud-toolbar" class="panel toolbar">
       <div class="time-switch" role="group" data-t-aria="time.group">
@@ -117,6 +117,11 @@
         <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
       </button>
     </div>
+    <aside id="minimap-card" class="panel radar" data-t-aria="minimap" data-t-title="minimap" data-t-key="M">
+      <canvas id="minimap-canvas"></canvas>
+      <span class="radar-north" aria-hidden="true">N</span>
+      <kbd class="radar-key">M</kbd>
+    </aside>
   </div>
 
   <!-- Graphics quality: a change restarts the city at the new level -->
@@ -129,20 +134,11 @@
     <button class="pop-item tp-btn" data-quality="ultra" type="button"><span class="pop-name" data-t="quality.ultra"></span><span class="pop-sub" data-t="quality.ultraHint"></span></button>
   </div>
 
-  <!-- Bottom-Left: Street-Name Signs & Live GPS Radar Minimap -->
+  <!-- Bottom-Left: Street-Name Signs & Controls Guide -->
   <div class="hud hud-bottom-left">
     <div id="hud-location" class="location" aria-live="off"></div>
-    <aside id="minimap-card" class="panel radar" data-t-aria="minimap" data-t-title="minimap" data-t-key="M">
-      <canvas id="minimap-canvas"></canvas>
-      <span class="radar-north" aria-hidden="true">N</span>
-      <kbd class="radar-key">M</kbd>
-    </aside>
-  </div>
-
-  <!-- Bottom-Center: Controls Guide -->
-  <footer class="hud hud-bottom-center">
     <div id="hud-controls-hint" class="controls-hint"></div>
-  </footer>
+  </div>
 
   <!-- Bottom-Right: Speed Cluster & Camera Switcher -->
   <div class="hud hud-bottom-right">
@@ -316,6 +312,7 @@
         <button class="menu-item" type="button" data-menu-action="resume"><span class="menu-name" data-t="menu.resume"></span><kbd>Esc</kbd></button>
         <button class="menu-item" type="button" data-menu-action="lobby"><span class="menu-name" data-t="menu.lobby"></span></button>
         <button class="menu-item" type="button" data-menu-action="toolbar"><span class="menu-name" data-t="menu.toolbar"></span></button>
+        <button class="menu-item" type="button" data-menu-action="hud"><span class="menu-name" data-t="menu.hud"></span></button>
         <button class="menu-item" type="button" data-menu-open="graphics"><span class="menu-name" data-t="menu.graphics"></span><span class="menu-value" data-menu-value="graphics"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-open="controls"><span class="menu-name" data-t="menu.controls"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
         <button class="menu-item" type="button" data-menu-action="pair"><span class="menu-name" data-t="menu.phone"></span><span class="menu-value" data-menu-value="pads"></span><svg class="icon icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>

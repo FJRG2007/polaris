@@ -72,6 +72,7 @@ export const CORE_MENTIONS: Readonly<Record<string, Readonly<Record<string, read
     "apps/web/src/app/(app)/finance/[[...path]]/page.tsx": { "id:finance": [1, BRIDGE], "route:/finance": [1, BRIDGE] },
     "apps/web/src/app/(app)/game-servers/[[...path]]/page.tsx": { "id:game-servers": [1, BRIDGE], "route:/apps/games": [1, BRIDGE] },
     "apps/web/src/app/(app)/games/[[...path]]/page.tsx": { "id:arcade": [1, BRIDGE], "route:/games": [1, BRIDGE] },
+    "apps/web/src/app/(app)/games/lobby/[sessionId]/page.tsx": { "perm:arcade.open": [1, PERMISSION] },
     "apps/web/src/app/(app)/home/actions.ts": { "id:home": [1, HOME] },
     "apps/web/src/app/(app)/home/app-widget-actions.ts": { "id:home": [5, HOME] },
     "apps/web/src/app/(app)/home/app-widget-card.tsx": { "id:home": [2, HOME] },

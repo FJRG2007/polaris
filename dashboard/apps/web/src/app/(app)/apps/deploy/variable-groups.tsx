@@ -41,6 +41,8 @@ import {
     useResetOnOpen
 } from "@polaris/ui";
 import { VariablesEditor } from "./variables-editor";
+import { SecretSourceForm, SecretSourceLine } from "./secret-source";
+import type { SecretSourceView } from "@/lib/deploy/secret-sources/form";
 import { redeployEnvScopeAction } from "./variable-actions";
 import * as groupActions from "./variable-group-actions";
 import type { ServiceGroupsView, VariableGroupsView } from "./variable-group-actions";
@@ -249,6 +251,9 @@ function GroupDetail({
         null
     );
     const [confirming, setConfirming] = useState(false);
+    // What is being connected: nothing yet, or the source there is.
+    const [connecting, setConnecting] = useState<{ source: SecretSourceView | null } | null>(null);
+    const [refreshed, setRefreshed] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const dirty = name.trim() !== group.name || description.trim() !== group.description;
@@ -283,6 +288,21 @@ function GroupDetail({
             onBack();
         });
     }
+
+    if (connecting)
+        return (
+            <div className="flex min-w-0 flex-col gap-4">
+                <DialogHeader>
+                    <DialogTitle>{t("source.title")}</DialogTitle>
+                    <p className="text-sm text-muted-foreground">{t("source.intro", { name: group.name })}</p>
+                </DialogHeader>
+                <SecretSourceForm
+                    groupId={group.id}
+                    source={connecting.source}
+                    onDone={() => setConnecting(null)}
+                />
+            </div>
+        );
 
     return (
         <div className="flex min-w-0 flex-col gap-4">
@@ -358,8 +378,15 @@ function GroupDetail({
                 </p>
             )}
             {group.linkCount > 0 && <UsedBy usedBy={usedBy} />}
+            <SecretSourceLine
+                groupId={group.id}
+                canEdit={group.canEdit}
+                onConnect={(source) => setConnecting({ source })}
+                onChanged={() => setRefreshed((times) => times + 1)}
+            />
             <div className="max-h-[55vh] min-w-0 overflow-y-auto overscroll-contain">
                 <VariablesEditor
+                    key={refreshed}
                     scope="group"
                     scopeId={group.id}
                     canWrite={group.canEdit}

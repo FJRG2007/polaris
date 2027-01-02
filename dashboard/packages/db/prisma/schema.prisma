@@ -351,6 +351,7 @@ model User {
     vpnProxyUsage       VpnProxyUsage[]
     apiKeys             ApiKey[]
     ciRules DeployCiRule[]
+    secretSources VariableGroupSource[]
     blockedDevices      BlockedDevice[]
     oauthGrants         OAuthGrant[]
     twoFactors          TwoFactor[]
@@ -3313,6 +3314,15 @@ model RunnerPool {
     // pause | warn - whether a repository that has spent its budget stops being
     // served, or keeps being served with the overage reported on the pool.
     onExhausted         String @default("pause")
+    // low | normal - whether a runner yields to everything else on the server.
+    priority              String  @default("low")
+    // What one runner may take. Null is decided from the machine at each start.
+    cpuLimit              Int?
+    memoryLimitMb         Int?
+    // No new job starts while the server is over either threshold.
+    pauseWhenBusy         Boolean @default(true)
+    busyLoadPercent       Int     @default(80)
+    busyFreeMemoryPercent Int     @default(15)
     // When the scope was last turned into targets. A scope that names an account
     // or a group is a question for GitHub and the user directory, and asking it on
     // every pass would spend the connection's rate limit on an answer that changes
@@ -5956,6 +5966,7 @@ model DeployTarget {
     deployments  Deployment[]
     volumes      Volume[]
     standbys     ServerStandby[]
+    alsoRuns     ServiceServer[]
     pathsFrom    PrivatePath[]     @relation("PrivatePathFrom")
     pathsAt      PrivatePath[]     @relation("PrivatePathAt")
 
@@ -6192,7 +6203,10 @@ model Environment {
     // How its services see each other: "shared" (every service on the one proxy
     // network, as every environment made before this was), "environment" (a
     // private network of its own), or "links" (only services linked on the canvas).
+    // "limited" is "environment" with no way out but the addresses below.
     networkMode   String   @default("shared")
+    // The addresses a "limited" environment may connect to, as a JSON list.
+    outgoingHosts String   @default("[]")
     // production | staging | development, or null when nobody said. Null reads
     // as production on the default environment and as nothing elsewhere, so an
     // environment made before this keeps meaning what it meant.
@@ -6399,6 +6413,9 @@ model Application {
     tags                String    @default("[]")
     // Set while it sits in the recycle bin: containers removed, data kept, hidden
     // from every list. Cleared by a restore; the row goes when it is purged.
+    // JSON Spread (lib/service-servers/plan.ts): its addresses over the servers it runs
+    // on. Null until it first runs on more than one, and kept from then on.
+    spread              String?
     binnedAt            DateTime?
     binnedById          String?   @db.Uuid
     createdAt           DateTime  @default(now())
@@ -6410,12 +6427,14 @@ model Application {
     pageLoads   PageLoad[]
     volumes     Volume[]
     standby     ServerStandby?
+    alsoOn      ServiceServer[]
     crons       ServiceCron[]
     runtimeLogs RuntimeLogLine[]
     inboundHooks       InboundWebhook[]
     fileAccessAccounts FileAccessAccount[]
     fileAccessServer   FileAccessServer?
     variableGroupLinks VariableGroupLink[]
+    preview            ServicePreview?
 
     @@unique([environmentId, slug])
     @@index([targetId])
@@ -7093,6 +7112,20 @@ model Deployment {
     @@index([status, createdAt])
 }
 
+// What a deployed site's front page looks like, for its project's card (see
+// lib/deploy/page-previews.ts). A small WebP; null until one was taken.
+model ServicePreview {
+    applicationId     String    @id @db.Uuid
+    image             Bytes?
+    // The release it shows.
+    deploymentId      String?   @db.Uuid
+    takenAt           DateTime?
+    triedDeploymentId String    @db.Uuid
+    triedAt           DateTime
+
+    application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
 model Domain {
     id            String   @id @default(uuid(7)) @db.Uuid
     applicationId String   @db.Uuid
@@ -7255,7 +7288,8 @@ model VariableGroup {
     createdAt   DateTime @default(now())
     updatedAt   DateTime @updatedAt
 
-    links VariableGroupLink[]
+    links  VariableGroupLink[]
+    source VariableGroupSource?
 
     @@index([ownerId])
     @@index([orgId])
@@ -7279,6 +7313,36 @@ model DeployTemplate {
 
     @@index([ownerId, name])
     @@index([orgId, name])
+}
+
+// Where a group's values are kept, when that is a secret manager (see
+// lib/deploy/secret-sources).
+model VariableGroupSource {
+    groupId   String    @id @db.Uuid
+    // doppler | infisical | vault | onepassword | aws
+    kind      String
+    // Sealed JSON: where it is and what opens it.
+    config    String
+    // Whether services restart by themselves when a value changes.
+    redeploy  Boolean   @default(false)
+    // Who connected it, told when it stops working; the group's owner once they left.
+    userId    String?   @db.Uuid
+    // Raised by every change, so an answer to the old settings is not kept.
+    version   Int       @default(0)
+    // JSON lists of names: those it keeps up to date, those somebody had added by
+    // hand, and those no variable can hold.
+    keys      String    @default("[]")
+    byHand    String    @default("[]")
+    unusable  String    @default("[]")
+    syncedAt  DateTime?
+    triedAt   DateTime?
+    problem   String?
+
+    group VariableGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+    user  User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+    @@index([triedAt])
+    @@index([userId])
 }
 
 // One service reading one group. `position` is the order the groups are
@@ -19316,6 +19380,38 @@ model ServerStandby {
     application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
     target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
 
+    @@index([targetId])
+}
+
+// A server a service runs on besides its own: the same release, answering the same
+// addresses, so it goes on when one of them stops (lib/service-servers).
+model ServiceServer {
+    id            String    @id @default(uuid(7)) @db.Uuid
+    applicationId String    @db.Uuid
+    ownerId       String    @db.Uuid
+    actorId       String?   @db.Uuid
+    targetId      String    @db.Uuid
+    // The release answering there, how many copies of it, and its image.
+    deploymentId  String?   @db.Uuid
+    replicas      Int?
+    imageTag      String?
+    // JSON string[]: the addresses it was seen answering with a good certificate.
+    proven        String    @default("[]")
+    // Looks in a row it did not answer.
+    misses        Int       @default(0)
+    // A SpreadProblem and what was said, or null; and when the last start failed.
+    error         String?
+    detail        String?
+    failedAt      DateTime?
+    // Taken off since: it goes once nobody is led there any more.
+    leavingAt     DateTime?
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+
+    application Application  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+    target      DeployTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+    @@unique([applicationId, targetId])
     @@index([targetId])
 }
 

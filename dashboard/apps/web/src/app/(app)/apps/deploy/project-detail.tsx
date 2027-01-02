@@ -248,6 +248,7 @@ export function ProjectDetail({
                             canManage={canManage}
                             stagedIds={stagedIds}
                             onOpenService={showService}
+                            openDatabase={openService}
                         />
                     ) : (
                         <EnvironmentServices

@@ -19,7 +19,8 @@ export const PLATFORMS = [
     "caprover",
     "portainer",
     "kubernetes",
-    "kamal"
+    "kamal",
+    "containers"
 ] as const;
 export type PlatformKind = (typeof PLATFORMS)[number];
 
@@ -38,6 +39,22 @@ export interface CodeSource {
     readonly start?: string;
 }
 
+/** Where a service's files are, when it already runs on the server it is brought
+ *  to: by the path each is mounted at, the volume's name on that machine, or null
+ *  for a folder of the machine itself. */
+export interface HeldFiles {
+    readonly container: string;
+    readonly volumes: Readonly<Record<string, string | null>>;
+}
+
+/** The container a database's data is read out of, with the account to read it. */
+export interface HeldData {
+    readonly container: string;
+    readonly database: string;
+    readonly username: string;
+    readonly password: string;
+}
+
 export interface PlatformService extends Omit<StackService, "build"> {
     /** Unique in the whole plan. */
     readonly id: string;
@@ -49,6 +66,7 @@ export interface PlatformService extends Omit<StackService, "build"> {
     readonly groupAliases: readonly string[];
     /** Where a caller's port differs from the one it listens on. */
     readonly portMap: Readonly<Record<number, number>>;
+    readonly held?: HeldFiles;
 }
 
 export interface PlatformDatabase {
@@ -63,6 +81,9 @@ export interface PlatformDatabase {
     readonly port: number;
     /** A connection string its data can be copied from, when it is published. */
     readonly url: string | null;
+    readonly held?: HeldData;
+    /** Other databases in the same engine, which are not brought. */
+    readonly others?: readonly string[];
     readonly aliases: readonly string[];
     readonly group: string | null;
     readonly groupAliases: readonly string[];

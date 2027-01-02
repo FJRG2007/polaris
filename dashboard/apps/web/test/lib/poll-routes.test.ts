@@ -14,6 +14,7 @@ const actions = vi.hoisted(() => {
         "cutoverPanelAction",
         "refreshExternalServiceAction",
         "projectGlanceAction",
+        "attentionOverviewAction",
         "deployFreshnessAction",
         "imageUpdateAction",
         "crashAction",
@@ -203,6 +204,7 @@ vi.mock("@/app/(app)/apps/deploy/external-actions", () => ({
 }));
 vi.mock("@/app/(app)/apps/deploy/glance-actions", () => ({
     projectGlanceAction: actions.projectGlanceAction,
+    attentionOverviewAction: actions.attentionOverviewAction,
     deployFreshnessAction: actions.deployFreshnessAction,
     imageUpdateAction: actions.imageUpdateAction,
     crashAction: actions.crashAction
@@ -526,6 +528,7 @@ const ROUTES: Record<string, () => Promise<{ GET?: Handler; POST?: Handler }>> =
     "/api/deploy/cutover": () => import("@/app/api/deploy/cutover/route"),
     "/api/deploy/external-services/status": () =>
         import("@/app/api/deploy/external-services/status/route"),
+    "/api/deploy/attention": () => import("@/app/api/deploy/attention/route"),
     "/api/deploy/projects/glance": () => import("@/app/api/deploy/projects/glance/route"),
     "/api/deploy/freshness": () => import("@/app/api/deploy/freshness/route"),
     "/api/deploy/crash": () => import("@/app/api/deploy/crash/route"),
@@ -774,6 +777,13 @@ const CASES: Case[] = [
         ask: async () => (await deploy()).externalServiceStatus("project-1", ID),
         action: "refreshExternalServiceAction",
         args: ["project-1", ID]
+    },
+    {
+        name: "what needs a look across projects",
+        path: "/api/deploy/attention",
+        ask: async () => (await deploy()).attentionOverview(),
+        action: "attentionOverviewAction",
+        args: []
     },
     {
         name: "a project's glance",

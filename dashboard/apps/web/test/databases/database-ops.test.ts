@@ -6,7 +6,7 @@
 
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -69,6 +69,24 @@ describe("stageInto", () => {
         const runtime = ports("10\n");
         await ops.stageInto(runtime as never, "db", file, "/tmp/x.dump");
         expect(Buffer.concat(runtime.received).toString()).toBe("0123456789");
+    });
+
+    it("loses nothing when its progress is followed and the way in takes a moment to open", async () => {
+        const dir = await mkdtemp(join(tmpdir(), "polaris-stage-"));
+        const file = join(dir, "dump");
+        const whole = "0123456789".repeat(20_000);
+        await writeFile(file, whole);
+        const runtime = ports(`${whole.length}\n`);
+        runtime.writeFile.mockImplementation(async (_container, _path, body) => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            const into = new PassThrough();
+            body.pipe(into);
+            for await (const chunk of into) runtime.received.push(Buffer.from(chunk as Buffer));
+        });
+        const followed: number[] = [];
+        await ops.stageInto(runtime as never, "db", file, "/tmp/x.dump", (done) => followed.push(done));
+        expect(Buffer.concat(runtime.received).toString()).toBe(whole);
+        expect(followed.at(-1)).toBe(whole.length);
     });
 
     it("refuses a copy that did not arrive whole", async () => {

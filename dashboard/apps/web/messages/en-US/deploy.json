@@ -796,5 +796,11 @@
         "notConfirmed": "{storage} answers at its address, but now calls itself {device}, so Polaris did not send it the password and nothing was deployed. If it is your device, an administrator can confirm it under Uploads.",
         "unknownDevice": "another device",
         "noShare": "{storage} has no network share set to mount, so this service cannot use it for volumes. An administrator can set its share in the storage settings."
+    },
+    "attention": {
+        "title": "{count, plural, one {# thing needs a look} other {# things need a look}}",
+        "more": "{count, plural, one {Show # more} other {Show # more}}",
+        "less": "Show fewer",
+        "beyond": "{count, plural, one {And # more, on its own project.} other {And # more, on their own projects.}}"
     }
 }

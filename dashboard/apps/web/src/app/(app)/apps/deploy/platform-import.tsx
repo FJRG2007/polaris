@@ -25,7 +25,8 @@ export const PLATFORM_IDS: readonly PlatformId[] = [
     "caprover",
     "portainer",
     "kubernetes",
-    "kamal"
+    "kamal",
+    "containers"
 ];
 
 interface Typed {
@@ -39,7 +40,8 @@ interface Typed {
 const EMPTY: Typed = { address: "", key: "", code: "", file: null, repository: "", branch: "main" };
 type FieldName = "address" | "key" | "file" | "repository" | "branch";
 
-function accessOf(platform: PlatformId, typed: Typed): Record<string, unknown> {
+function accessOf(platform: PlatformId, typed: Typed, serverId: string): Record<string, unknown> {
+    if (platform === "containers") return { kind: platform, serverId };
     if (platform === "kubernetes") return { kind: platform, file: typed.file?.text ?? "" };
     if (platform === "kamal")
         return { kind: platform, repository: typed.repository, branch: typed.branch };
@@ -79,7 +81,8 @@ export function PlatformImport({
     const [starting, startImporting] = useTransition();
     const { servers, serverId, setServerId } = useDeployServers();
 
-    const checked = schema.accessSchema.safeParse(accessOf(platform, typed));
+    const access = accessOf(platform, typed, serverId);
+    const checked = schema.accessSchema.safeParse(access);
     const problem = (field: FieldName): string | undefined => {
         const wrong = !checked.success && checked.error.issues.some((issue) => issue.message === field);
         const empty = field === "file" ? !typed.file : !typed[field].trim();
@@ -96,7 +99,7 @@ export function PlatformImport({
         startReading(async () => {
             setError(null);
             const result = await actions
-                .readPlatformAction({ access: accessOf(platform, typed), values })
+                .readPlatformAction({ access, values })
                 .catch(() => ({ error: t("importSite.unreachable"), platform: undefined }));
             if (!result.platform) return setError(result.error ?? t("importSite.unreachable"));
             const found = result.platform;
@@ -125,7 +128,7 @@ export function PlatformImport({
             setError(null);
             const result = await actions
                 .importPlatformAction({
-                    access: accessOf(platform, typed),
+                    access,
                     values,
                     serverId,
                     domains,
@@ -164,7 +167,16 @@ export function PlatformImport({
                 } else if (checked.success && !reading) read();
             }}
         >
-            {platform === "kubernetes" ? (
+            {platform === "containers" ? (
+                <ServerField
+                    servers={servers}
+                    value={serverId}
+                    onChange={(next) => {
+                        setServerId(next);
+                        change({});
+                    }}
+                />
+            ) : platform === "kubernetes" ? (
                 <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <Button
                         type="button"
@@ -348,13 +360,17 @@ export function PlatformImport({
                                     {t("importPlatform.domains")}
                                 </span>
                                 <span className="block text-xs text-muted-foreground">
-                                    {t("importPlatform.domainsHint")}
+                                    {t(platform === "containers" ? "importPlatform.domainsHere" : "importPlatform.domainsHint")}
                                 </span>
                             </span>
                             <Switch checked={domains} onChange={setDomains} aria-labelledby={`${id}-domains`} />
                         </div>
                     )}
-                    <ServerField servers={servers} value={serverId} onChange={setServerId} />
+                    {platform === "containers" ? (
+                        <p className="text-xs text-muted-foreground">{t("importPlatform.stillRunning")}</p>
+                    ) : (
+                        <ServerField servers={servers} value={serverId} onChange={setServerId} />
+                    )}
                 </>
             )}
             {error && (
@@ -425,6 +441,11 @@ function DatabaseRow({
                     </span>
                 </span>
             </label>
+            {on && database.others.length > 0 && (
+                <div className="min-w-0 ps-7">
+                    <Notice>{t("importPlatform.others", { names: database.others.join(", ") })}</Notice>
+                </div>
+            )}
             {on && database.data === "ask" && (
                 <div className="min-w-0 ps-7">
                     <Field
@@ -487,11 +508,17 @@ function ServiceRow({
             {service.problem && (
                 <p className="ps-7 text-xs text-danger">{deploy(`view.stack.problem.${service.problem}`)}</p>
             )}
-            {!service.problem && service.volumes > 0 && (
-                <div className="ps-7">
-                    <Notice>{t("importPlatform.volumes", { count: service.volumes })}</Notice>
-                </div>
-            )}
+            {!service.problem &&
+                service.volumes > 0 &&
+                (service.filesCome ? (
+                    <p className="ps-7 text-xs text-muted-foreground">
+                        {t("importPlatform.filesCome", { count: service.volumes })}
+                    </p>
+                ) : (
+                    <div className="ps-7">
+                        <Notice>{t("importPlatform.volumes", { count: service.volumes })}</Notice>
+                    </div>
+                ))}
             {!service.problem &&
                 service.notes.map((note, index) => {
                     const { code, ...params } = note;

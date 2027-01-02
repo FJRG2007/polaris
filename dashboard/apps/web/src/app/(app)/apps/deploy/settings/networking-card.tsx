@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { Button, cn, Select, settingType } from "@polaris/ui";
 import { useState, useTransition } from "react";
 import { Loader2, Network } from "lucide-react";
+import { OutgoingList } from "./outgoing-list";
 import { SettingsCard } from "../project-settings";
 import { useTranslations } from "@/components/i18n/i18n-provider";
 import { setEnvironmentNetworkModeAction } from "../project-actions";
@@ -23,13 +24,15 @@ import type { ProjectEnvironmentView, ProjectSettingsView } from "@/lib/deploy-p
 const MODE_LABELS = {
     shared: "networking.modes.shared",
     environment: "networking.modes.environment",
-    links: "networking.modes.links"
+    links: "networking.modes.links",
+    limited: "networking.modes.limited"
 } as const satisfies Record<EnvironmentNetworkMode, string>;
 
 const MODE_HINTS = {
     shared: "networking.hints.shared",
     environment: "networking.hints.environment",
-    links: "networking.hints.links"
+    links: "networking.hints.links",
+    limited: "networking.hints.limited"
 } as const satisfies Record<EnvironmentNetworkMode, string>;
 
 export function NetworkingCard({ settings, canManage }: { settings: ProjectSettingsView; canManage: boolean }) {
@@ -62,11 +65,14 @@ function EnvironmentNetworkRow({
     const router = useRouter();
     const t = useTranslations("deploySettings");
     const [mode, setMode] = useState<EnvironmentNetworkMode>(environment.networkMode);
+    const [hosts, setHosts] = useState<readonly string[]>(environment.outgoingHosts);
     const [error, setError] = useState<string | null>(null);
     const [outcome, setOutcome] = useState<string | null>(null);
     const [pending, startTransition] = useTransition();
     const [deploying, setDeploying] = useState(false);
-    const dirty = mode !== environment.networkMode;
+    const moves = mode !== environment.networkMode;
+    const relisted = mode === "limited" && hosts.join() !== environment.outgoingHosts.join();
+    const dirty = moves || relisted;
 
     function save(apply: boolean) {
         setError(null);
@@ -76,6 +82,7 @@ function EnvironmentNetworkRow({
             const result = await setEnvironmentNetworkModeAction({
                 environmentId: environment.id,
                 networkMode: mode,
+                ...(mode === "limited" ? { outgoingHosts: [...hosts] } : {}),
                 apply
             });
             setDeploying(false);
@@ -90,8 +97,10 @@ function EnvironmentNetworkRow({
                         ? t("networking.deployingSome", { count: result.started ?? 0, failed: failed.join("; ") })
                         : t("networking.deploying", { count: result.started ?? 0 })
                 );
+            } else if (result.stale?.length) {
+                setError(t("networking.outgoing.stale", { names: result.stale.join(", ") }));
             } else {
-                setOutcome(t("networking.saved"));
+                setOutcome(t(moves ? "networking.saved" : "networking.outgoing.saved"));
             }
             router.refresh();
         });
@@ -117,6 +126,16 @@ function EnvironmentNetworkRow({
                 />
             </div>
             <p className={settingType.hint}>{t(MODE_HINTS[mode])}</p>
+            {mode === "limited" && (
+                <OutgoingList
+                    hosts={hosts}
+                    disabled={!canManage || pending}
+                    onChange={(next) => {
+                        setHosts(next);
+                        setOutcome(null);
+                    }}
+                />
+            )}
             {mode === "links" && environment.linkCount === 0 && (
                 <p className={cn(settingType.small, "text-warning")}>
                     {t("networking.noLinks")}
@@ -127,7 +146,7 @@ function EnvironmentNetworkRow({
                     {t("networking.needsUpdate")}
                 </p>
             )}
-            {dirty && environment.networkMode === "shared" && (
+            {moves && environment.networkMode === "shared" && (
                 <p className={settingType.hint}>
                     {t("networking.leavesShared")}
                 </p>
@@ -136,15 +155,22 @@ function EnvironmentNetworkRow({
             {outcome && <p className={settingType.hint}>{outcome}</p>}
             {canManage && dirty && (
                 <div className="flex flex-wrap justify-end gap-2">
-                    <Button variant="ghost" onClick={() => setMode(environment.networkMode)} disabled={pending}>
+                    <Button
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() => {
+                            setMode(environment.networkMode);
+                            setHosts(environment.outgoingHosts);
+                        }}
+                    >
                         {t("networking.cancel")}
                     </Button>
-                    <Button variant="secondary" onClick={() => save(false)} disabled={pending}>
+                    <Button variant={moves ? "secondary" : "primary"} onClick={() => save(false)} disabled={pending}>
                         {pending && !deploying && <Loader2 className="size-4 animate-spin" />} {t("networking.save")}
                     </Button>
-                    <Button onClick={() => save(true)} disabled={pending || environment.serviceCount === 0}>
+                    {moves && <Button onClick={() => save(true)} disabled={pending || environment.serviceCount === 0}>
                         {pending && deploying && <Loader2 className="size-4 animate-spin" />} {t("networking.saveDeploy")}
-                    </Button>
+                    </Button>}
                 </div>
             )}
         </div>

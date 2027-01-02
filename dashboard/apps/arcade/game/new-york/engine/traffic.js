@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { hurtVehicle, impactDamage } from '../../../engine/shooter/vehicles/damage.js';
 import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from './vehicle-physics.js';
@@ -1517,6 +1518,10 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     }
     impactSuspension(v, -hit.nx, -hit.nz, hit.impulse / b.mass);
     if (pe.type !== 'person') reportCollision(pe, v, hit.x, 0.58, hit.z, hit.nx, hit.nz, speed);
+    if (pe.type === 'car') {
+      hurtVehicle(pe, impactDamage(speed));
+      hurtVehicle(v, impactDamage(speed));
+    }
     if (speed > 2.2) spawnCollisionSparks(hit.x, 0.58, hit.z, hit.nx, hit.nz, speed);
   }
 
@@ -2078,13 +2083,14 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
       const out = [];
       for (const v of [...cars, ...buses]) {
         if (!v.edge || Math.abs(v.x - x) > reach || Math.abs(v.z - z) > reach) continue;
-        out.push({ x: v.x, z: v.z, heading: v.yaw, look: { body: v.bus ? 'bus' : v.bodyType } });
+        out.push({ ref: v, x: v.x, z: v.z, heading: v.yaw, look: { body: v.bus ? 'bus' : v.bodyType } });
       }
       return out;
     },
     // Off the road; the pool puts it back somewhere out of sight
     take(v) {
       v.edge = null;
+      v.condition = undefined;
     }
   };
 
@@ -2100,6 +2106,9 @@ async function createTrafficSystem(scene, sidewalks, obstacles, signalIntersecti
     cars,
     buses,
     peds: pedestrianSystem.peds,
+    alarm: pedestrianSystem.alarm,
+    brawlAt: pedestrianSystem.brawlAt,
+    civilians: pedestrianSystem,
     network
   };
 }

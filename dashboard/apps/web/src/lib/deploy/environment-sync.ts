@@ -574,7 +574,15 @@ export async function applySync(input: {
                     const mode = core.environmentNetworkModeSchema.shape.networkMode.parse(
                         source.environment.networkMode
                     );
-                    await setEnvironmentNetworkMode(target.environment.id, input.ownerId, mode);
+                    const { storedOutgoing } = await import("@/lib/deploy/outgoing-schema");
+                    await setEnvironmentNetworkMode(
+                        target.environment.id,
+                        input.ownerId,
+                        mode,
+                        mode === "limited"
+                            ? storedOutgoing(source.environment.outgoingHosts)
+                            : undefined
+                    );
                     break;
                 }
             }

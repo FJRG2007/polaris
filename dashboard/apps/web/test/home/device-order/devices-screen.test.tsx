@@ -166,7 +166,7 @@ describe("the icon as a handle", () => {
     it("moves a card with the arrow keys and keeps the order", async () => {
         await drawn();
         expect(names()).toEqual(["a", "b"]);
-        fireEvent.keyDown(screen.getByRole("button", { name: /^Move Alpha/ }), {
+        fireEvent.keyDown(screen.getByRole("button", { name: /^Open Alpha: drag/ }), {
             key: "ArrowRight"
         });
         await waitFor(() => expect(saved).toEqual([["device:b", "device:a"]]));
@@ -177,7 +177,7 @@ describe("the icon as a handle", () => {
         await drawn();
         const target = screen.getAllByRole("listitem")[1]!;
         document.elementFromPoint = () => target;
-        const handle = screen.getByRole("button", { name: /^Move Alpha/ });
+        const handle = screen.getByRole("button", { name: /^Open Alpha: drag/ });
         const at = { pointerId: 1, button: 0, pointerType: "mouse" };
         fireEvent.pointerDown(handle, { ...at, clientX: 0, clientY: 200 });
         fireEvent.pointerMove(handle, { ...at, clientX: 50, clientY: 200 });

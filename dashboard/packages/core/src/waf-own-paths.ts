@@ -104,6 +104,7 @@ export const POLARIS_ROUTE_ROOTS: readonly string[] = [
     "t",
     "tasks",
     "telemetry",
+    "terminals",
     "tools",
     "tr",
     "translate",

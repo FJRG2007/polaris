@@ -86,7 +86,8 @@
             "dataNotCopied": "The data of {name} could not be copied. Its page says why; you can copy it again from there.",
             "repositoryClosed": "{name} was not created: its repository is not one your account can read. Connect that account and import it again.",
             "serviceFailed": "{name} could not be created.",
-            "volumesEmpty": "The volumes of {name} start empty. Copy its files over before you point its domain here."
+            "volumesEmpty": "The volumes of {name} start empty. Copy its files over before you point its domain here.",
+            "filesNotCopied": "The files of {name} could not be copied, so it was created and not started. Remove it and import it again."
         },
         "refusal": {
             "notTarGz": "That is not a .tar.gz backup.",
@@ -111,7 +112,8 @@
             "caprover": "CapRover",
             "portainer": "Portainer",
             "kubernetes": "Kubernetes",
-            "kamal": "Kamal"
+            "kamal": "Kamal",
+            "containers": "Containers on a server"
         },
         "address": "Its address",
         "key": "API key",
@@ -159,7 +161,11 @@
             "file": "Choose a file under 512 KB.",
             "repository": "Enter the repository's address.",
             "branch": "Enter the branch."
-        }
+        },
+        "domainsHere": "Each one is added to its service here. If something else on that server answers it today, stop that first.",
+        "stillRunning": "Your containers keep running, and the services are made beside them with their files and data as they are now. Stop the old ones from Containers once the new ones work.",
+        "others": "It also holds {names}, which stays there. To bring it too, create a database for each and copy it in from its page.",
+        "filesCome": "{count, plural, one {Comes with its volume's files.} other {Comes with the files of its # volumes.}}"
     },
     "binSettings": {
         "open": "Settings",
@@ -201,5 +207,10 @@
         "homeNotice": "{count, plural, one {# environment shares} other {# environments share}} one network with every other project.",
         "review": "Review",
         "isolatedOnly": "Done. Nothing was running, so nothing restarts."
+    },
+    "previews": {
+        "title": "Show what each site looks like",
+        "hint": "After a deploy, the server opens the site's front page and keeps a small image of it for the project's card.",
+        "failed": "This could not be changed. Try again."
     }
 }

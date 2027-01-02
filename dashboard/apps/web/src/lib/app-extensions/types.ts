@@ -174,6 +174,14 @@ export interface CallActivityOffer extends CallActivityGame {
     readonly cover: AppSlot;
 }
 
+/** The match of a game played with others. */
+export interface MatchPick {
+    /** Whether the reader is the one who picks (the first player). */
+    readonly lead: boolean;
+    readonly mode?: string;
+    readonly difficulty?: string;
+}
+
 /** What a call hands the game it draws in its `call-activity` slot. */
 export interface CallActivityHost {
     /** The reader, as the other players see them. */
@@ -184,6 +192,11 @@ export interface CallActivityHost {
     /** Where the reader is, as the game's frame said it (`polaris-game:state`).
      *  Checked by the call before it is passed on. */
     readonly onState: (state: unknown) => void;
+    /** Who picks the match and what they picked, again whenever either changes;
+     *  returns how to stop. Absent on a host older than this. */
+    readonly onMatch?: (listener: (match: MatchPick) => void) => () => void;
+    /** The reader's pick, passed on while they are the one who leads. */
+    readonly setMatch?: (choice: { readonly mode: string; readonly difficulty: string }) => void;
     /** For a party game: the reader's seat in the call's match of it, asked
      *  again whenever the game is drawn. */
     readonly partySeat?: () => Promise<CallPartySeat | null>;

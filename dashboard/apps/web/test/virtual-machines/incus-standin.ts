@@ -279,6 +279,8 @@ export async function startIncusStandIn(): Promise<StandIn> {
                         eth0: { counters: { bytes_received: 700, bytes_sent: 300 }, addresses: [{ address: "10.0.0.5", scope: "global" }, { address: "fe80::1", scope: "link" }] }
                     }
                 });
+            if (key === "GET /1.0/instances/unread/state")
+                return sync({ status: "Running", disk: { root: { usage: -1, total: 8192 } } });
             if (key === "GET /1.0/instances/web-1/snapshots") return sync([{ name: "snap0", created_at: "2026-12-01T00:00:00Z", stateful: false }]);
             if (key === "GET /1.0/instances/web-1/console") {
                 if (url.searchParams.get("type") === "vga") {

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "onpolaris"
+version = "0.1.0"
+description = "Client for Polar, the AI gateway of your own Polaris."
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/FJRG2007/polaris"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/onpolaris"]

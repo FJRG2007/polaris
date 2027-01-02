@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { viewerProblem } from "@/app/(app)/account/terminals/viewer-problem";
+import { viewerProblem } from "@/app/(app)/terminals/viewer-problem";
 
 describe("why a terminal did not open in the viewer", () => {
     it("names the relay's own reasons", () => {
@@ -37,7 +37,7 @@ describe("why a terminal did not open in the viewer", () => {
 describe("what the viewer asks the terminal", () => {
     it("sends no-parameter actions as {}, the only form the terminal accepts", async () => {
         const { readFileSync } = await import("node:fs");
-        const source = readFileSync("src/app/(app)/account/terminals/terminal-viewer.tsx", "utf8");
+        const source = readFileSync("src/app/(app)/terminals/terminal-viewer.tsx", "utf8");
         expect(source).toContain("params: params ?? {}");
         expect(source).not.toContain("params: params ?? null");
     });

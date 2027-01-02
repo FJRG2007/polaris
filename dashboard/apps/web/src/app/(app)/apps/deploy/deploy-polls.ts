@@ -72,6 +72,9 @@ export const externalServiceStatus = (projectId: string, id: string, signal?: Ab
         signal
     );
 
+export const attentionOverview = (signal?: AbortSignal) =>
+    readPoll<Answer<typeof glance.attentionOverviewAction>>("/api/deploy/attention", {}, signal);
+
 export const projectGlance = (projectId: string, signal?: AbortSignal) =>
     readPoll<Answer<typeof glance.projectGlanceAction>>(
         "/api/deploy/projects/glance",

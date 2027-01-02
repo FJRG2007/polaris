@@ -101,9 +101,11 @@ names - a made-up build is never a quieter answer than none. Four outcomes:
   files of two builds while an update runs both containers behind the edge: a
   file its own build does not list counts as genuine only when a build this
   server answered `/api/version` with lately (the last few, kept per server for
-  the browser session) lists it with exactly that digest. A listed file with
-  other bytes, or one no recent build has, is still **Changed**
-  (docs/bugs/accounts-and-security/BUG-0282).
+  the browser session) lists it with exactly that digest. The same holds for a
+  file that keeps its name from build to build, like `/analytics.js`
+  (docs/bugs/accounts-and-security/BUG-0562). A listed file under
+  `/_next/static/` with other bytes, or any file no recent build has, is still
+  **Changed** (docs/bugs/accounts-and-security/BUG-0282).
 
 The check runs on Chromium browsers (`dashboard/apps/extension/src/entrypoints/integrity.ts`,
 registered on every saved server). Firefox's manifest v2 build cannot register a

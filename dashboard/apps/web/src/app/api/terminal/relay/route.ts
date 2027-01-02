@@ -17,7 +17,8 @@ import {
     authenticateRelaySocket,
     endedTerminals,
     paneSchema,
-    withdrawnWatches,
+    reviewWatches,
+    refreshTerminalPresence,
     listenForTerminalCalls,
     recordTerminalPresence,
     routeTerminalRequest,
@@ -74,6 +75,7 @@ const bodySchema = z.discriminatedUnion("op", [
     z.object({ op: z.literal("reply"), node, id: z.string().uuid(), frame: z.unknown() }),
     z.object({
         op: z.literal("standing"),
+        node,
         instanceIds: z.array(z.string().uuid()).max(10_000),
         watches: z
             .array(
@@ -81,7 +83,8 @@ const bodySchema = z.discriminatedUnion("op", [
                     userId: z.string().uuid(),
                     keyId: z.string().uuid().nullable(),
                     linkId: z.string().uuid().nullish(),
-                    instanceId: z.string().uuid()
+                    instanceId: z.string().uuid(),
+                    holder: node.optional()
                 })
             )
             .max(100_000)
@@ -181,10 +184,13 @@ export async function POST(request: Request): Promise<Response> {
                     body: { instanceId: body.instanceId, pane: body.pane, frame: body.frame }
                 })
             });
-        case "standing":
-            return Response.json({
-                ended: await endedTerminals(body.instanceIds),
-                withdrawn: await withdrawnWatches(body.watches)
-            });
+        case "standing": {
+            const ended = await endedTerminals(body.instanceIds);
+            await refreshTerminalPresence(
+                body.node,
+                body.instanceIds.filter((id) => !ended.includes(id))
+            );
+            return Response.json({ ended, ...(await reviewWatches(body.watches)) });
+        }
     }
 }

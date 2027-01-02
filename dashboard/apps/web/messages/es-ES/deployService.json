@@ -1078,6 +1078,46 @@
         "other": "Fijado al crearlo",
         "otherShort": "Se construye como se configuró al crear el servicio."
     },
+    "servers": {
+        "title": "Servidores donde corre",
+        "short": "En varios servidores a la vez, para que siga si uno se para.",
+        "hint": "Todos ejecutan la misma versión y responden en las mismas direcciones. Polaris pregunta a cada uno cada pocos segundos y deja de enviar visitas al que no responde. Cada despliegue llega a todos. Los datos que guarde el servicio deben estar en una base de datos o almacenamiento al que lleguen todos.",
+        "add": "Añadir servidor",
+        "addTitle": "Añadir servidor",
+        "addHint": "Arranca allí la versión en marcha y recibe visitas en cuanto responde.",
+        "remove": "Quitarlo de {server}",
+        "failed": "No se pudo guardar. Prueba otra vez.",
+        "state": {
+            "running": "En marcha",
+            "starting": "Arrancando",
+            "updating": "Cambiando",
+            "waiting": "Preparándose",
+            "leaving": "Saliendo",
+            "down": "No responde",
+            "problem": "Parado"
+        },
+        "about": {
+            "waiting": "Está en marcha. Recibe visitas al tener los certificados de sus direcciones.",
+            "leaving": "Se para en un par de minutos, cuando ya no le lleguen visitas."
+        },
+        "onlyOne": "Estas direcciones llevan a un solo servidor: {names}. Conecta la cuenta de Cloudflare de su dominio en Dominios para que lleven a todos.",
+        "tookOver": "{from} dejó de responder y los demás siguieron ({when}).",
+        "problem": {
+            "files": "Este servicio guarda archivos en su servidor, así que solo puede estar en uno.",
+            "swarm": "Los servicios de un clúster ya corren en varios servidores.",
+            "compose-file": "Un servicio con su propio archivo compose solo puede estar en un servidor.",
+            "sleeps": "Se duerme cuando no hay visitas. Desactívalo para tenerlo en varios servidores.",
+            "releases": "Mantiene en marcha sus versiones anteriores. Desactívalo para tenerlo en varios.",
+            "neighbors": "Usa algo de su servidor a lo que otros servidores no llegan.",
+            "limited": "Su entorno limita a dónde se conecta, y eso solo funciona en un servidor.",
+            "same-server": "Ya está en ese servidor.",
+            "no-image": "La versión en marcha no se guardó. Despliégala una vez y arrancará allí.",
+            "server-away": "Ese servidor no responde. Polaris sigue intentándolo.",
+            "not-started": "No arrancó allí. Polaris sigue intentándolo."
+        },
+        "onlyOneFree": "Las direcciones gratuitas llevan a un solo servidor: {names}. Ponle un dominio tuyo para que lleve a todos.",
+        "here": "Este servidor"
+    },
     "standby": {
         "title": "Servidor de relevo",
         "short": "Dónde arranca solo el servicio si su servidor se cae.",

@@ -49,6 +49,17 @@ import {
     type OperationHandle
 } from "./ops";
 
+/** A database in a container Polaris does not manage, on the destination's own
+ *  server, with the account to read it. */
+export interface ContainerSource {
+    readonly container: string;
+    readonly name: string;
+    readonly engine: ManagedEngine;
+    readonly database: string;
+    readonly username: string;
+    readonly password: string;
+}
+
 /** Engines whose dumps load into each other. */
 function family(engine: string): string {
     return engine === "mariadb" ? "mysql" : engine;
@@ -63,7 +74,11 @@ export async function copyInto(
     databaseId: string,
     ownerId: string,
     actorId: string,
-    source: { fromDatabaseId: string } | { fromUrl: string } | { fromConnectionId: string },
+    source:
+        | { fromDatabaseId: string }
+        | { fromUrl: string }
+        | { fromConnectionId: string }
+        | { fromContainer: ContainerSource },
     options: {
         /** Take a restore point of the destination even when it is not
          *  protected yet - protecting it, with no schedule, to keep one. */
@@ -85,8 +100,13 @@ export async function copyInto(
     let from: InstanceContext | null = null;
     let external: ReturnType<typeof parseExternalSource> = null;
     let saved: SavedSource | null = null;
+    let held: ContainerSource | null = null;
     if ("fromConnectionId" in source) {
         saved = await savedSource(actorId, source.fromConnectionId, into);
+    } else if ("fromContainer" in source) {
+        held = source.fromContainer;
+        if (family(held.engine) !== family(into.engine))
+            throw new DatabaseOperationError(`${held.name} runs a different engine from ${into.name}.`);
     } else if ("fromDatabaseId" in source) {
         if (source.fromDatabaseId === databaseId)
             throw new DatabaseOperationError("A database cannot be copied into itself.");
@@ -132,7 +152,8 @@ export async function copyInto(
                 operation,
                 options.alwaysBackUp === true
             );
-            if (from) await copyFromManaged(from, into, ownerId, operation, options.tables);
+            if (held) await copyFromContainer(held, into, ownerId, operation);
+            else if (from) await copyFromManaged(from, into, ownerId, operation, options.tables);
             else if (external) await copyFromExternal(external, into, operation);
             else if (saved) await copyFromSaved(saved, into, operation);
             await operation.succeed();
@@ -220,6 +241,42 @@ async function copyFromManaged(
                     ? { dropCollections: [...tables.skip, ...tables.structureOnly] }
                     : {})
             }
+        );
+    } finally {
+        await artifact.cleanup();
+    }
+}
+
+/** Dump it inside the container it runs in, so nothing of it has to be published. */
+async function copyFromContainer(
+    from: ContainerSource,
+    into: InstanceContext,
+    ownerId: string,
+    operation: OperationHandle
+): Promise<void> {
+    if (!isDumpableEngine(from.engine))
+        throw new DatabaseOperationError("That source cannot be dumped.");
+    await operation.step(`Copying out ${from.name}`);
+    const artifact = await dumpInContainer({
+        ownerId,
+        targetId: into.target.id,
+        container: from.container,
+        engine: from.engine,
+        database: from.database,
+        username: from.username,
+        password: from.password,
+        label: from.name
+    }).catch((error: unknown) => {
+        // The engine's own words may repeat the password it was given.
+        const said = error instanceof Error ? lastLine(error.message, [from.password]) : "";
+        throw new DatabaseOperationError(`Copying out ${from.name} failed${said ? `: ${said}` : ""}`);
+    });
+    try {
+        await operation.progress(0, artifact.sizeBytes);
+        await restoreDumpInto(
+            into,
+            { local: artifact.path },
+            { operation, sourceDatabase: from.database || undefined }
         );
     } finally {
         await artifact.cleanup();
