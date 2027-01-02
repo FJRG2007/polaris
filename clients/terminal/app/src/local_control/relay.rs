@@ -21,6 +21,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use ::local_control::{ControlError, ErrorCode, ErrorResponseEnvelope, RequestEnvelope};
@@ -34,11 +35,16 @@ use tokio::sync::mpsc;
 use websocket::{Message, WebSocket, WebsocketMessage as _};
 
 use super::LocalControlBridge;
+use super::bridge::SharedModel;
+use crate::terminal::relay_screen::RelayScreen;
 
 const PING_EVERY: Duration = Duration::from_secs(30);
 /// No frame at all for this long means the socket is dead even if TCP has not noticed.
 const SILENCE_LIMIT: Duration = Duration::from_secs(90);
 const FLUSH_EVERY: Duration = Duration::from_millis(50);
+/// A drawn pane is looked at again after this many flushes even with no output:
+/// a resize or a cleared history produces none.
+const LOOK_EVERY: u32 = 10;
 const FIRST_RETRY: Duration = Duration::from_secs(1);
 const LAST_RETRY: Duration = Duration::from_secs(60);
 /// A socket that stayed up this long starts the backoff over.
@@ -314,6 +320,34 @@ async fn challenge(
     polaris_instance::judge_challenge(record, origin, &nonce, status, body.as_ref())
 }
 
+/// A pane drawn for its watchers from the model.
+struct DrawnPane {
+    model: SharedModel,
+    screen: RelayScreen,
+    /// The PTY produced something since the last look.
+    changed: Arc<AtomicBool>,
+    skipped: u32,
+}
+
+/// Draws the panes that changed. One whose last drawing is still waiting for
+/// the meter is left for later, so a flood skips frames instead of bytes.
+fn redraw(drawn: &mut HashMap<String, DrawnPane>, panes: &mut PaneOutput) {
+    for (pane, one) in drawn {
+        if panes.is_waiting(pane) {
+            continue;
+        }
+        one.skipped += 1;
+        if !one.changed.swap(false, Ordering::Relaxed) && one.skipped < LOOK_EVERY {
+            continue;
+        }
+        one.skipped = 0;
+        let bytes = one.screen.render(&mut one.model.lock());
+        if let Some(bytes) = bytes {
+            panes.push(pane, bytes.as_bytes());
+        }
+    }
+}
+
 async fn session(
     socket: WebSocket,
     hello: &Outgoing,
@@ -324,6 +358,7 @@ async fn session(
     let (bytes_tx, mut bytes_rx) = mpsc::unbounded_channel::<(String, Arc<Vec<u8>>)>();
     let mut forwarders: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
     let mut panes = PaneOutput::new();
+    let mut drawn: HashMap<String, DrawnPane> = HashMap::new();
     let clock = Instant::now();
     let mut last_heard = Instant::now();
     let mut ping = tokio::time::interval(PING_EVERY);
@@ -361,11 +396,16 @@ async fn session(
                                 let _ = out_tx.send(Outgoing::Response { id, envelope });
                             });
                         }
-                        Incoming::Attach { pane } => {
+                        Incoming::Attach { pane, screen: true } => {
+                            attach_drawn(&pane, bridge, &mut panes, &mut drawn, &mut forwarders, clock).await;
+                        }
+                        Incoming::Attach { pane, screen: false } => {
+                            drawn.remove(&pane);
                             attach(&pane, bridge, &mut panes, &mut forwarders, &bytes_tx, clock).await;
                         }
                         Incoming::Detach { pane } => {
                             panes.detach(&pane);
+                            drawn.remove(&pane);
                             if let Some(forwarder) = forwarders.remove(&pane) {
                                 forwarder.abort();
                             }
@@ -379,7 +419,8 @@ async fn session(
                         break 'socket SessionEnd::Dropped(error);
                     }
                 }
-                _ = flush.tick(), if panes.has_pending() => {
+                _ = flush.tick(), if panes.has_pending() || !drawn.is_empty() => {
+                    redraw(&mut drawn, &mut panes);
                     for frame in panes.drain(clock.elapsed()) {
                         if let Err(error) = send(&mut sink, &frame).await {
                             break 'socket SessionEnd::Dropped(error);
@@ -403,7 +444,54 @@ async fn session(
     end
 }
 
-/// Starts streaming a pane: its current screen first, then every PTY read.
+/// Starts drawing a pane for its watchers, from the beginning.
+async fn attach_drawn(
+    pane: &str,
+    bridge: &ModelSpawner<LocalControlBridge>,
+    panes: &mut PaneOutput,
+    drawn: &mut HashMap<String, DrawnPane>,
+    forwarders: &mut HashMap<String, tokio::task::JoinHandle<()>>,
+    clock: Instant,
+) {
+    let owned = pane.to_owned();
+    let Ok(Some((model, mut reads))) = bridge
+        .spawn(move |bridge, ctx| bridge.relay_pane(&owned, ctx))
+        .await
+    else {
+        log::info!("Polaris relay: pane {pane} cannot be watched here");
+        return;
+    };
+    if panes.attach(pane, &[], clock.elapsed()).is_err() {
+        log::info!("Polaris relay: too many panes watched at once; not attaching {pane}");
+        return;
+    }
+    let changed = Arc::new(AtomicBool::new(true));
+    let seen = changed.clone();
+    let forwarder = tokio::spawn(async move {
+        loop {
+            match reads.recv().await {
+                Ok(_) | Err(async_broadcast::RecvError::Overflowed(_)) => {
+                    seen.store(true, Ordering::Relaxed);
+                }
+                Err(async_broadcast::RecvError::Closed) => return,
+            }
+        }
+    });
+    if let Some(previous) = forwarders.insert(pane.to_owned(), forwarder) {
+        previous.abort();
+    }
+    drawn.insert(
+        pane.to_owned(),
+        DrawnPane {
+            model,
+            screen: RelayScreen::default(),
+            changed,
+            skipped: 0,
+        },
+    );
+}
+
+/// Starts streaming a pane to a relay that cannot follow its size: its current screen first, then every PTY read.
 async fn attach(
     pane: &str,
     bridge: &ModelSpawner<LocalControlBridge>,

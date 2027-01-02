@@ -40,6 +40,10 @@ class FakeTerminal {
     onResize() {
         return { dispose: () => undefined };
     }
+    resize(cols: number, rows: number) {
+        this.cols = cols;
+        this.rows = rows;
+    }
     type(data: string) {
         this.typed?.(data);
     }
@@ -71,7 +75,7 @@ vi.mock("@/components/i18n/i18n-provider", () => ({
     useTranslations: () => (key: string) => key
 }));
 
-const { TerminalView } = await import("@/app/(app)/apps/deploy/terminal-view");
+const { TerminalView, followedFontSize } = await import("@/app/(app)/apps/deploy/terminal-view");
 type Transport = import("@/app/(app)/apps/deploy/terminal-view").TerminalTransport;
 
 beforeAll(() => {
@@ -106,6 +110,26 @@ describe("terminal view", () => {
         unmount();
         expect(stop).toHaveBeenCalledTimes(1);
         expect(term.disposed).toBe(true);
+    });
+
+    it("takes the far end's size when it is told to follow it", async () => {
+        const transport: Transport = vi.fn((sink) => {
+            sink.follow(200, 50);
+            return () => undefined;
+        });
+        render(<TerminalView transport={transport} transportKey="a" />);
+        await waitFor(() => expect(transport).toHaveBeenCalled());
+        expect(terms[0]).toMatchObject({ cols: 200, rows: 50 });
+        expect(terms[0]!.parent!.style.overflow).toBe("auto");
+    });
+
+    it("shrinks the text of a followed screen until all of it fits, and no further than can be read", () => {
+        const box = { width: 800, height: 600 };
+        expect(followedFontSize({ width: 1600, height: 600, fontSize: 13 }, box)).toBe(7);
+        expect(followedFontSize({ width: 1000, height: 600, fontSize: 13 }, box)).toBe(10);
+        expect(followedFontSize({ width: 400, height: 900, fontSize: 12 }, box)).toBe(8);
+        expect(followedFontSize({ width: 100, height: 100, fontSize: 8 }, box)).toBe(13);
+        expect(followedFontSize({ width: 0, height: 0, fontSize: 13 }, box)).toBe(13);
     });
 
     it("drops typing and hides the key row when read-only", async () => {

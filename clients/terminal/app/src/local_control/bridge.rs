@@ -26,6 +26,10 @@ enum Origin {
     Relay,
 }
 
+/// A pane's model, as its view and its PTY share it.
+pub(super) type SharedModel =
+    std::sync::Arc<parking_lot::FairMutex<crate::terminal::model::TerminalModel>>;
+
 /// PtermUI model that executes already-authenticated local-control actions.
 pub struct LocalControlBridge {
     instance_id: Option<InstanceId>,
@@ -83,6 +87,22 @@ impl LocalControlBridge {
         let view = metadata::pane_terminal_view(pane, ctx)?;
         view.read(ctx, |view, ctx| {
             Some((view.relay_screen_text(), view.relay_pty_reads(ctx)?))
+        })
+    }
+
+    /// A pane's model and a live receiver of its PTY bytes, to draw it for
+    /// watchers that follow its size. `None` as for [`Self::relay_attach`].
+    pub(super) fn relay_pane(
+        &mut self,
+        pane: &str,
+        ctx: &mut ModelContext<Self>,
+    ) -> Option<(
+        SharedModel,
+        async_broadcast::Receiver<std::sync::Arc<Vec<u8>>>,
+    )> {
+        let view = metadata::pane_terminal_view(pane, ctx)?;
+        view.read(ctx, |view, ctx| {
+            Some((view.model.clone(), view.relay_pty_reads(ctx)?))
         })
     }
 

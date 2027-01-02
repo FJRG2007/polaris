@@ -609,6 +609,7 @@ fn input_text(
 ) -> Result<serde_json::Value, ControlError> {
     let text = text_param(params)?;
     validate_staged_input_text(action_kind, &text)?;
+    let target = &super::metadata::with_pane_home(target, ctx);
     let pane_group = target_pane_group(action_kind, target, ctx)?;
     let pane_id = input_target_pane_id(action_kind, target, &pane_group, ctx)?;
     let terminal_view = pane_group
@@ -643,6 +644,7 @@ fn input_keys(
     ctx: &mut ModelContext<LocalControlBridge>,
 ) -> Result<serde_json::Value, ControlError> {
     let bytes = decode_params::<KeysParams>(params)?.bytes()?;
+    let target = &super::metadata::with_pane_home(target, ctx);
     let pane_group = target_pane_group(action_kind, target, ctx)?;
     let pane_id = input_target_pane_id(action_kind, target, &pane_group, ctx)?;
     let terminal_view = pane_group

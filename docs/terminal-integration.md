@@ -280,9 +280,10 @@ vocabulary, `XWarpPointer`) carries over unchanged.
     under the NOTIFY limit, 256 KiB per frame) to that node's sidecar, and the
     answer comes back the same way.
   - **Live pane output:** a controller or viewer sends
-    `{ "type": "watch", "instance", "pane" }` (and `unwatch`); the first watcher
-    makes the relay send the terminal `{ "type": "attach", "pane" }`, the last
-    one leaving `{ "type": "detach", "pane" }`. The terminal sends
+    `{ "type": "watch", "instance", "pane" }` (and `unwatch`); each new
+    watcher makes the relay send the terminal
+    `{ "type": "attach", "pane", "screen": true }`, which starts the pane over for
+    everybody on it, the last one leaving `{ "type": "detach", "pane" }`. The terminal sends
     `{ "type": "output", "pane", "data" }` (base64 of the pane's bytes) only
     while attached; watchers get it with `instance` added, and `"gap": true` on
     the first frame after some were dropped. Answers: `watching`, or
@@ -564,7 +565,12 @@ side before the tree exists. In order:
      `{ "type": "attach", "pane" }` start forwarding that pane's PTY output as
      `{ "type": "output", "pane", "data": "<base64 of the raw bytes>" }`, in
      chunks of at most 64 KiB, sending the pane's current screen first so a new
-     watcher is not looking at a blank pane; on `{ "type": "detach", "pane" }`
+     watcher is not looking at a blank pane. With `"screen": true` the pane is
+     drawn instead of forwarded (`app/src/terminal/relay_screen.rs`): its size
+     (`CSI 8 ; rows ; columns t`), the history of every block with its colors,
+     the running program where it is, and from then on what changes. A block's
+     bytes place the cursor from that block's own first row, so they cannot be
+     replayed on a screen that holds all of them. On `{ "type": "detach", "pane" }`
      stop. The relay caps a pane at 256 KiB/s with a 1 MiB burst and drops the
      excess (the watcher sees `gap: true`), so coalesce rather than flood. Never
      send output for a pane that is not attached; at most 16 attached panes per

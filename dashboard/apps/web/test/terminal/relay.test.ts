@@ -322,7 +322,7 @@ async function online(
 const watch = (pane = "p1") => JSON.stringify({ type: "watch", instance: INSTANCE, pane });
 
 describe("terminal relay pane output", () => {
-    it("attaches on the first watcher, fans output out to every watcher, and detaches after the last", async () => {
+    it("asks for the whole pane for every watcher, fans output out to every watcher, and detaches after the last", async () => {
         const { relay, instance, calls } = await online();
         const one = await connect(relay, "controller");
         const two = await connect(relay, "controller");
@@ -333,7 +333,8 @@ describe("terminal relay pane output", () => {
             "view",
             "view"
         ]);
-        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "p1" }]);
+        const attach = { type: "attach", pane: "p1", screen: true };
+        expect(instance.socket.sent).toEqual([attach, attach]);
         expect(one.socket.sent).toContainEqual({
             type: "watching",
             instance: INSTANCE,
@@ -348,10 +349,11 @@ describe("terminal relay pane output", () => {
 
         one.handlers.message(JSON.stringify({ type: "unwatch", instance: INSTANCE, pane: "p1" }));
         await flush();
-        expect(instance.socket.sent).toHaveLength(1);
+        expect(instance.socket.sent).toHaveLength(2);
         two.handlers.close();
         expect(instance.socket.sent).toEqual([
-            { type: "attach", pane: "p1" },
+            attach,
+            attach,
             { type: "detach", pane: "p1" }
         ]);
         expect(relay.watchers(INSTANCE, "p1")).toBe(0);
@@ -362,7 +364,7 @@ describe("terminal relay pane output", () => {
         const viewer = await connect(relay, "controller");
         viewer.handlers.message(watch("Pane 12"));
         await flush();
-        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 12" }]);
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 12", screen: true }]);
         instance.handlers.message(JSON.stringify({ type: "output", pane: "Pane 12", data: "aGk=" }));
         await flush();
         expect(viewer.socket.sent).toContainEqual({ type: "output", instance: INSTANCE, pane: "Pane 12", data: "aGk=" });
@@ -379,7 +381,7 @@ describe("terminal relay pane output", () => {
         // Still open: the next watch goes through.
         viewer.handlers.message(watch("Pane 1"));
         await flush();
-        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 1" }]);
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "Pane 1", screen: true }]);
     });
 
     it("drops output nobody watches and output past the pane's byte rate, then marks the gap", async () => {
@@ -438,16 +440,15 @@ describe("terminal relay pane output", () => {
         expect(greedy.socket.sent.at(-1)).toMatchObject({ type: "watch_end", code: "busy" });
     });
 
-    it("watches a terminal on another node once per node and fans its stream out here", async () => {
+    it("asks another node again for each watcher here, and fans its stream out here", async () => {
         const { relay, calls } = setup({ allowed: true, node: "b" });
         const one = await connect(relay, "controller");
         const two = await connect(relay, "controller");
         one.handlers.message(watch());
         two.handlers.message(watch());
         await flush();
-        expect(calls.filter((call) => call.op === "watch")).toEqual([
-            { op: "watch", node: "b", origin: "a", instanceId: INSTANCE, pane: "p1", on: true }
-        ]);
+        const asked = { op: "watch", node: "b", origin: "a", instanceId: INSTANCE, pane: "p1", on: true };
+        expect(calls.filter((call) => call.op === "watch")).toEqual([asked, asked]);
         relay.internal("/terminal/stream", {
             instanceId: INSTANCE,
             pane: "p1",
@@ -479,7 +480,7 @@ describe("terminal relay pane output", () => {
         ).toEqual({
             held: true
         });
-        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "p1" }]);
+        expect(instance.socket.sent).toEqual([{ type: "attach", pane: "p1", screen: true }]);
         instance.handlers.message(JSON.stringify({ type: "output", pane: "p1", data: "aGk=" }));
         await flush();
         expect(calls).toContainEqual({
@@ -654,7 +655,7 @@ describe("terminal relay presence and recovery", () => {
         instance.handlers.message(JSON.stringify({ type: "hello" }));
         await flush();
         await flush();
-        expect(instance.socket.sent).toContainEqual({ type: "attach", pane: "p1" });
+        expect(instance.socket.sent).toContainEqual({ type: "attach", pane: "p1", screen: true });
     });
 
     it("logs connects, disconnects and refusals without any key or ticket", async () => {

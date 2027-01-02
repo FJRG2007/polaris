@@ -193,7 +193,8 @@ describe("the crews", () => {
             quality: "medium"
         });
         shooter.near = [];
-        for (let i = 0; i < 8; i++) shooter.spawnCrew({ x: 0, y: 0, z: 0 });
+        // Places are drawn at random and one call may find none free.
+        for (let i = 0; i < 400 && shooter.crew.length < 8; i++) shooter.spawnCrew({ x: 0, y: 0, z: 0 });
         expect(shooter.crew.length).toBe(8);
         const onGround = () => {
             for (const m of shooter.crew) {

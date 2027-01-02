@@ -56,9 +56,15 @@ pub enum Incoming {
         id: String,
         envelope: serde_json::Value,
     },
-    /// Somebody started watching this pane.
+    /// Somebody started watching this pane. Sent again for each new watcher,
+    /// who needs the whole pane as the first one did.
     Attach {
         pane: String,
+        /// The watchers follow the pane's own size, so it may be drawn for them
+        /// (`CSI 8 ; rows ; columns t` first). An older relay never says so and
+        /// gets the PTY's bytes.
+        #[serde(default)]
+        screen: bool,
     },
     /// Nobody is watching this pane any more.
     Detach {
@@ -131,6 +137,13 @@ impl PaneOutput {
 
     pub fn is_attached(&self, pane: &str) -> bool {
         self.panes.contains_key(pane)
+    }
+
+    /// Whether a pane still has output waiting for the meter.
+    pub fn is_waiting(&self, pane: &str) -> bool {
+        self.panes
+            .get(pane)
+            .is_some_and(|stream| !stream.pending.is_empty())
     }
 
     pub fn attached(&self) -> impl Iterator<Item = &str> {

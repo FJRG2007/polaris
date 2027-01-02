@@ -25,7 +25,17 @@ fn decoded(frames: &[Outgoing], pane: &str) -> Vec<u8> {
 fn reads_the_relay_frames() {
     assert_eq!(
         parse_incoming(r#"{"type":"attach","pane":"p1"}"#),
-        Some(Incoming::Attach { pane: "p1".into() })
+        Some(Incoming::Attach {
+            pane: "p1".into(),
+            screen: false
+        })
+    );
+    assert_eq!(
+        parse_incoming(r#"{"type":"attach","pane":"p1","screen":true}"#),
+        Some(Incoming::Attach {
+            pane: "p1".into(),
+            screen: true
+        })
     );
     assert_eq!(
         parse_incoming(r#"{"type":"detach","pane":"p1"}"#),

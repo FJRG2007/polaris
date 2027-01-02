@@ -14,13 +14,16 @@ vi.mock("@/app/(app)/apps/deploy/terminal-view", () => ({
     TerminalView: () => <div data-testid="pane" />
 }));
 
-const { TerminalViewer } = await import("../../src/app/(app)/terminals/terminal-viewer");
+const { TerminalViewer, PANES_MS } = await import("../../src/app/(app)/terminals/terminal-viewer");
 
 class FakeSocket {
     static OPEN = 1;
     static all: FakeSocket[] = [];
     readyState = 1;
-    sent: { type: string; envelope?: { request_id: string } }[] = [];
+    sent: {
+        type: string;
+        envelope?: { request_id: string; target?: unknown; action?: { kind: string } };
+    }[] = [];
     onopen?: () => void;
     onmessage?: (event: { data: string }) => void;
     onclose?: () => void;
@@ -36,14 +39,17 @@ class FakeSocket {
     close() {
         this.readyState = 3;
     }
-    /** Answer the pane.list this socket sent. */
-    panes() {
-        const request_id = this.sent.find((frame) => frame.type === "request")!.envelope!.request_id;
+    /** Answer the newest pane.list this socket sent. */
+    panes(panes: object[] = [{ pane_id: "p1" }]) {
+        const request_id = this.asked("pane.list").at(-1)!.request_id;
         this.answer({
             type: "response",
             request_id,
-            envelope: { response: { status: "ok", data: { panes: [{ pane_id: "p1" }] } } }
+            envelope: { response: { status: "ok", data: { panes } } }
         });
+    }
+    asked(kind: string) {
+        return this.sent.flatMap((frame) => (frame.envelope?.action?.kind === kind ? [frame.envelope] : []));
     }
     answer(frame: object) {
         this.onmessage?.({ data: JSON.stringify(frame) });
@@ -64,8 +70,8 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function show(open: (id: string) => Promise<any>, inline = false) {
-    render(<TerminalViewer terminalId="t1" name="DRAGON" access="view" open={open} inline={inline} />, {
+function show(open: (id: string) => Promise<any>, inline = false, access: "view" | "control" = "view") {
+    render(<TerminalViewer terminalId="t1" name="DRAGON" access={access} open={open} inline={inline} />, {
         wrapper: MessagesWrapper
     });
 }
@@ -134,6 +140,44 @@ describe("the terminal viewer", { timeout: 60_000 }, () => {
         await later();
         expect(FakeSocket.all).toHaveLength(3);
         await sockets(4);
+    });
+
+    it("names tabs as the terminal does, and shows one opened or closed there by itself", async () => {
+        const one = { pane_id: "p1", tab_id: "1", tab_index: 0, index: 0, is_active: true, title: "npm run dev" };
+        const two = { pane_id: "p2", tab_id: "2", tab_index: 1, index: 0, title: "pwsh", tab_title: "Server" };
+        const settings = { pane_id: "p3", tab_id: "3", tab_index: 2, index: 0, has_terminal_session: false };
+        show(tickets());
+        await sockets(1);
+        const socket = FakeSocket.all[0]!;
+        await act(async () => void socket.onopen?.());
+        await act(async () => socket.panes([one, settings]));
+        const names = () => screen.getAllByRole("radio").map((tab) => tab.textContent);
+        expect(names()).toEqual(["npm run dev"]);
+
+        const again = (count: number) =>
+            waitFor(() => expect(socket.asked("pane.list")).toHaveLength(count), { timeout: PANES_MS * 3 });
+        await again(2);
+        await act(async () => socket.panes([one, two]));
+        expect(names()).toEqual(["npm run dev", "Server"]);
+        await again(3);
+        await act(async () => socket.panes([two]));
+        expect(names()).toEqual(["Server"]);
+        expect(screen.getByRole("radio").getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("says which window and tab a pane is in, so a tab in the background there takes keys too", async () => {
+        const open = vi.fn(async () => ({ ticket: "k", access: "control" as const }));
+        show(open, false, "control");
+        await sockets(1);
+        const socket = FakeSocket.all[0]!;
+        await act(async () => void socket.onopen?.());
+        await act(async () => socket.panes([{ pane_id: "p2", tab_id: "9", window_id: "w1", tab_index: 1, index: 0 }]));
+        await waitFor(() => expect(socket.asked("input.keys")).not.toHaveLength(0), wait);
+        expect(socket.asked("input.keys")[0]!.target).toEqual({
+            window: { type: "id", id: "w1" },
+            tab: { type: "id", id: "9" },
+            pane: { type: "id", id: "p2" }
+        });
     });
 
     it("stops for a terminal that is gone", async () => {
