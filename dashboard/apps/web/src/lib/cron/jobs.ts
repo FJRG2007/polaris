@@ -1388,7 +1388,7 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         // address.
         everyMs: 5 * MINUTE,
         // Leased: two web containers during an update would both create the record.
-        leaseMs: 5 * MINUTE,
+        leaseMs: 10 * MINUTE,
         run: async () => (await import("@/lib/api-host-default")).ensureApiHost()
     },
     {
