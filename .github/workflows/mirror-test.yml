@@ -5,6 +5,8 @@ name: Mirror test
 
 on:
   pull_request:
+    # A draft waits: its jobs run once it is marked ready (docs/ci.md).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/mirror.yml"
       - ".github/workflows/mirror-test.yml"
@@ -21,6 +23,7 @@ jobs:
   # The image copy against a registry of its own; the other scripts' tests run
   # in workflow-guards.yml. A pull request gets no secret and writes nowhere.
   test:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
