@@ -76,7 +76,8 @@ async function servers(t) {
         if (path === "/releases" && req.method === "GET") return paged([...state.releases.values()]);
         if (path === "/releases") return void (state.releases.set(JSON.parse(body).tag_name, JSON.parse(body)), answer({ ok: true }, 201));
         const tag = decodeURIComponent(path.slice("/releases/".length));
-        if (req.method === "DELETE") return answer({ existed: state.releases.delete(tag) });
+        // GitLab's own answer for a release it does not have.
+        if (req.method === "DELETE") return state.releases.delete(tag) ? answer({ ok: true }) : answer({ message: "403 Forbidden" }, 403);
         state.releases.set(tag, { ...state.releases.get(tag), ...JSON.parse(body) });
         return answer({ ok: true });
     });
@@ -153,6 +154,16 @@ test("a release pruned on GitHub goes, and a list that came back empty deletes n
     s.state.github = [];
     await assert.rejects(s.releases(), /the mirror keeps its own/);
     assert.deepEqual([...s.state.releases.keys()], ["v2"]);
+});
+
+test("a release GitLab already dropped with its tag still has its files cleared", async (t) => {
+    const s = await servers(t);
+    s.state.github = [s.release("v1", { a: "1" }), s.release("v2", { a: "2" })];
+    await s.releases();
+    s.state.github = s.state.github.slice(1);
+    s.state.releases.delete("v1");
+    assert.deepEqual((await s.releases()).gone, ["v1"]);
+    assert.deepEqual(s.state.packages.map((item) => item.version), ["v2"]);
 });
 
 test("most of the releases going at once is not a clean-up", () => {

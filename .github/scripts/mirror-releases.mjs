@@ -151,7 +151,9 @@ export async function mirrorReleases({ gitlab, repo, token, api = "https://api.g
         [...new Set([...mirrored, ...packages.map((entry) => entry.version)])]
     );
     for (const tag of gone) {
-        await gitlab.json("DELETE", `/releases/${encodeURIComponent(tag)}`);
+        // GitLab drops a release together with its tag, which the refs step has
+        // usually deleted by now, and answers 403 rather than 404 for one it no longer has.
+        if (mirrored.has(tag)) await gitlab.json("DELETE", `/releases/${encodeURIComponent(tag)}`);
         for (const entry of packages.filter((item) => item.version === tag)) await gitlab.deletePackage(entry.id);
         log(`deleted ${tag}`);
     }
