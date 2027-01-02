@@ -10,8 +10,9 @@
  * through, the container is not removed: it is kept, the session says so, and
  * its owner is told, with a button to try again or to let it go.
  *
- * A session on somebody's own server is not touched: its worktree stays on that
- * server when the session ends, so there is nothing to save.
+ * A session on somebody's own server or computer is not touched when it ends:
+ * its worktree stays there. Work that finished on its own is saved from both,
+ * on a computer by its desktop app (`saveComputerSession`).
  */
 
 import { wakeMachine } from "./machine/pause";
@@ -214,6 +215,53 @@ export interface SaveWorkOptions {
     host?: HostScriptRunner;
 }
 
+/**
+ * The same for a session on the person's own computer, whose desktop app runs
+ * git there with that computer's sign-in. Never answers "nothing to save" about
+ * a computer that did not say so.
+ */
+async function saveComputerSession(
+    sessionId: string,
+    row: { runnerId: string | null; branch: string; repoFullName: string; push: string },
+    message: string
+): Promise<SaveOutcome> {
+    const kept = (reason: SessionWorkReason, commits = 0): SaveOutcome => ({
+        kind: "kept",
+        commits,
+        branch: row.branch,
+        reason
+    });
+    if (row.push === "disabled") return kept("policy");
+    if (!row.runnerId) return kept("unreachable");
+    const [owner = "", name = ""] = row.repoFullName.split("/");
+    const token = await githubAppInstallationToken(owner).catch(() => null);
+    const repo = token ? await resolveGithubRepo(owner, name, token).catch(() => null) : null;
+    const { saveComputerWork } = await import("@/lib/computers/computer-workspace");
+    const answer = await saveComputerWork(
+        { id: sessionId, runnerId: row.runnerId },
+        { branch: row.branch, defaultBranch: repo?.defaultBranch ?? "", message }
+    ).catch((error) => {
+        console.error(`polaris: could not ask for the work of session ${sessionId}:`, error);
+        return null;
+    });
+    switch (answer?.kind) {
+        case "clean":
+            return { kind: "clean", branch: row.branch };
+        case "pushed":
+            return { kind: "pushed", commits: answer.commits, branch: row.branch };
+        case "refused":
+            return kept("policy", answer.commits);
+        case "rejected":
+            return kept("rejected", answer.commits);
+        case "noauth":
+            return kept("computerAuth", answer.commits);
+        case "failed":
+            return kept("other");
+        default:
+            return kept("unreachable");
+    }
+}
+
 /** Commit and push whatever a session's checkout holds - a `local` session's
  *  container, or a server's worktree when `host` says how to reach it. Never
  *  throws: anything that goes wrong is a kept outcome, because the one thing
@@ -227,6 +275,7 @@ export async function saveSessionWork(
         select: {
             place: true,
             hostId: true,
+            runnerId: true,
             containerId: true,
             workdir: true,
             branch: true,
@@ -234,6 +283,19 @@ export async function saveSessionWork(
         }
     });
     if (!row || !row.repo?.repoFullName) return { kind: "none" };
+    if (row.place === "computer") {
+        if (!options.neverDefault) return { kind: "none" };
+        return saveComputerSession(
+            sessionId,
+            {
+                runnerId: row.runnerId,
+                branch: row.branch,
+                repoFullName: row.repo.repoFullName,
+                push: row.repo.push
+            },
+            options.message ?? WIP_MESSAGE
+        );
+    }
     const onHost = row.place === "host";
     if (onHost ? !options.host : !row.containerId) return { kind: "none" };
     const policy =

@@ -70,6 +70,12 @@ export const liveNoticeSchema = z.discriminatedUnion("k", [
         runnerId: z.string().uuid(),
         requestId: z.string().uuid(),
         answer: core.computerAnswerSchema
+    }),
+    z.object({
+        k: z.literal("work"),
+        runnerId: z.string().uuid(),
+        requestId: z.string().uuid(),
+        answer: core.workSaveAnswerSchema
     })
 ]);
 export type LiveNotice = z.infer<typeof liveNoticeSchema>;

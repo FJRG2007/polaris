@@ -375,13 +375,25 @@ export async function sweepStalled(now = Date.now()): Promise<void> {
             ]
         },
         orderBy: { lastEventAt: "asc" },
-        select: { id: true, state: true, lastEventAt: true, finishedAt: true },
+        select: {
+            id: true,
+            state: true,
+            lastEventAt: true,
+            finishedAt: true,
+            place: true,
+            runnerId: true
+        },
         take: SWEEP_TAKE
     });
     for (const session of rows) {
         try {
             const row = await finishRow(session.id);
             if (!row || row.state !== session.state || row.goal.pausedAt) continue;
+            // A computer that is off is waited for, without using up a try.
+            if (session.place === "computer" && session.runnerId) {
+                const { computerFor } = await import("@/lib/computers/computer-service");
+                if (!(await computerFor(row.ownerId, session.runnerId))?.online) continue;
+            }
             const ended = session.state === "failed";
             // Only a person can sign the tool in, and they were told once.
             if (session.state === "waiting" && (await needsSignIn(session.id))) continue;
@@ -447,6 +459,8 @@ async function ship(sessionId: string, row: FinishRow): Promise<void> {
     if (row.finish.mode === "branch") {
         if (review.shipBlocked(session, push)) return stop("push");
         const pushed = await review.shipDeps.push(session);
+        // Asked again by the sweep: it may be a computer that is only away.
+        if (pushed.kind === "kept" && pushed.reason === "unreachable") return;
         if (pushed.kind === "kept") return stop("push");
         if (short) return stop(short);
         if (await saveFinish(sessionId, row, { status: "saved", reason: null, at: Date.now() }))
@@ -460,6 +474,7 @@ async function ship(sessionId: string, row: FinishRow): Promise<void> {
         await pullDraft(sessionId, row.ownerId, session.title, row.goal, short),
         { ...review.shipDeps, token: (owner) => review.pullRequestToken(row.ownerId, owner) }
     );
+    if (result.kind === "refused" && result.pushReason === "unreachable") return;
     if (result.kind === "refused")
         return stop(
             short ??

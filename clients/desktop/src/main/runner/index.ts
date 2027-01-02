@@ -32,6 +32,7 @@ import { ComputerEngines } from "./computer-engine";
 import { createServer } from "node:net";
 import { execFile } from "node:child_process";
 import { Folders } from "./folders";
+import { saveWork } from "./save-work";
 import { StayAwake } from "./stay-awake";
 import { createReadStream } from "node:fs";
 import * as workspace from "./workspace";
@@ -459,6 +460,7 @@ class RunnerService {
                 if (frame.type === "workspace.read") void this.#readWorkspace(frame);
                 if (frame.type === "transcript.read") void this.#readTranscript(frame);
                 if (frame.type === "snapshot.run") void this.#runSnapshot(frame);
+                if (frame.type === "work.save") void this.#saveWork(frame);
                 if (frame.type === "computer.run") void this.#runComputer(frame);
             },
             onState: (state) => {
@@ -594,6 +596,15 @@ class RunnerService {
         this.#connection?.send({ type: "workspace.answer", requestId: frame.requestId, sessionId: frame.sessionId, answer });
     }
 
+    async #saveWork(frame: Extract<ServerFrame, { type: "work.save"; }>): Promise<void> {
+        const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+        const answer = await saveWork(this.#sessions.workplace(frame.sessionId, env), frame.request, gitRead).catch((error: unknown) => {
+            console.warn(`runner: the work of ${frame.sessionId} could not be saved: ${String(error)}`);
+            return { kind: "failed" } as const;
+        });
+        this.#work({ type: "work.answer", requestId: frame.requestId, sessionId: frame.sessionId, answer });
+    }
+
     async #runSnapshot(frame: Extract<ServerFrame, { type: "snapshot.run"; }>): Promise<void> {
         const answer = await snapshots.runSnapshot(this.#sessions.checkout(frame.sessionId), frame.action, snapshotDeps).catch((error: unknown) => {
             console.warn(`runner: snapshot ${frame.action.kind} for ${frame.sessionId} failed: ${String(error)}`);
@@ -710,7 +721,7 @@ class RunnerService {
             shells: [],
             clis: ready.filter((item) => agentSet.has(item.tool)).map((item) => ({ id: item.tool, version: item.version, signedIn: "unknown" as const })),
             maxSessions: MAX_SESSIONS,
-            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull", "local-engine", ...(control.computerControlOn() ? ["computer-control"] : [])],
+            features: ["toolchain", "claude-chat", "workspace-read", "transcript-read", "local-models", "workspace-snapshot", "local-install", "native-agent", "hf-pull", "local-engine", "save-work", ...(control.computerControlOn() ? ["computer-control"] : [])],
             toolchain: ready,
             localModels: this.#listed(await localModels.detectLocalServers(this.#lanHosts, fetch, localModels.readableServers(this.#connection?.localServers))),
             localEngine: await this.#engines.snapshot(),

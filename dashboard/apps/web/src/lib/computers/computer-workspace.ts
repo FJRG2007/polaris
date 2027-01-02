@@ -30,19 +30,25 @@ const MAX_PENDING = 500;
  *  index takes a while the first time. */
 export const SNAPSHOT_TIMEOUT_MS = 60_000;
 
-type Read = "workspace" | "transcript" | "snapshot" | "computer";
+/** A push of a large branch over a home connection. */
+export const WORK_SAVE_TIMEOUT_MS = 240_000;
+
+type Read = "workspace" | "transcript" | "snapshot" | "computer" | "work";
 type AnswerOf<K extends Read> = K extends "workspace"
     ? core.WorkspaceAnswer
     : K extends "transcript"
       ? core.TranscriptAnswer
       : K extends "snapshot"
         ? core.SnapshotAnswer
-        : core.ComputerAnswer;
+        : K extends "work"
+          ? core.WorkSaveAnswer
+          : core.ComputerAnswer;
 type AnyAnswer =
     | core.WorkspaceAnswer
     | core.TranscriptAnswer
     | core.SnapshotAnswer
-    | core.ComputerAnswer;
+    | core.ComputerAnswer
+    | core.WorkSaveAnswer;
 
 interface Pending {
     readonly runnerId: string;
@@ -70,7 +76,8 @@ function receiveLive(notice: LiveNotice): void {
         notice.k === "workspace" ||
         notice.k === "transcript" ||
         notice.k === "snapshot" ||
-        notice.k === "computer"
+        notice.k === "computer" ||
+        notice.k === "work"
     )
         deliverLocal(notice.k, notice.runnerId, notice.requestId, notice.answer);
 }
@@ -213,6 +220,37 @@ export function deliverSnapshotAnswer(
 ): boolean {
     if (deliverLocal("snapshot", runnerId, requestId, answer)) return true;
     if (!pending.has(requestId)) void publish({ k: "snapshot", runnerId, requestId, answer });
+    return false;
+}
+
+/**
+ * Commit and push what a session left on the computer. Null when the desktop
+ * app is older, is not connected, or did not answer in time.
+ */
+export async function saveComputerWork(
+    session: { readonly id: string; readonly runnerId: string },
+    request: core.WorkSaveRequest,
+    deps: WorkspaceDeps = defaults
+): Promise<core.WorkSaveAnswer | null> {
+    return ask(
+        "work",
+        session.runnerId,
+        "save-work",
+        (requestId) => ({ type: "work.save", requestId, sessionId: session.id, request }),
+        deps,
+        WORK_SAVE_TIMEOUT_MS
+    );
+}
+
+/** A runner's `work.answer`, delivered like a workspace answer. */
+export function deliverWorkAnswer(
+    runnerId: string,
+    requestId: string,
+    answer: core.WorkSaveAnswer,
+    publish: (notice: LiveNotice) => Promise<void> = publishRunnerLive
+): boolean {
+    if (deliverLocal("work", runnerId, requestId, answer)) return true;
+    if (!pending.has(requestId)) void publish({ k: "work", runnerId, requestId, answer });
     return false;
 }
 

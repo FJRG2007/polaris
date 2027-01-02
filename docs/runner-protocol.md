@@ -302,6 +302,24 @@ Ollama keeps, on loopback, with a random key. A newer build is kept only when
 it loads the model and is not slower than `slowerThan` of the last one. A
 runner without the feature is never sent any of these.
 
+### Saving the work (`save-work`)
+
+When a session left to finish on its own is done, the server sends `work.save`
+(`requestId`, `sessionId`, `request {branch, defaultBranch, message}`). The
+runner commits what is in the worktree it made for that session and pushes it to
+`branch` with the computer's own git sign-in: no credential travels. It never
+forces, never pushes to the default branch and never opens a sign-in window. It
+answers `work.answer`: `clean`, `pushed`, `refused`, `rejected`, `noauth`,
+`failed` or `missing`.
+
+### Carrying a session on
+
+A `session.start` for a session that already ran goes on in the worktree it has,
+with the work in it, and `resume` names the conversation its agent reopens; an
+agent that does not have it starts a new one. A session the server takes for
+live and a heartbeat no longer lists is ended, and one left to finish on its own
+is started again.
+
 ### Using the computer (`computer-control`)
 
 A runner lists `computer-control` only while the person has it switched on at that computer. It then takes `computer.run` (`requestId`, `taskId`, `op`) and answers `computer.answer`. The shapes are in `computer-control.ts` of `@polaris/core`. Which apps may be used is decided and asked on the computer; the server cannot grant it.

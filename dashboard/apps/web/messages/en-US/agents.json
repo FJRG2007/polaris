@@ -125,6 +125,7 @@
         "acpTurnFailed": "The agent stopped before it answered.",
         "acpRefused": "The agent declined to carry on.",
         "computerOffline": "{name} is offline. Open Polaris on that computer, or start the session somewhere else.",
+        "computerClosed": "Polaris was closed on the computer running this session. Send a message to carry on.",
         "computerGone": "That computer is no longer paired with your account.",
         "runGateGone": "That task is not waiting on a decision.",
         "runAnswered": "That question has already been answered.",
@@ -371,6 +372,7 @@
                 "rejected": "GitHub refused the push, usually because the branch moved on or is protected.",
                 "policy": "This repository's settings do not let agents push this branch.",
                 "auth": "Polaris could not get access to the repository on GitHub. Check the connection under Agents settings.",
+                "computerAuth": "Git on your computer could not push. Check that it is signed in to GitHub there.",
                 "unreachable": "Polaris could not reach the session's machine.",
                 "other": "The push did not go through."
             },

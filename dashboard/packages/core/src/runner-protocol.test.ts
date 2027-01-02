@@ -176,6 +176,17 @@ describe("snapshot frames", () => {
         expect(runnerHasFeature({ features: ["workspace-read"] }, "workspace-snapshot")).toBe(false);
     });
 
+    it("asks for a session's work only of a runner that announced it, on a branch git takes", () => {
+        const ask = (branch: string) =>
+            encodeServerFrame({ type: "work.save", requestId: SESSION, sessionId: SESSION, request: { branch, defaultBranch: "main", message: "Work" } });
+        expect(parseServerFrame(ask("polaris/fix-the-build")).ok).toBe(true);
+        for (const branch of ["--force", "a b", "a:main", ""]) expect(() => ask(branch)).toThrow();
+        expect(SERVER_FRAME_FEATURE["work.save"]).toBe("save-work");
+        expect(RELAYED_SERVER_TYPES).toContain("work.save");
+        const answer = JSON.stringify({ v: 1, type: "work.answer", requestId: SESSION, sessionId: SESSION, answer: { kind: "pushed", commits: 2 } });
+        expect(parseRunnerFrame(answer).ok).toBe(true);
+    });
+
     it("reads a runner's listing and refuses one past the limit", () => {
         const turn = { id: COMMIT, at: 1_700_000_000_000, label: "Fix the build" };
         const frame = (turns: unknown[]) =>

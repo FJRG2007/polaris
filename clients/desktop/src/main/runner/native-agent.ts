@@ -27,7 +27,7 @@ import { join } from "node:path";
 import * as clis from "../../../../../dashboard/packages/core/src/agent-clis";
 import { NATIVE_BUNDLE_MAX_BYTES, type RunnerNativeLaunch } from "../../../../../dashboard/packages/core/src/runner-protocol";
 import { sha256Matches } from "@toolchain/index";
-import { findOnPath, type SessionStart } from "./launch";
+import { findOnPath, resumeWords, type SessionStart } from "./launch";
 
 /** The engine's id, as a `session.start` names it. */
 export const NATIVE_CLI = clis.NATIVE_AGENT_CLI;
@@ -185,7 +185,7 @@ export function nativeLaunch(
     return {
         ok: true,
         command: node ?? fallback!.execPath,
-        args: [bundle, ...(clis.permissionModeArgs(NATIVE_CLI, start.permissionMode) ?? [])],
+        args: resumeWords(NATIVE_CLI, [bundle, ...(clis.permissionModeArgs(NATIVE_CLI, start.permissionMode) ?? [])], start.resume),
         env: {
             ...env,
             ...(node ? {} : { ELECTRON_RUN_AS_NODE: "1" }),

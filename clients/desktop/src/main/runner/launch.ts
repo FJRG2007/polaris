@@ -9,6 +9,7 @@
 
 import { join, posix, resolve, sep, win32 } from "node:path";
 import * as clis from "../../../../../dashboard/packages/core/src/agent-clis";
+import { agentResumeStyle } from "../../../../../dashboard/packages/core/src/agent-sessions";
 import { hookGroup } from "../../../../../dashboard/packages/core/src/agent-hook-files";
 import type * as protocol from "../../../../../dashboard/packages/core/src/runner-protocol";
 
@@ -65,7 +66,8 @@ export type WorkspaceAnswer = { ok: true; workspace: Workspace; } | { ok: false;
  *
  * - `clone`: one shared clone per repository under `<root>/repos`, fetched
  *   again on every start, and a worktree per session under `<root>/sessions`
- *   on the session's branch, made from `origin/<baseRef>`.
+ *   on the session's branch, made from `origin/<baseRef>`. A session started
+ *   again goes on in the worktree it has, with the work in it.
  * - `path`: the folder the person picked, which must be one of `allowed`; the
  *   agent works there as it is.
  * - `none`: an empty folder of its own under `<root>/sessions`.
@@ -83,6 +85,7 @@ export function planWorkspace(start: SessionStart, root: string, allowed: readon
     const folder = repoFolder(repository.fullName);
     if (!folder) return { ok: false, reason: "repository" };
     if (!safeRef(start.branch) || !safeRef(start.baseRef)) return { ok: false, reason: "branch" };
+    if (cloneExists(join(sessionDir, ".git"))) return { ok: true, workspace: { workdir: sessionDir, steps: [], folders: [] } };
     const clone = join(root, "repos", folder);
     const steps: { cwd: string; args: string[]; }[] = cloneExists(clone)
         ? [{ cwd: clone, args: ["fetch", "--prune", "origin"] }]
@@ -213,6 +216,15 @@ export function claudeRunnerSettings(workflowSize: string | null = null): Record
 
 export type LaunchAnswer = { ok: true; command: string; args: string[]; env: Record<string, string>; } | { ok: false; reason: "command" | "missing"; };
 
+/** The command line that reopens one of the tool's conversations, or the one it
+ *  was for a tool that cannot. */
+export function resumeWords(cli: string, words: readonly string[], id: string | undefined): string[] {
+    const style = id ? agentResumeStyle(cli) : "";
+    if (style === "flag") return [...words, "--resume", id!];
+    if (style === "subcommand") return [words[0]!, "resume", id!, ...words.slice(1)];
+    return [...words];
+}
+
 /**
  * The agent CLI's program, arguments and environment. `settingsFile` is where
  * `claudeRunnerSettings` was written, for Claude Code.
@@ -234,14 +246,14 @@ export function cliLaunch(
         if (!cli) return { ok: false, reason: "missing" };
         const binary = cli.binaries.find((name) => findOnPath(name, env, platform, exists)) ?? cli.binaries[0];
         if (!binary) return { ok: false, reason: "missing" };
-        words = [
+        words = resumeWords(start.cli, [
             binary,
             ...clis.agentModelArgs(start.cli, start.model),
             ...clis.agentEffortArgs(start.cli, start.effort),
             ...(clis.permissionModeArgs(start.cli, start.permissionMode) ?? []),
             ...clis.agentConcurrencyArgs(start.cli, start.maxAgents),
             ...(start.cli === "claude" ? ["--settings", settingsFile] : [])
-        ];
+        ], start.resume);
     }
     const command = findOnPath(words[0]!, env, platform, exists);
     if (!command) return { ok: false, reason: "missing" };

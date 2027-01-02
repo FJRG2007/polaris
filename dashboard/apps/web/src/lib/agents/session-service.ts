@@ -204,7 +204,14 @@ export interface SessionWork {
 export const SESSION_WORK_STATES = ["pushed", "clean", "kept", "discarded"] as const;
 export type SessionWorkState = (typeof SESSION_WORK_STATES)[number];
 
-export const SESSION_WORK_REASONS = ["rejected", "policy", "auth", "unreachable", "other"] as const;
+export const SESSION_WORK_REASONS = [
+    "rejected",
+    "policy",
+    "auth",
+    "computerAuth",
+    "unreachable",
+    "other"
+] as const;
 export type SessionWorkReason = (typeof SESSION_WORK_REASONS)[number];
 
 /** A stored work outcome, read total: a value this build does not know is no

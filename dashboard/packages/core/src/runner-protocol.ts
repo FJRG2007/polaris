@@ -398,6 +398,9 @@ export const runnerCapabilitiesSchema = frame("capabilities", {
  * - `computer-control`: the person turned on "Let Polar use this computer" at
  *   this computer; it takes `computer.run` and answers `computer.answer`. A
  *   runner without it is never sent one.
+ * - `save-work`: commits what a session left in the worktree this computer
+ *   made for it and pushes it to the session's branch with this computer's own
+ *   git sign-in (`work.save`, `work.answer`).
  */
 export const RUNNER_FEATURES = [
     "toolchain",
@@ -410,7 +413,8 @@ export const RUNNER_FEATURES = [
     "native-agent",
     "hf-pull",
     "local-engine",
-    "computer-control"
+    "computer-control",
+    "save-work"
 ] as const;
 export type RunnerFeature = (typeof RUNNER_FEATURES)[number];
 
@@ -697,6 +701,26 @@ export const runnerSnapshotAnswerSchema = frame("snapshot.answer", {
     answer: snapshotAnswerSchema
 });
 
+/** What became of a session's work on a computer. `noauth` is a push that never
+ *  reached the branch: that computer's git is not signed in, or has no network. */
+const workCommits = z.number().int().min(0);
+export const workSaveAnswerSchema = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("clean") }),
+    z.object({ kind: z.literal("pushed"), commits: workCommits }),
+    z.object({ kind: z.literal("refused"), commits: workCommits }),
+    z.object({ kind: z.literal("rejected"), commits: workCommits }),
+    z.object({ kind: z.literal("noauth"), commits: workCommits }),
+    z.object({ kind: z.literal("failed") }),
+    z.object({ kind: z.literal("missing") })
+]);
+export type WorkSaveAnswer = z.infer<typeof workSaveAnswerSchema>;
+
+export const runnerWorkAnswerSchema = frame("work.answer", {
+    requestId: id,
+    sessionId: id,
+    answer: workSaveAnswerSchema
+});
+
 export const runnerComputerAnswerSchema = frame("computer.answer", {
     requestId: id,
     answer: computerAnswerSchema
@@ -724,6 +748,7 @@ export const runnerMessageSchema = z.discriminatedUnion("type", [
     runnerTranscriptAnswerSchema,
     runnerSnapshotAnswerSchema,
     runnerComputerAnswerSchema,
+    runnerWorkAnswerSchema,
     runnerErrorSchema
 ]);
 export type RunnerMessage = z.infer<typeof runnerMessageSchema>;
@@ -848,7 +873,13 @@ export const serverSessionStartSchema = frame("session.start", {
     maxAgents: z.number().int().min(1).max(AGENT_CONCURRENCY_MAX).nullable().optional(),
     /** For `cli: "polaris-native"` only, and only to a runner that announced
      *  `native-agent`. An older runner never reads it. */
-    native: runnerNativeLaunchSchema.optional()
+    native: runnerNativeLaunchSchema.optional(),
+    /** The conversation a session started again reopens, as the agent reported
+     *  it. An older runner never reads it. */
+    resume: z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,128}$/)
+        .optional()
 });
 
 export const serverPromptSchema = frame("prompt", {
@@ -1104,6 +1135,26 @@ export const serverSnapshotRunSchema = frame("snapshot.run", {
     action: snapshotActionSchema
 });
 
+/** Commit and push what a session left in its worktree (`save-work`). */
+export const workSaveRequestSchema = z.object({
+    /** The session's own branch, the only one it is pushed to. */
+    branch: z
+        .string()
+        .min(1)
+        .max(250)
+        .regex(/^[^-][^\s~^:?*[\\\x00-\x1f\x7f]*$/),
+    /** Never pushed to. Empty when GitHub could not be asked. */
+    defaultBranch: z.string().max(250),
+    message: z.string().min(1).max(500)
+});
+export type WorkSaveRequest = z.infer<typeof workSaveRequestSchema>;
+
+export const serverWorkSaveSchema = frame("work.save", {
+    requestId: id,
+    sessionId: id,
+    request: workSaveRequestSchema
+});
+
 /** One step on the computer's screen (`computer-control`). Steps with the same
  *  `taskId` are one task: a computer serves one task at a time. */
 export const serverComputerRunSchema = frame("computer.run", {
@@ -1140,6 +1191,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
     serverLocalInstallSchema,
     serverSnapshotRunSchema,
     serverComputerRunSchema,
+    serverWorkSaveSchema,
     serverErrorSchema
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
@@ -1173,7 +1225,8 @@ export const RELAYED_SERVER_TYPES = [
     "snapshot.run",
     "local.config",
     "local.install",
-    "computer.run"
+    "computer.run",
+    "work.save"
 ] as const;
 
 /** The frames a runner must have announced a feature for before it is sent
@@ -1187,7 +1240,8 @@ export const SERVER_FRAME_FEATURE: Partial<Record<ServerMessage["type"], RunnerF
     "transcript.read": "transcript-read",
     "snapshot.run": "workspace-snapshot",
     "local.install": "local-install",
-    "computer.run": "computer-control"
+    "computer.run": "computer-control",
+    "work.save": "save-work"
 };
 
 /** Whether a runner speaking `range` can talk to this server. */

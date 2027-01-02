@@ -63,6 +63,8 @@ morning. This is the case everything else is judged by.
 | N23 | Does all of this on Codex, OpenCode, Gemini or Polar's own agent | The same | `night.e2e`: each of the four, started with a key | built |
 | N25 | Gives the task from a script, a phone shortcut or another assistant (`plr run --finish`, the API, the tools) | The same as N1; a session may only start one that merges when it was itself left to merge | `session-api.test`, `night.e2e` (N23) | built |
 | N24 | Leaves five tasks at once | All go on; one that is waiting never blocks another | `night.e2e`: three at once, one of them slow | built |
+| N26 | Leaves it on their own computer | It stays awake while the work goes on, all night on mains power; the work is pushed with that computer's git and ends as in N1 | `stay-awake.test`, `save-work.test`, `session-work-computer.test` | built |
+| N27 | That computer restarts, sleeps or updates Polaris in the middle | The session starts again by itself once the computer is back, in the same folder and conversation, with its work | `sessions.test`, `computer-ended.test`, `session-finish.test` | built |
 
 ## 2. Any provider, any moment
 

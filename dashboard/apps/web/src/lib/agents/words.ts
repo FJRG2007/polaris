@@ -160,6 +160,8 @@ const EXACT: Readonly<Record<string, NamespaceKey<"agents">>> = {
     "The container running this session was deleted.": "text.containerDeleted",
     "This session never got a machine: Polaris was interrupted while starting it. Send a message to start it again.":
         "text.startLost",
+    "Polaris was closed on the computer running this session. Send a message to carry on.":
+        "text.computerClosed",
     "The server restarted, so Polaris reopened this session on its checkout.":
         "text.serverReopened",
     "Preparing your machine": "boot.workspace",

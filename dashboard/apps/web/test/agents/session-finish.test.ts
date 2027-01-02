@@ -21,6 +21,7 @@ const world = vi.hoisted(() => ({
     } | null,
     sent: vi.fn(async (..._: unknown[]) => undefined),
     delivered: vi.fn(async (..._: unknown[]) => ({ outcome: "reopened" })),
+    online: true,
     interrupted: vi.fn(async (..._: unknown[]) => undefined),
     mayRun: true,
     scheduled: 0,
@@ -46,6 +47,8 @@ const world = vi.hoisted(() => ({
         turnFailedAt?: Date;
         lastEventAt?: Date;
         finishedAt?: Date;
+        place?: string;
+        runnerId?: string;
     }[],
     asked: null as any,
     notice: vi.fn(async () => undefined),
@@ -98,6 +101,9 @@ vi.mock("@/lib/agents/session-goal", () => ({
 }));
 vi.mock("@/lib/agents/schedule-events", () => ({
     ownerMayRun: async (id: string) => (world.mayRun ? { id, isAdmin: false } : null)
+}));
+vi.mock("@/lib/computers/computer-service", () => ({
+    computerFor: async () => ({ online: world.online })
 }));
 vi.mock("@/lib/agents/session-deliver", () => ({ deliverIntoSession: world.delivered }));
 vi.mock("@/lib/agents/session-runtime", () => ({
@@ -261,6 +267,26 @@ describe("settleTurn", () => {
             reason: "push",
             number: null
         });
+    });
+
+    it("is asked again, and never called saved, while its computer is away", async () => {
+        given("branch", met);
+        world.judged = world.row!.goal;
+        world.push.mockResolvedValueOnce({
+            kind: "kept",
+            reason: "unreachable",
+            commits: 0,
+            branch: "polaris/x"
+        } as never);
+        await finish.settleTurn(SESSION);
+        expect(now().status).toBe("working");
+        expect(world.notice).not.toHaveBeenCalled();
+        given("pull", met);
+        world.judged = world.row!.goal;
+        world.open.mockResolvedValue({ kind: "refused", reason: "push", pushReason: "unreachable" });
+        await finish.settleTurn(SESSION);
+        expect(now().status).toBe("working");
+        expect(world.notice).not.toHaveBeenCalled();
     });
 });
 
@@ -527,6 +553,28 @@ describe("sweepStalled", () => {
         expect(world.delivered).toHaveBeenCalledOnce();
         expect(now()).toMatchObject({ status: "stopped", reason: "machine" });
         expect(world.notice).toHaveBeenCalledOnce();
+    });
+});
+
+describe("sweepStalled on the person's own computer", () => {
+    it("waits for one that is off without using up a try, then starts it again", async () => {
+        given("pull", { verdict: "not_met" }, "failed");
+        world.idle = [
+            {
+                id: SESSION,
+                state: "failed",
+                finishedAt: new Date(Date.now() - 70 * 60_000),
+                place: "computer",
+                runnerId: "r1"
+            }
+        ];
+        world.online = false;
+        await finish.sweepStalled();
+        expect(world.delivered).not.toHaveBeenCalled();
+        expect(world.row!.goal.finish.retry).toBeUndefined();
+        world.online = true;
+        await finish.sweepStalled();
+        expect(world.delivered).toHaveBeenCalledOnce();
     });
 });
 

@@ -412,7 +412,10 @@ export const shipDeps: ShipDeps = {
     token: (owner) => github.githubAppInstallationToken(owner).catch(() => null),
     push: async (session) => {
         // A checkout that is gone pushed what it had when it ended.
-        if (changesUnavailable(session, (await machineOf(session.id)).hasMachine))
+        if (
+            session.place !== "computer" &&
+            changesUnavailable(session, (await machineOf(session.id)).hasMachine)
+        )
             return { kind: "none" };
         return saveSessionWork(session.id, {
             message: "Work from the agent session",

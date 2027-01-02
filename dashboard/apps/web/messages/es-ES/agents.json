@@ -125,6 +125,7 @@
         "acpTurnFailed": "El agente se detuvo antes de responder.",
         "acpRefused": "El agente se negó a continuar.",
         "computerOffline": "{name} no está conectado. Abre Polaris en ese equipo o inicia la sesión en otro sitio.",
+        "computerClosed": "Polaris se cerró en el ordenador de esta sesión. Envía un mensaje para seguir.",
         "computerGone": "Ese equipo ya no está vinculado a tu cuenta.",
         "runGateGone": "Esa tarea ya no espera una decisión.",
         "runAnswered": "Esa pregunta ya tiene respuesta.",
@@ -371,6 +372,7 @@
                 "rejected": "GitHub rechazó la subida; suele ser que la rama avanzó o está protegida.",
                 "policy": "El repositorio no deja a los agentes subir esta rama.",
                 "auth": "Polaris no pudo acceder al repositorio en GitHub. Revisa la conexión en ajustes de Agentes.",
+                "computerAuth": "Git no pudo subir desde tu ordenador. Comprueba que tenga iniciada la sesión de GitHub.",
                 "unreachable": "Polaris no alcanzó la máquina de la sesión.",
                 "other": "La subida no salió bien."
             },

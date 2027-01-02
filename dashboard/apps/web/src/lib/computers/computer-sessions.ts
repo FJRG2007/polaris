@@ -19,7 +19,7 @@ import { appBaseUrl } from "@/lib/domain-service";
 import { polarPreferences } from "@/lib/polar/preferences";
 import { readerWords } from "@/lib/i18n/reader-words";
 import { sendToRunner, type RunnerCommand } from "./computer-commands";
-import { SessionRefusal, type SessionView } from "@/lib/agents/session-service";
+import { SessionRefusal, sessionVendorId, type SessionView } from "@/lib/agents/session-service";
 import { nativeRunnerLaunch } from "@/lib/agents/native-launch";
 import { nativeBundleFacts } from "@/lib/polar/native/bundle";
 
@@ -68,7 +68,9 @@ export function startFrame(
     /** For Polaris's own agent: its bundle and launch variables
      *  (`nativeRunnerLaunch`). Only ever sent to a runner that announced
      *  `native-agent`. */
-    native: core.RunnerNativeLaunch | null = null
+    native: core.RunnerNativeLaunch | null = null,
+    /** The conversation a session started again reopens. */
+    resume: string | null = null
 ): core.ServerCommand {
     return {
         type: "session.start",
@@ -103,7 +105,8 @@ export function startFrame(
             ? (sizing.workflowSize as (typeof core.WORKFLOW_SIZE_GUIDELINES)[number])
             : null,
         maxAgents: sizing.maxAgents,
-        ...(native ? { native } : {})
+        ...(native ? { native } : {}),
+        ...(resume ? { resume } : {})
     };
 }
 
@@ -157,7 +160,8 @@ export async function startOnComputer(session: SessionView, token: string): Prom
             workflowSize: settings?.workflowSize ?? null,
             maxAgents: settings?.maxConcurrentAgents ?? null
         },
-        native
+        native,
+        await sessionVendorId(session.id)
     );
     if (!(await sendToRunner(where.runnerId, frame))) throw await offline(computer.name);
 }
