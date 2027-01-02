@@ -330,6 +330,9 @@ export function pathsScript(workdir: string, step: GitStep, paths: readonly stri
  * (new files included, staged on a copy of the index so nothing changes). Files
  * that usually hold secrets, and lockfiles, are left out of the text.
  */
+/** Heads the recent commit messages that come before a diff. */
+export const RECENT_MARK = "Recent commit messages of this repository, newest first:";
+
 export function diffScript(
     workdir: string,
     input: {
@@ -362,8 +365,10 @@ export function diffScript(
             : ":",
         `{ ${diff} --stat "$base"; ${diff} "$base" -- . ${left}; } 2>/dev/null | head -c ${DIFF_BYTES} > "$tmp/diff"`,
         '[ -s "$tmp/diff" ] || { say nothing; exit 0; }',
+        // First how this repository words its commits, for the new one to match.
+        `{ echo "${RECENT_MARK}"; g log --no-merges --format=%s -n 12 2>/dev/null | cut -c1-200; echo; cat "$tmp/diff"; } > "$tmp/all"`,
         "say diff",
-        `gzip -c < "$tmp/diff" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
+        `gzip -c < "$tmp/all" | head -c ${STATUS_PACKED_BYTES} | base64 | tr -d '\\n'`,
         "echo"
     ].join("\n");
 }

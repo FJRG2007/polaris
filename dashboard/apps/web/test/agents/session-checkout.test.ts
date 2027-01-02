@@ -430,6 +430,8 @@ describe("the diff a commit message is written from", () => {
             const before = git("status", "--porcelain");
             const all = await checkout.sessionDiff(session, { all: true, amend: false });
             expect(all.ok && all.diff).toContain("brand new");
+            // The repository's own wording goes along, for the message to match.
+            expect(all.ok && all.diff.split("\n")[1]).toBe(git("log", "-1", "--format=%s"));
             expect(all.ok && all.diff).not.toContain("example-secret");
             expect(git("status", "--porcelain")).toBe(before);
             fs.rmSync(at("fresh.ts"));
