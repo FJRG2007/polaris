@@ -105,7 +105,7 @@ impl RelayScreen {
             };
             let scrolled = draw(&mut out, &mut self.rows, &lines, size.0);
             self.top = lines.get(scrolled).map(|line| line.id.clone());
-            let (id, column) = cursor_line(model.block_list().active_block());
+            let (id, column) = cursor_line(cursor_block(model));
             cursor = lines
                 .iter()
                 .rposition(|line| line.id == id)
@@ -190,38 +190,52 @@ fn document(model: &TerminalModel, from: Option<&LineId>) -> Option<Vec<Line>> {
     let list = model.block_list();
     let scope = list.transcript_scope();
     let active = list.active_block().id();
+    let typed = typed_block(model);
     let mut lines = Vec::new();
     let mut bytes = 0;
-    'blocks: for block in list.blocks().iter().rev() {
-        let is_active = block.id() == active;
-        if !is_shown(block, is_active, scope) {
-            continue;
+    // What is being typed goes under the prompt it is typed at.
+    let below = typed
+        .into_iter()
+        .flat_map(|block| typed_rows(block).rev().map(move |row| (block, row)));
+    let above = list
+        .blocks()
+        .iter()
+        .rev()
+        .filter(|block| typed.is_none_or(|typed| typed.id() != block.id()))
+        .filter_map(|block| {
+            let is_active = block.id() == active;
+            is_shown(block, is_active, scope).then(|| {
+                let waits = is_active && typed.is_none();
+                rows_of(block, is_active, waits)
+                    .rev()
+                    .map(move |row| (block, row))
+            })
+        })
+        .flatten();
+    for (block, (part, row)) in below.chain(above) {
+        let (text, dropped) = match part {
+            Part::Place => (
+                format!("\x1b[2m{}{RESET}", block.pwd().map_or("", String::as_str)),
+                0,
+            ),
+            Part::Command => grid_line(block.prompt_and_command_grid(), row),
+            Part::Output => grid_line(block.output_grid(), row),
+            Part::Waiting | Part::Gap => (String::new(), 0),
+        };
+        let id = LineId {
+            block: block.id().clone(),
+            part,
+            row: row as u64 + dropped,
+        };
+        let found = from == Some(&id);
+        bytes += text.len();
+        lines.push(Line { id, text });
+        if found {
+            lines.reverse();
+            return Some(lines);
         }
-        for (part, row) in rows_of(block, is_active).rev() {
-            let (text, dropped) = match part {
-                Part::Place => (
-                    format!("\x1b[2m{}{RESET}", block.pwd().map_or("", String::as_str)),
-                    0,
-                ),
-                Part::Command => grid_line(block.prompt_and_command_grid(), row),
-                Part::Output => grid_line(block.output_grid(), row),
-                Part::Waiting | Part::Gap => (String::new(), 0),
-            };
-            let id = LineId {
-                block: block.id().clone(),
-                part,
-                row: row as u64 + dropped,
-            };
-            let found = from == Some(&id);
-            bytes += text.len();
-            lines.push(Line { id, text });
-            if found {
-                lines.reverse();
-                return Some(lines);
-            }
-            if lines.len() >= MAX_LINES || bytes >= MAX_BYTES {
-                break 'blocks;
-            }
+        if lines.len() >= MAX_LINES || bytes >= MAX_BYTES {
+            break;
         }
     }
     lines.reverse();
@@ -233,10 +247,42 @@ fn is_shown(block: &Block, is_active: bool, scope: &TranscriptScope) -> bool {
     (is_active && block.bootstrap_stage().is_done()) || block.is_visible(scope)
 }
 
-/// A block's lines, top to bottom.
+/// The block holding what was typed at the idle prompt: until the shell runs it,
+/// its echo is output with no command to belong to.
+fn typed_block(model: &TerminalModel) -> Option<&Block> {
+    let list = model.block_list();
+    if list.active_block().started() || !list.active_block().is_command_grid_active() {
+        return None;
+    }
+    let active = list.active_block().id();
+    list.blocks()
+        .iter()
+        .rev()
+        .find(|block| block.id() != active && !block.is_in_band_command_block())
+        .filter(|block| block.is_background() && !block.finished())
+        .filter(|block| cursor_row(block).is_some())
+}
+
+/// The block the cursor is in.
+fn cursor_block(model: &TerminalModel) -> &Block {
+    typed_block(model).unwrap_or_else(|| model.block_list().active_block())
+}
+
+/// A typed block's lines. The shell may have placed them by the row its prompt
+/// has on its own screen, which leaves blank rows above.
+fn typed_rows(block: &Block) -> impl DoubleEndedIterator<Item = (Part, usize)> + use<> {
+    let cursor = cursor_row(block).unwrap_or(0);
+    let first = (0..cursor)
+        .find(|row| !grid_line(block.output_grid(), *row).0.is_empty())
+        .unwrap_or(cursor);
+    (first..block.output_grid().len()).map(|row| (Part::Output, row))
+}
+
+/// A block's lines, top to bottom. `waits` when the cursor is in this block.
 fn rows_of(
     block: &Block,
     is_active: bool,
+    waits: bool,
 ) -> impl DoubleEndedIterator<Item = (Part, usize)> + use<> {
     let has_place = !block.should_hide_command_grid()
         && !block.honor_ps1()
@@ -255,7 +301,7 @@ fn rows_of(
     };
     let last = if !is_active {
         Some(Part::Gap)
-    } else if cursor_row(block).is_none() {
+    } else if waits && cursor_row(block).is_none() {
         Some(Part::Waiting)
     } else {
         None
@@ -310,9 +356,7 @@ fn cursor_grid(model: &TerminalModel, alt: bool) -> &GridHandler {
     if alt {
         model.alt_screen().grid_handler()
     } else {
-        cursor_part(model.block_list().active_block())
-            .1
-            .grid_handler()
+        cursor_part(cursor_block(model)).1.grid_handler()
     }
 }
 

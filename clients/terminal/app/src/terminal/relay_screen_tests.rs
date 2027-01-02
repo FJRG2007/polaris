@@ -1,5 +1,13 @@
+use std::sync::Arc;
+
+use ptermui::r#async::executor::Background;
+
 use super::*;
+use crate::terminal::event_listener::ChannelEventListener;
 use crate::terminal::model::ansi::{Handler as _, PreexecValue};
+use crate::terminal::model::block::BlockSize;
+use crate::terminal::model::test_utils::block_size;
+use crate::terminal::{SizeInfo, color};
 
 /// The far emulator, for the sequences a drawing uses.
 #[derive(Default)]
@@ -79,6 +87,24 @@ impl Far {
     }
 }
 
+/// Ten rows, wide enough that nothing here wraps.
+fn terminal() -> TerminalModel {
+    TerminalModel::new_for_test(
+        BlockSize {
+            size: SizeInfo::new_without_font_metrics(10, 40),
+            ..block_size()
+        },
+        color::List::from(&color::Colors::default()),
+        ChannelEventListener::new_for_test(),
+        Arc::new(Background::default()),
+        false,
+        None,
+        false,
+        false,
+        None,
+    )
+}
+
 fn run(model: &mut TerminalModel, command: &str, output: &str) {
     model.simulate_block(command, output);
 }
@@ -92,7 +118,7 @@ fn many_lines(name: &str, count: usize) -> String {
 
 #[test]
 fn a_new_watcher_gets_every_command_that_came_before() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     for index in 0..12 {
         run(
             &mut model,
@@ -111,7 +137,7 @@ fn a_new_watcher_gets_every_command_that_came_before() {
 
 #[test]
 fn a_running_program_is_drawn_where_it_is_and_followed_in_place() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     run(&mut model, "ls", "a file\r\n");
     // Draws three rows, then rewrites the second with absolute moves from its
     // own first row: the far screen has other commands above it.
@@ -134,7 +160,7 @@ fn a_running_program_is_drawn_where_it_is_and_followed_in_place() {
 
 #[test]
 fn output_past_the_screen_scrolls_without_losing_or_repeating_a_line() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     model.simulate_long_running_block("build", "start\r\n");
     let mut screen = RelayScreen::default();
     let mut far = Far::default();
@@ -164,7 +190,7 @@ fn output_past_the_screen_scrolls_without_losing_or_repeating_a_line() {
 
 #[test]
 fn a_full_screen_program_covers_the_history_and_gives_it_back() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     run(&mut model, "ls", "a file\r\n");
     model.simulate_long_running_block("vim", "\x1b[?1049h\x1b[2J\x1b[3;5Hinside");
     let mut screen = RelayScreen::default();
@@ -182,7 +208,7 @@ fn a_full_screen_program_covers_the_history_and_gives_it_back() {
 
 #[test]
 fn colors_survive_and_are_written_once() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     model.simulate_long_running_block("ls", "\x1b[31mred\x1b[0m plain");
     let drawn = RelayScreen::default().render(&mut model).unwrap();
     assert!(drawn.contains("\x1b[31mred\x1b[0m plain"), "{drawn:?}");
@@ -200,7 +226,7 @@ fn styles_are_kept_while_they_last() {
 
 #[test]
 fn nothing_is_sent_while_nothing_changes() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     run(&mut model, "ls", "a file\r\n");
     let mut screen = RelayScreen::default();
     assert!(screen.render(&mut model).unwrap().starts_with("\x1b[8;"));
@@ -209,7 +235,7 @@ fn nothing_is_sent_while_nothing_changes() {
 
 #[test]
 fn what_is_typed_at_the_prompt_shows_with_its_cursor() {
-    let mut model = TerminalModel::mock(None, None);
+    let mut model = terminal();
     run(&mut model, "ls", "a file\r\n");
     let mut screen = RelayScreen::default();
     let mut far = Far::default();
@@ -218,6 +244,7 @@ fn what_is_typed_at_the_prompt_shows_with_its_cursor() {
     far.take(screen.render(&mut model));
     assert_eq!(far.cursor_row(), "git st");
     assert_eq!(far.cursor.1, "git st".len());
+    assert!(far.text().ends_with("\n\ngit st"), "{}", far.text());
     model.preexec(PreexecValue {
         command: "git st".to_owned(),
         session_id: None,
