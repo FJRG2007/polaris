@@ -8,6 +8,8 @@
 
 import { oneShot } from "@/lib/polar/one-shot";
 import { polarAccessFor } from "@/lib/polar/access";
+import { jobNotesOf } from "@/lib/polar/job-notes";
+import { withNote } from "@/lib/polar/job-notes-shared";
 import { rateLimit } from "@/lib/rate-limit-service";
 import type { SessionView } from "@/lib/agents/session-service";
 import { sessionDiff, type CheckoutProblem } from "@/lib/agents/session-checkout";
@@ -46,7 +48,7 @@ export async function writeCommitMessage(
     input: { all: boolean; amend: boolean }
 ): Promise<CommitMessageAnswer> {
     const written = await writtenFrom(userId, session, input, {
-        system: SYSTEM,
+        system: withNote(SYSTEM, (await jobNotesOf(userId)).commit),
         prompt: (diff) => `The diff:\n${diff}`,
         label: "writing a commit message",
         maxOutputTokens: 1_024
@@ -67,7 +69,7 @@ export async function writePullText(
         // Opening one commits what is not committed yet, so that counts too.
         { all: true, amend: false, against: input.base },
         {
-            system: PULL_SYSTEM,
+            system: withNote(PULL_SYSTEM, (await jobNotesOf(userId)).pull),
             prompt: (diff) =>
                 `${input.template ? `The template:\n${input.template}\n\n` : ""}The diff:\n${diff}`,
             label: "writing a pull request",

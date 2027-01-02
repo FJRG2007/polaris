@@ -29,6 +29,7 @@
  * skips the conflict nudge for a pull request based on an open parent.
  */
 
+import { readJobNotes, withNote, type JobNotes } from "@/lib/polar/job-notes-shared";
 import { z } from "zod";
 import { prisma } from "@polaris/db";
 import * as core from "@polaris/core";
@@ -492,6 +493,8 @@ export interface FeedbackDeps {
         detail: { prNumber: number; headSha: string | null }
     ): Promise<void>;
     words(ownerId: string): Promise<FeedbackWords>;
+    /** The person's own instructions for each job. Optional: absent has none. */
+    notes?(ownerId: string): Promise<JobNotes>;
     token(owner: string): Promise<string | null>;
     checks(
         owner: string,
@@ -541,6 +544,10 @@ const DEFAULT_DEPS: FeedbackDeps = {
     words: async (ownerId) => {
         const { wordsFor } = await import("@/lib/notifications/notice-words");
         return (await wordsFor(ownerId, "agents")) as unknown as FeedbackWords;
+    },
+    notes: async (ownerId) => {
+        const store = await import("@/lib/polar/job-notes");
+        return store.jobNotesOf(ownerId);
     },
     token: async (owner) => {
         const github = await import("@/lib/github-service");
@@ -647,6 +654,7 @@ async function routeFeedback(
     }
 
     const t = await deps.words(session.ownerId);
+    const notes = (await deps.notes?.(session.ownerId)) ?? readJobNotes(null);
     const sent: Nudge[] = [];
     const queue = async (kind: FeedbackKind, body: string, nudges: Nudge[]) => {
         if (!body || nudges.length === 0) return;
@@ -656,21 +664,28 @@ async function routeFeedback(
     if (plan.ci) {
         const checks = await deps.checks(owner, repo, facts.number, token);
         // Unreadable now: left unsent, so the next refresh tries again.
-        if (checks) await queue("ci", ciFeedbackPrompt(facts, checks, t), [plan.ci]);
+        if (checks)
+            await queue("ci", withNote(ciFeedbackPrompt(facts, checks, t), notes.checks), [plan.ci]);
     }
     if (plan.threads.length || plan.reviews.length) {
         await queue(
             "review",
-            reviewFeedbackPrompt(
-                facts,
-                plan.threads.map((one) => one.thread),
-                plan.reviews.map((one) => one.review),
-                t
+            withNote(
+                reviewFeedbackPrompt(
+                    facts,
+                    plan.threads.map((one) => one.thread),
+                    plan.reviews.map((one) => one.review),
+                    t
+                ),
+                notes.review
             ),
             [...plan.threads.map((one) => one.nudge), ...plan.reviews.map((one) => one.nudge)]
         );
     }
-    if (plan.conflict) await queue("conflict", conflictFeedbackPrompt(facts, t), [plan.conflict]);
+    if (plan.conflict)
+        await queue("conflict", withNote(conflictFeedbackPrompt(facts, t), notes.conflicts), [
+            plan.conflict
+        ]);
 
     const next = recordSent(plan.state, sent);
     if (JSON.stringify(next) !== JSON.stringify(previous))

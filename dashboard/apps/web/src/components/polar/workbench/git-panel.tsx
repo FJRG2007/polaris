@@ -279,6 +279,7 @@ function CheckoutPanel({
                     text: t("bench.git.conflictPrompt", {
                         files: status.conflicts.map(({ path }) => inChanges(path)).join(", ")
                     }),
+                    job: "conflicts",
                     attachments: []
                 }),
             (text) => setSaid({ error: true, text })

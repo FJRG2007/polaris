@@ -1714,6 +1714,26 @@
                 "owned": "{argument} lo decide Polaris en cada sesión."
             }
         },
+        "jobNotes": {
+            "title": "Tus instrucciones por tarea",
+            "intro": "Se añaden cuando Polar los escribe o pide a un agente arreglarlos.",
+            "save": "Guardar",
+            "failed": "No se pudieron guardar.",
+            "jobs": {
+                "commit": "Mensajes de commit",
+                "pull": "Pull requests",
+                "checks": "Fallos de CI",
+                "review": "Comentarios",
+                "conflicts": "Conflictos"
+            },
+            "examples": {
+                "commit": "Pon delante el número de tarea.",
+                "pull": "Di cómo probarlo, en tres pasos.",
+                "checks": "Pasa las pruebas antes de subir.",
+                "review": "Responde a cada uno en su hilo.",
+                "conflicts": "En la duda, conserva ambos."
+            }
+        },
         "branch": {
             "title": "Prefijo de rama",
             "intro": "Lo que las tareas nuevas ponen delante de su rama",

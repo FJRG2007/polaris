@@ -21904,6 +21904,9 @@ model PolarPreference {
     userId         String   @id @db.Uuid
     // In front of the branches their sessions work on; empty is "agent".
     branchPrefix   String   @default("")
+    // Their own instructions for commits, pull requests, failing checks,
+    // reviews and conflicts (lib/polar/job-notes-shared.ts). Null is none.
+    jobNotes       Json?
     user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
     // Whether Polar reads and writes memories at all. Off keeps what is saved.
     memory         Boolean  @default(true)

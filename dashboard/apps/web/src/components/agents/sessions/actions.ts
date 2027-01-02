@@ -71,6 +71,8 @@ import { agentChoicesFor, agentOptionsFor, type AgentOption } from "@/lib/agents
 import { chatCredentialFor } from "@/lib/agents/model-keys";
 import * as sessionAttachments from "@/lib/agents/session-attachments";
 import { offersFastMode } from "@/lib/polar/fast-mode";
+import { jobNotesOf } from "@/lib/polar/job-notes";
+import { withNote } from "@/lib/polar/job-notes-shared";
 import * as promptQueue from "@/lib/agents/session-prompt-queue";
 import {
     sharedWorkspaceAllowed,
@@ -1998,7 +2000,8 @@ export async function sendReviewCommentsAction(input: unknown): Promise<{ error?
         removedLine: (line) => t("session.review.promptRemoved", { line })
     });
     if (!text) return { error: t("session.review.errors.invalid") };
-    return sendToAgent(target, user.id, text.slice(0, 20_000));
+    const { review } = await jobNotesOf(user.id);
+    return sendToAgent(target, user.id, withNote(text.slice(0, 17_900), review));
 }
 
 /** The person's other sessions on the same repository that still take a
@@ -2167,7 +2170,7 @@ export async function sendFailingChecksAction(input: unknown): Promise<{ error?:
         noSummary: t("session.checks.promptNoSummary")
     });
     if (!text) return { error: t("session.checks.noneFailing") };
-    return sendToAgent(session, user.id, text);
+    return sendToAgent(session, user.id, withNote(text, (await jobNotesOf(user.id)).checks));
 }
 
 const mergeInputSchema = z

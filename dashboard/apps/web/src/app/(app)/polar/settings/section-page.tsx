@@ -71,7 +71,9 @@ import { OpeningSettings } from "@/components/polar/polar-open-settings";
 import { PolarHelperSettings } from "@/components/polar/polar-helper-settings";
 import { SessionEngineSettings } from "@/components/polar/session-engine";
 import { branchPrefixOf } from "@/lib/polar/branch-prefix";
+import { jobNotesOf } from "@/lib/polar/job-notes";
 import { BranchPrefixSetting } from "@/components/polar/branch-prefix";
+import { JobNotesSetting } from "@/components/polar/job-notes";
 import { launchOptionsOf } from "@/lib/agents/launch-options-store";
 import { LaunchOptionsSettings } from "@/components/polar/launch-options-settings";
 import { polarPreferences } from "@/lib/polar/preferences";
@@ -330,6 +332,10 @@ async function BranchPrefixSection({ userId, readOnly }: { userId: string; readO
     return <BranchPrefixSetting initial={await branchPrefixOf(userId)} readOnly={readOnly} />;
 }
 
+async function JobNotesSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
+    return <JobNotesSetting initial={await jobNotesOf(userId)} readOnly={readOnly} />;
+}
+
 /** The person's own arguments and variables, for the tools they can run. */
 async function LaunchOptionsSection({ userId, readOnly }: { userId: string; readOnly: boolean }) {
     const [offered, saved] = await Promise.all([
@@ -527,6 +533,7 @@ export async function SettingsSectionPage({
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <BranchPrefixSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
+                        <JobNotesSection userId={user.id} readOnly={Boolean(user.viewingAs)} />
                     </Suspense>
                     <Suspense fallback={<ListSkeleton />}>
                         <LaunchOptionsSection userId={user.id} readOnly={Boolean(user.viewingAs)} />

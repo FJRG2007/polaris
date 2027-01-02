@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 const ROUTES = [
     "board-statuses",
     "code/branch-prefix",
+    "code/job-notes",
     "code/launch-options",
     "code/purge",
     "github-projects",

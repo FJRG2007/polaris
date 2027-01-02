@@ -16,6 +16,8 @@ import { THREAD_PAGE, THREAD_PAGES_MAX } from "@/lib/polar/thread-depth";
 import { continuationText } from "@/lib/polar/goals";
 import { ownsSavedMachine, startingFrom } from "@/lib/agents/machine/saved-image";
 import { sendOnce } from "@/lib/polar/sent-once";
+import { jobNotesOf } from "@/lib/polar/job-notes";
+import { NOTED_JOBS, withNote } from "@/lib/polar/job-notes-shared";
 import { pausedSessionIds } from "@/lib/agents/machine/db";
 import { MODEL_GROUP_PROVIDER } from "@/lib/polar/groups/shared";
 import * as codeMessages from "@/lib/polar/code-messages";
@@ -1161,7 +1163,10 @@ export async function polarCodePrompt(
     const once = onceSchema.safeParse(input);
     if (!once.success) return { error: t("code.offline.unreadable") };
     const { clientKey, later } = once.data;
-    const { clientKey: _key, later: _later, ...body } = input as Record<string, unknown>;
+    const { clientKey: _key, later: _later, job, ...body } = input as Record<string, unknown>;
+    const noted = z.enum(NOTED_JOBS).safeParse(job);
+    if (noted.success && typeof body.text === "string")
+        body.text = withNote(body.text, (await jobNotesOf(user.id))[noted.data]);
     const send = async () => {
         const pointed = await withCodeMentions(user, body, "text");
         if ("error" in pointed) return { error: pointed.error };

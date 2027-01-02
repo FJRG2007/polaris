@@ -1714,6 +1714,26 @@
                 "owned": "{argument} is set by Polaris for each session."
             }
         },
+        "jobNotes": {
+            "title": "Your instructions for each job",
+            "intro": "Added when Polar writes them or asks an agent to fix them.",
+            "save": "Save",
+            "failed": "They could not be saved.",
+            "jobs": {
+                "commit": "Commit messages",
+                "pull": "Pull requests",
+                "checks": "Failing checks",
+                "review": "Review comments",
+                "conflicts": "Merge conflicts"
+            },
+            "examples": {
+                "commit": "Put the ticket number first.",
+                "pull": "Say how to test it, in three steps.",
+                "checks": "Run the tests before pushing.",
+                "review": "Answer each comment in its thread.",
+                "conflicts": "Keep both changes when in doubt."
+            }
+        },
         "branch": {
             "title": "Branch prefix",
             "intro": "What new tasks put in front of their branch name",
