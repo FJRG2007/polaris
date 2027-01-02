@@ -257,6 +257,9 @@ export function CronPanel({ applicationId }: { applicationId: string }) {
                                             ) : (
                                                 t("cron.paused")
                                             )}
+                                            {cron.enabled && cron.onServer
+                                                ? ` ${t("cron.onServer")}`
+                                                : null}
                                         </span>
                                     </span>
                                 </button>

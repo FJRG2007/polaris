@@ -25,6 +25,7 @@ interface CronRow {
     retryAttempt: number;
     lastRunAt: Date | null;
     lastStatus: string | null;
+    runsOnHostId: string | null;
 }
 
 interface RunRow {
@@ -62,7 +63,7 @@ vi.mock("@polaris/db", () => ({
     prisma: {
         serviceCron: {
             findMany: async ({ where }: { where: { OR: Record<string, unknown>[] } }) =>
-                crons.filter((row) => where.OR.some((one) => matches(row as never, one))),
+                crons.filter((row) => row.runsOnHostId === null && where.OR.some((one) => matches(row as never, one))),
             updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<CronRow> }) => {
                 const hit = crons.filter((row) => matches(row as never, where));
                 for (const row of hit) Object.assign(row, data);
@@ -159,6 +160,7 @@ function cron(over: Partial<CronRow> = {}): CronRow {
         retryAttempt: 0,
         lastRunAt: null,
         lastStatus: null,
+        runsOnHostId: null,
         ...over
     };
 }
@@ -172,6 +174,13 @@ beforeEach(() => {
 });
 
 describe("a due job", () => {
+    it("is left to the server that runs it", async () => {
+        crons = [cron({ runsOnHostId: "h1" })];
+        const now = new Date("2026-09-10T10:00:30Z");
+        expect(await tickServiceCrons(now)).toEqual({ started: 0, skipped: 0 });
+        expect(runs).toEqual([]);
+    });
+
     it("runs once, and the next firing moves on", async () => {
         crons = [cron()];
         const now = new Date("2026-09-10T10:00:30Z");

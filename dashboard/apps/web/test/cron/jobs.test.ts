@@ -342,6 +342,8 @@ describe("the work Polaris runs on a schedule", () => {
             "server-standby",
             // Two passes would run the same fix on the same server at once.
             "server-templates",
+            // Two passes would collect the same runs from the same server.
+            "server-timetables",
             "server-watchdog",
             // Two passes would both see the same streak and both add a copy.
             "service-autoscale",

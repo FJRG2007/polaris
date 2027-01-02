@@ -247,6 +247,7 @@
             "timedOut": "Expirada",
             "skipped": "Omitida"
         },
+        "onServer": "La ejecuta su servidor, aunque Polaris esté apagado.",
         "fromFile": "De polaris.yaml",
         "neverRun": "Sin ejecutar",
         "unreadable": "No se pudieron leer las tareas programadas",

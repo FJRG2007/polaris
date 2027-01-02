@@ -6504,6 +6504,10 @@ model ServiceCron {
     lastStatus        String?
     // Declared in the repository's `polaris.yaml`: changed there, not on the screen.
     fromFile          Boolean   @default(false)
+    // The server that runs it by itself, and the moment after which its firings are that
+    // server's. Null while Polaris runs it.
+    runsOnHostId      String?   @db.Uuid
+    runsSince         DateTime?
     createdById       String?   @db.Uuid
     createdAt         DateTime  @default(now())
     updatedAt         DateTime  @updatedAt
@@ -6514,6 +6518,7 @@ model ServiceCron {
     @@index([applicationId])
     @@index([enabled, nextRunAt])
     @@index([retryAt])
+    @@index([runsOnHostId])
 }
 
 // A spell of a service or database going down by itself (lib/service-crashes): open
@@ -6561,6 +6566,8 @@ model ServiceCronRun {
     error      String?
     startedAt  DateTime  @default(now())
     finishedAt DateTime?
+    // What the server that ran it calls it, so reporting it twice keeps it once.
+    serverKey  String?   @unique
 
     cron ServiceCron @relation(fields: [cronId], references: [id], onDelete: Cascade)
 

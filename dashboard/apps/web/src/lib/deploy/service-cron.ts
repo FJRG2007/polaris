@@ -7,6 +7,9 @@
  * set up and why it needs the service to be running: a job for a service that is
  * down is recorded as failed, saying so, rather than silently skipped.
  *
+ * A service on another server has its jobs run by that server, so they go on without
+ * Polaris (`server-timetable.ts`): a row with `runsOnHostId` is not this file's to fire.
+ *
  * The scheduler is the instance's own (`lib/cron`), ticking every minute. Each
  * firing is claimed with a compare-and-swap on the job's `nextRunAt`, so two
  * Polaris processes during a rollover cannot both run the same minute; a firing
@@ -52,6 +55,8 @@ export interface ServiceCronView {
     readonly lastStatus: string | null;
     /** Declared in the repository's `polaris.yaml`. */
     readonly fromFile: boolean;
+    /** Its own server runs it, whether or not Polaris can be reached. */
+    readonly onServer: boolean;
 }
 
 export interface ServiceCronRunView {
@@ -83,6 +88,7 @@ function toView(row: {
     lastRunAt: Date | null;
     lastStatus: string | null;
     fromFile: boolean;
+    runsOnHostId: string | null;
 }): ServiceCronView {
     return {
         id: row.id,
@@ -98,9 +104,14 @@ function toView(row: {
         nextRunAt: row.nextRunAt?.toISOString() ?? null,
         lastRunAt: row.lastRunAt?.toISOString() ?? null,
         lastStatus: row.lastStatus,
-        fromFile: row.fromFile
+        fromFile: row.fromFile,
+        onServer: row.runsOnHostId !== null
     };
 }
+
+/** What changing when a job fires adds to the change: the server that runs it starts
+ *  from now, instead of making up for a time the new schedule would have fired at. */
+const fromNow = () => ({ runsSince: new Date() });
 
 /** When a job next fires from now, or null when it is off or never fires. */
 function nextFiring(
@@ -158,14 +169,24 @@ export async function saveServiceCron(
             // The repository decides what it is; here it is only paused or resumed.
             const { enabled } = input;
             const nextRunAt = nextFiring(existing.schedule, existing.timezone, enabled);
+            const since = existing.enabled === enabled ? {} : fromNow();
             return toView(
                 await prisma.serviceCron.update({
                     where: { id: existing.id },
-                    data: { enabled, nextRunAt, retryAt: null, retryAttempt: 0 }
+                    data: { enabled, nextRunAt, retryAt: null, retryAttempt: 0, ...since }
                 })
             );
         }
-        return toView(await prisma.serviceCron.update({ where: { id: input.id }, data }));
+        const sameTimes =
+            existing.schedule === input.schedule &&
+            existing.timezone === input.timezone &&
+            existing.enabled === input.enabled;
+        return toView(
+            await prisma.serviceCron.update({
+                where: { id: input.id },
+                data: sameTimes ? data : { ...data, ...fromNow() }
+            })
+        );
     }
     return toView(
         await prisma.serviceCron.create({ data: { ...data, applicationId, createdById: userId } })
@@ -212,7 +233,10 @@ export async function syncFileJobs(
             ...as,
             nextRunAt: nextFiring(job.schedule, job.timezone, enabled),
             retryAt: null,
-            retryAttempt: 0
+            retryAttempt: 0,
+            ...(same && same.schedule === job.schedule && same.timezone === job.timezone
+                ? {}
+                : fromNow())
         };
         return [
             same
@@ -277,6 +301,7 @@ export async function tickServiceCrons(
         where: {
             // A service in the recycle bin has no container to run anything in.
             application: { binnedAt: null },
+            runsOnHostId: null,
             OR: [
                 { enabled: true, nextRunAt: { lte: now } },
                 { enabled: true, retryAt: { lte: now } }
@@ -297,7 +322,7 @@ export async function tickServiceCrons(
         const retrying = cron.retryAt !== null && cron.retryAt <= now;
         if (retrying) {
             const claimed = await prisma.serviceCron.updateMany({
-                where: { id: cron.id, retryAt: cron.retryAt },
+                where: { id: cron.id, retryAt: cron.retryAt, runsOnHostId: null },
                 data: { retryAt: null }
             });
             if (claimed.count === 0) continue;
@@ -315,7 +340,7 @@ export async function tickServiceCrons(
                 continue;
             }
             const claimed = await prisma.serviceCron.updateMany({
-                where: { id: cron.id, nextRunAt: cron.nextRunAt },
+                where: { id: cron.id, nextRunAt: cron.nextRunAt, runsOnHostId: null },
                 data: { nextRunAt: next }
             });
             if (claimed.count === 0) continue;
@@ -471,6 +496,60 @@ export async function runInService(
     return { status, exitCode, output, error, reason };
 }
 
+/** Why a run a server reports did not succeed, in the words `runInService` stores. */
+export function runError(reason: string | null, exitCode: number | null): string | null {
+    // i18n-ignore stored with the run, so written once in the default language
+    const words: Record<string, string> = {
+        notRunning: "The service is not running, so there was nothing to run the command in.",
+        notStarted: "The command could not be started.",
+        timedOut: "Stopped because its time was up.",
+        exited: `Exited with code ${exitCode}.`,
+        interrupted: "The server restarted while it was running.",
+        busy: "The previous run was still going."
+    };
+    return reason === null ? null : (words[reason] ?? "The command did not finish.");
+}
+
+/** A job and where it belongs, as far as saying that it failed needs. */
+interface FailedJob {
+    readonly id: string;
+    readonly name: string;
+    readonly application: {
+        readonly id: string;
+        readonly name: string;
+        readonly environment: {
+            readonly project: {
+                readonly id: string;
+                readonly name: string;
+                readonly ownerId: string;
+                readonly orgId: string | null;
+            };
+        };
+    };
+}
+
+/** Tell the owner that the last try of a scheduled job did not succeed. */
+export async function tellFailed(
+    cron: FailedJob,
+    runId: string,
+    error: string | null
+): Promise<void> {
+    const app = cron.application;
+    const project = app.environment.project;
+    const t = await wordsFor(project.ownerId, "notices");
+    await notify({
+        userId: project.ownerId,
+        event: "cron.failed",
+        title: t("cron.failedTitle", { job: `${project.name} / ${app.name} / ${cron.name}` }),
+        body: error ?? t("cron.didNotFinish"),
+        href: `/apps/deploy/${project.id}?service=${app.id}`,
+        shelf: { orgId: project.orgId },
+        projectId: project.id,
+        actionRequired: true,
+        metadata: { cronId: cron.id, runId, applicationId: app.id }
+    }).catch(() => undefined);
+}
+
 async function execute(runId: string): Promise<void> {
     const run = await prisma.serviceCronRun.findUnique({
         where: { id: runId },
@@ -538,25 +617,12 @@ async function execute(runId: string): Promise<void> {
 
     // Only the last try of a scheduled run is worth a notification: an attempt
     // that will be retried may well succeed, and a manual run is being watched.
-    if (status !== "succeeded" && !retry && run.trigger !== "manual") {
-        const project = app.environment.project;
-        const t = await wordsFor(ownerId, "notices");
-        await notify({
-            userId: ownerId,
-            event: "cron.failed",
-            title: t("cron.failedTitle", { job: `${project.name} / ${app.name} / ${cron.name}` }),
-            body: error ?? t("cron.didNotFinish"),
-            href: `/apps/deploy/${project.id}?service=${app.id}`,
-            shelf: { orgId: project.orgId },
-            projectId: project.id,
-            actionRequired: true,
-            metadata: { cronId: cron.id, runId, applicationId: app.id }
-        }).catch(() => undefined);
-    }
+    if (status !== "succeeded" && !retry && run.trigger !== "manual")
+        await tellFailed(cron, runId, error);
 }
 
 /** Keep the newest runs of a job and drop the rest. */
-async function pruneRuns(cronId: string): Promise<void> {
+export async function pruneRuns(cronId: string): Promise<void> {
     const stale = await prisma.serviceCronRun.findMany({
         where: { cronId },
         orderBy: { startedAt: "desc" },

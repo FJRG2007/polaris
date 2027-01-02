@@ -31,6 +31,7 @@ mod security;
 mod server;
 mod service_files;
 mod subnets;
+mod timetable;
 mod ups;
 
 use std::io::Read;
@@ -107,10 +108,17 @@ fn main() {
 }
 
 /// `guard` watches the machine until stopped; `guard-status` prints what it last
-/// saw and did; `guard-policy` replaces its policy with the one on stdin.
+/// saw and did; `guard-policy` replaces its policy with the one on stdin. It also runs
+/// the services' scheduled commands: `timetable` replaces what is due with what is on
+/// stdin, `timetable-read` prints the runs kept, and `timetable-done` lets go of some.
 fn run_command(command: &str, config: &Config) -> i32 {
     match command {
         "guard" => {
+            #[cfg(unix)]
+            {
+                let (dir, engine) = (config.guard_dir.clone(), config.docker_socket.clone());
+                std::thread::spawn(move || timetable::run(&dir, &engine));
+            }
             guard::run(&config.guard_dir, &config.docker_socket);
             1
         }
@@ -121,27 +129,38 @@ fn run_command(command: &str, config: &Config) -> i32 {
             }
             None => 1,
         },
-        "guard-policy" => {
-            let mut raw = Vec::new();
-            // Far more than the longest policy accepted.
-            let read = std::io::stdin().take(1024 * 1024).read_to_end(&mut raw);
-            let kept = read
-                .map_err(|e| e.to_string())
-                .and_then(|_| guard::parse_policy(&raw).map_err(ToString::to_string))
-                .and_then(|policy| {
-                    guard::write_policy(&config.guard_dir, &policy).map_err(|e| e.to_string())
-                });
-            match kept {
-                Ok(()) => 0,
-                Err(reason) => {
-                    eprintln!("polaris-hostd: {reason}");
-                    1
-                }
-            }
+        "guard-policy" => take_input(1024 * 1024, |raw| {
+            let policy = guard::parse_policy(raw)?;
+            guard::write_policy(&config.guard_dir, &policy).map_err(|e| e.to_string())
+        }),
+        "timetable" => take_input(64 * 1024 * 1024, |raw| {
+            let table = timetable::parse(raw)?;
+            timetable::write(&config.guard_dir, &table).map_err(|e| e.to_string())
+        }),
+        "timetable-read" => {
+            println!("{}", timetable::collect(&config.guard_dir));
+            0
         }
+        "timetable-done" => take_input(1024 * 1024, |raw| {
+            Ok(timetable::collected(&config.guard_dir, raw)?)
+        }),
         _ => {
             eprintln!("polaris-hostd: unknown command");
             2
+        }
+    }
+}
+
+/// Hand what is on stdin to `take`, and say why when it is refused. `most` is far more
+/// than the longest input accepted; one cut there is not valid any more.
+fn take_input(most: u64, take: impl FnOnce(&[u8]) -> Result<(), String>) -> i32 {
+    let mut raw = Vec::new();
+    let read = std::io::stdin().take(most).read_to_end(&mut raw);
+    match read.map_err(|e| e.to_string()).and_then(|_| take(&raw)) {
+        Ok(()) => 0,
+        Err(reason) => {
+            eprintln!("polaris-hostd: {reason}");
+            1
         }
     }
 }

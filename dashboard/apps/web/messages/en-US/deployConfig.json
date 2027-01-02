@@ -247,6 +247,7 @@
             "timedOut": "Timed out",
             "skipped": "Skipped"
         },
+        "onServer": "Runs on its own server, even if Polaris is off.",
         "fromFile": "From polaris.yaml",
         "neverRun": "Never run",
         "unreadable": "Could not read the scheduled jobs",

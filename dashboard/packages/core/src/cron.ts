@@ -212,6 +212,45 @@ export function nextCronRun(schedule: CronSchedule, after: Date, timeZone = "UTC
     return null;
 }
 
+/** How many minutes a zone is ahead of UTC at a moment. */
+function minutesAhead(at: number, timeZone: string): number {
+    const wall = wallClock(new Date(at), timeZone);
+    const read = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
+    return Math.round((read - Math.floor(at / MINUTE) * MINUTE) / MINUTE);
+}
+
+/**
+ * How far ahead of UTC a zone is from `from` on, and each change over the next `years`:
+ * what something with no time zones of its own needs to keep a schedule.
+ *
+ * Looked at once a week, which no zone's summer time is shorter than, and then narrowed
+ * to the minute of the change.
+ */
+export function clockOffsets(
+    timeZone: string,
+    from: Date,
+    years: number
+): { from: Date; minutes: number }[] {
+    const week = 7 * 24 * 60 * MINUTE;
+    const start = Math.floor(from.getTime() / MINUTE) * MINUTE;
+    const end = start + years * 366 * 24 * 60 * MINUTE;
+    let minutes = minutesAhead(start, timeZone);
+    const offsets = [{ from: new Date(start), minutes }];
+    for (let at = start; at < end; at += week) {
+        if (minutesAhead(at + week, timeZone) === minutes) continue;
+        let before = at;
+        let after = at + week;
+        while (after - before > MINUTE) {
+            const middle = before + Math.floor((after - before) / MINUTE / 2) * MINUTE;
+            if (minutesAhead(middle, timeZone) === minutes) before = middle;
+            else after = middle;
+        }
+        minutes = minutesAhead(after, timeZone);
+        offsets.push({ from: new Date(after), minutes });
+    }
+    return offsets;
+}
+
 /** A schedule in words, for the list: the shorthands and the commonest shapes,
  *  and the expression itself for everything else. */
 export function describeCron(expression: string): string {

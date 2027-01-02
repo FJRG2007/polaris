@@ -59,6 +59,7 @@ import { sweepViewOnce } from "@/lib/chat/view-once";
 import { sweepEndedFriendRequestNotices } from "@/lib/friends-service";
 import { probeAllDomains } from "@/lib/domain-health-probe";
 import { tickServiceCrons } from "@/lib/deploy/service-cron";
+import { syncServerTimetables } from "@/lib/deploy/server-timetable";
 import { tickSessionSchedules } from "@/lib/agents/session-schedules";
 import { tickDeployAutomations } from "@/lib/deploy/automations";
 import { evaluateAlarms } from "@/lib/watch/alarm-evaluator";
@@ -899,6 +900,14 @@ export const SCHEDULED_JOBS: readonly ScheduledJob[] = [
         everyMs: MINUTE,
         leaseMs: null,
         run: tickServiceCrons
+    },
+    {
+        key: "server-timetables",
+        // Every minute, so what a server's own jobs printed shows here soon after. Leased:
+        // two passes would collect the same runs and hand over the same timetable.
+        everyMs: MINUTE,
+        leaseMs: 10 * MINUTE,
+        run: () => syncServerTimetables()
     },
     {
         key: "session-schedules",

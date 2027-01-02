@@ -1236,7 +1236,7 @@ pub fn read_status(dir: &Path) -> Option<serde_json::Value> {
 
 /// Written beside the target and renamed over it, so a reader never finds half
 /// a file and a full disk never empties the old one.
-fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

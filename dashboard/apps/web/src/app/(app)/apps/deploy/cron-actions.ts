@@ -13,6 +13,7 @@ import * as core from "@polaris/core";
 import { firstIssue, reply } from "./reply";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
+import { refreshServiceTimetable } from "@/lib/deploy/server-timetable";
 import type { NamespaceKey } from "@/lib/i18n/types";
 import * as crons from "@/lib/deploy/service-cron";
 import { recordDeployAudit } from "@/lib/deploy-audit";
@@ -52,6 +53,7 @@ export async function saveServiceCronAction(
             targetType: "application",
             targetId: applicationId
         });
+        refreshServiceTimetable(applicationId);
         revalidatePath(DEPLOY_PATH);
         return { cron };
     } catch (caught) {
@@ -73,6 +75,7 @@ export async function deleteServiceCronAction(
             targetType: "application",
             targetId: applicationId
         });
+        refreshServiceTimetable(applicationId);
         revalidatePath(DEPLOY_PATH);
         return {};
     } catch (caught) {

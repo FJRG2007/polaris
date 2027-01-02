@@ -18,7 +18,11 @@ import { execFileSync } from "node:child_process";
 import * as hosts from "@/lib/host-service";
 import { getPorts } from "@/lib/deploy/runtime";
 import * as deploys from "@/lib/deploy-service";
-import { createHostSchema } from "@polaris/core";
+import * as core from "@polaris/core";
+import * as crons from "@/lib/deploy/service-cron";
+import { onServer } from "@/lib/deploy/server-space";
+import { syncServerTimetables } from "@/lib/deploy/server-timetable";
+import { ENSURE_GUARD, GUARD_IMAGE } from "@/lib/overload-guard/server-guard";
 import * as pitr from "@/lib/database-ops/pitr";
 import { shortHash, singleFileTar } from "@polaris/deploy";
 import { setEnvVar } from "@/lib/env-var-service";
@@ -241,7 +245,7 @@ afterAll(async () => {
 
 describe("two servers", () => {
     it.each(["one", "two"] as const)("takes server %s and sets it up", async (name) => {
-        const input = createHostSchema.parse({
+        const input = core.createHostSchema.parse({
             name,
             config: { address: addressOf(name), port: 22, username: "root", authMethod: "key" },
             credentials: { method: "key", privateKey: readFileSync(join(dir, "key"), "utf8") }
@@ -736,5 +740,66 @@ describe("a build", () => {
         } finally {
             await ports.dispose();
         }
+    });
+});
+
+describe("scheduled jobs with Polaris away", () => {
+    it("go on by themselves, through a restart of their server, each once", async () => {
+        const image = process.env.E2E_GUARD_IMAGE;
+        if (!image) throw new Error("E2E_GUARD_IMAGE must be set");
+        const incus = (...args: string[]) =>
+            execFileSync("sudo", ["incus", ...args], { stdio: "inherit" });
+        incus("file", "push", image, "one/root/guard.tar");
+        incus("exec", "one", "--", "docker", "load", "-i", "/root/guard.tar");
+        const install = ENSURE_GUARD.replaceAll(GUARD_IMAGE, "polaris-hostd:e2e");
+        expect(await onServer(server.one, install)).toContain("POLARIS_GUARD=started");
+
+        const app = await site("nightly", true);
+        const command = "date +%s >> /data/ran; echo ran";
+        const job = await crons.saveServiceCron(
+            app.id,
+            core.serviceCronInputSchema.parse({ name: "each minute", schedule: "* * * * *", command }),
+            ownerId
+        );
+        let taken = false;
+        for (let look = 0; look < 12 && !taken; look++) {
+            await syncServerTimetables();
+            const row = await prisma.serviceCron.findUniqueOrThrow({ where: { id: job.id } });
+            taken = row.runsOnHostId === server.one;
+            if (!taken) await sleep(5000);
+        }
+        expect(taken).toBe(true);
+        // Not Polaris's to start any more, even late.
+        expect((await crons.tickServiceCrons(new Date(Date.now() + 120_000))).started).toBe(0);
+
+        // From here nothing of Polaris touches that server.
+        await sleep(130_000);
+        incus("restart", "one");
+        await sleep(130_000);
+
+        const row = await prisma.application.findUniqueOrThrow({
+            where: { id: app.id },
+            include: { environment: { include: { project: true } } }
+        });
+        const { name } = await currentReleaseRef(row);
+        const ran = (await said(target.one, name, "cat /data/ran")).split(/\s+/).map(Number);
+        const minutes = ran.map((at) => Math.floor(at / 60));
+        console.log("ran at", ran.join(" "));
+        expect(ran.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(minutes).size).toBe(minutes.length);
+
+        await syncServerTimetables();
+        const kept = await prisma.serviceCronRun.findMany({ where: { cronId: job.id } });
+        console.log("kept", kept.map((one) => `${one.status} ${one.error ?? ""}`).join(", "));
+        // The last one may still be on its way to being written down.
+        const done = kept.filter((one) => one.status === "succeeded");
+        expect(done.length).toBeGreaterThanOrEqual(ran.length - 1);
+        expect(done[0]!.output).toContain("ran");
+
+        await crons.deleteServiceCron(app.id, job.id);
+        await syncServerTimetables();
+        const count = await said(target.one, name, "wc -l < /data/ran");
+        await sleep(70_000);
+        expect(await said(target.one, name, "wc -l < /data/ran")).toBe(count);
     });
 });

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { CronError, cronExpression, describeCron, nextCronRun, parseCron } from "./cron.js";
+import { clockOffsets, CronError, cronExpression, describeCron, nextCronRun, parseCron } from "./cron.js";
 
 const next = (expression: string, after: string, zone = "UTC") =>
     nextCronRun(parseCron(expression), new Date(after), zone)?.toISOString() ?? null;
@@ -82,6 +82,23 @@ describe("when it next fires", () => {
 
     it("answers null for a date that never comes", () => {
         expect(next("0 0 30 2 *", "2026-01-01T00:00:00Z")).toBeNull();
+    });
+});
+
+describe("when a zone changes its clocks", () => {
+    it("finds each change to the minute", () => {
+        const found = clockOffsets("Europe/Madrid", new Date("2027-01-01T00:00:00Z"), 1);
+        expect(found.map(({ from, minutes }) => [from.toISOString(), minutes])).toEqual([
+            ["2027-01-01T00:00:00.000Z", 60],
+            ["2027-03-28T01:00:00.000Z", 120],
+            ["2027-10-31T01:00:00.000Z", 60]
+        ]);
+    });
+
+    it("knows zones that never change, and ones off the hour", () => {
+        const from = new Date("2027-01-01T00:00:00Z");
+        expect(clockOffsets("Asia/Kolkata", from, 5)).toEqual([{ from, minutes: 330 }]);
+        expect(clockOffsets("America/St_Johns", from, 1)[0]!.minutes).toBe(-210);
     });
 });
 
